@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in NoteGlade does not work as the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a security problem here. Follow [SECURITY.md](../blob/main/SECURITY.md).
+        Do not include real notes, server addresses, session tokens or credentials.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - iOS
+        - Android
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS version and device
+      placeholder: iOS 26.1 on iPhone 17, or Android 15 on Pixel 9
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Release or commit you built
+      description: The release tag, or the output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server
+      options:
+        - Self-hosted Baalda
+        - Baalda Cloud
+        - Not connected to a server
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number the steps. Use a synthetic note if the problem needs one.
+      placeholder: |
+        1. Open a vault.
+        2. Open a note that contains a table.
+        3. Rotate the phone.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Add a screenshot or the error text if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

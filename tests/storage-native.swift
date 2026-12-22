@@ -1,0 +1,357 @@
+// Run on macOS from mobile with swiftc modules/reader/ios/Offline*.swift tests/storage-native.swift -o /tmp/storage-tests && /tmp/storage-tests
+import CryptoKit
+import Foundation
+import SQLite3
+
+private typealias Fields = [String: Any]
+private let personal: Fields = ["base": "https://example.invalid/personal", "account": "mine", "vault": "vault"]
+private let note: Fields = ["kind": "note", "id": "1", "name": "Plan.md", "path": "Travel/Zürich/Plan.md"]
+private let image: Fields = ["kind": "file", "id": "1", "name": "Map.png", "path": "Travel/Map.png"]
+private let body = "a\u{0}b: Genève Café".decomposedStringWithCanonicalMapping
+
+private func check(_ condition: @autoclosure () throws -> Bool, line: Int = #line) throws {
+  if try !condition() { fatalError("Storage assertion failed at line \(line)") }
+}
+
+private func fails(_ expected: OfflineFailure, line: Int = #line, _ test: () throws -> Void) throws {
+  do { try test() }
+  catch let error as OfflineFailure where error == expected { return }
+  fatalError("Expected \(expected) at line \(line)")
+}
+
+private func add(_ first: Fields, _ extra: Fields) -> Fields { first.merging(extra) { _, newer in newer } }
+
+private struct Fixture {
+  let directory: URL
+  let media: URL
+  var scope = personal
+  var limit = 64 * 1024 * 1024
+
+  @discardableResult func request(_ op: String, _ input: Fields = [:]) throws -> Any {
+    // Each call reopens the library, as it would after an app restart.
+    let store = try OfflineLibrary(directory: directory, media: media, cacheLimit: limit)
+    let bytes = try JSONSerialization.data(withJSONObject: add(add(scope, input), ["op": op]))
+    let output = try store.run(String(decoding: bytes, as: UTF8.self))
+    return try JSONSerialization.jsonObject(with: Data(output.utf8), options: .fragmentsAllowed)
+  }
+
+  func records(_ op: String = "items", _ input: Fields = [:]) throws -> [Fields] {
+    try request(op, input) as! [Fields]
+  }
+
+  func put(_ entry: Fields = note, _ content: Any = body, _ assets: [Fields] = [],
+           pinned: Bool = true, partial: Bool = false) throws {
+    try request("put", ["entry": entry, "content": content, "assets": assets, "checkedAt": 123456789,
+                        "pinned": pinned, "partial": partial])
+  }
+
+  func open(_ entry: Fields, _ asset: Fields) throws -> Data {
+    let key = try request("open", ["entry": entry, "path": asset["path"]!]) as! String
+    return try Data(contentsOf: media.appendingPathComponent(key))
+  }
+
+  func blob(_ data: Data, id: String = "blob") throws -> Fields {
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let handle = UUID().uuidString
+    try data.write(to: media.appendingPathComponent(handle))
+    return ["blob": id, "size": data.count, "path": image["path"]!, "kind": "image", "digest": digest, "handle": handle]
+  }
+
+  func count(_ table: String) throws -> Int {
+    try OfflineDatabase(directory: directory).integer("SELECT count(*) FROM " + table)
+  }
+}
+
+@main private enum StorageTests {
+  static func main() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let media = root.appendingPathComponent("media")
+    try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
+    try migration(root)
+    try audit(Fixture(directory: root.appendingPathComponent("audit"), media: media))
+    try visibility(Fixture(directory: root.appendingPathComponent("offline"), media: media))
+    try reuse(Fixture(directory: root.appendingPathComponent("cache"), media: media))
+    try oversized(Fixture(directory: root.appendingPathComponent("oversized"), media: media, limit: 8))
+    try pendingNotes(Fixture(directory: root.appendingPathComponent("pending"), media: media))
+    try dashboardApprovals(Fixture(directory: root.appendingPathComponent("approvals"), media: media))
+    print("Offline storage tests passed")
+  }
+
+  static func audit(_ local: Fixture) throws {
+    try local.request("remember")
+    try local.put(note, "legacy")
+    let db = try OfflineDatabase(directory: local.directory)
+    try db.execute("UPDATE items SET entry=?", [String(decoding: try JSONSerialization.data(withJSONObject: note), as: UTF8.self)])
+    let input: Fields = ["entry": note, "checkedAt": 123456789, "partial": true]
+    try fails(.missing) { _ = try local.request("auditResult", add(input, ["checkedAt": 42])) }
+    try check((local.request("auditRead", input) as? Fields)?["content"] as? String == "legacy")
+    try local.request("auditResult", input)
+    let row = try local.records()[0]
+    try check(row["partial"] as? Bool == true)
+    try check((row["entry"] as? Fields)?["longNoteAssets"] as? Bool == false)
+    try fails(.missing) { _ = try local.request("auditRead", input) }
+    try local.put(note, "refreshed")
+    try fails(.missing) { _ = try local.request("auditResult", input) }
+    try check(local.records()[0]["partial"] as? Bool == false)
+  }
+
+  static func dashboardApprovals(_ local: Fixture) throws {
+    let page: Fields = ["id":"plan", "path":"Work/Plan.html", "digest":String(repeating:"a", count:64),
+                        "scripts":[String(repeating:"b", count:64)]]
+    let other = add(page, ["id":"home", "path":"Home.html"])
+    try local.request("remember")
+    try local.request("approveDashboard", ["approval":page])
+    try local.request("approveDashboard", ["approval":other])
+    let loaded = try local.request("dashboardApproval", ["dashboard":"plan"]) as! Fields
+    try check(loaded as NSDictionary == page as NSDictionary)
+    try check(local.records("dashboards").count == 2)
+    try check(local.records("items").isEmpty)
+    for key in ["base", "account", "vault"] {
+      var separate = local
+      separate.scope[key] = "different"
+      try check(separate.request("dashboardApproval", ["dashboard":"plan"]) is NSNull)
+      try check(separate.records("dashboards").isEmpty)
+    }
+    try local.request("revokeDashboard", ["dashboard":"plan"])
+    try check(local.request("dashboardApproval", ["dashboard":"plan"]) is NSNull)
+    try check(local.records("dashboards").count == 1)
+    try local.request("clearVault")
+    try check(local.count("dashboardApprovals") == 0)
+    try fails(.storage) { try local.request("approveDashboard", ["approval":page]) }
+    try local.request("remember")
+    try local.request("approveDashboard", ["approval":page])
+    try local.request("clearAccount")
+    try check(local.count("dashboardApprovals") == 0)
+  }
+
+  static func oversized(_ local: Fixture) throws {
+    let small = try local.blob(Data(repeating: 1, count: 6), id: "small")
+    let pdf = add(image, ["id": "pdf", "path": "Travel/Large.pdf", "name": "Large.pdf"])
+    let bytes = Data(repeating: 2, count: local.limit + 1)
+    let large = add(try local.blob(bytes, id: "large"), ["path": "Travel/Large.pdf", "kind": "pdf"])
+    try local.put(note, "pinned")
+    try check((local.records().first?["entry"] as? Fields)?["longNoteAssets"] as? Bool == true)
+    try local.put(image, NSNull(), [small], pinned: false)
+    try local.put(pdf, NSNull(), [large], pinned: false)
+    try check(local.request("hasAsset", small) as? Bool == true)
+    try check(local.request("hasAsset", large) as? Bool == false)
+    try check(local.records().count == 1)
+    try local.put(pdf, NSNull(), [large])
+    try check(local.open(pdf, large) == bytes)
+    try local.request("unpin", ["entry": pdf])
+    try check(local.request("hasAsset", small) as? Bool == true)
+    try check(local.request("hasAsset", large) as? Bool == false)
+    try check(local.records().count == 1)
+    // A note and its linked assets can also exceed the budget together.
+    let bundle = add(note, ["id": "bundle"])
+    let part = try local.blob(Data(repeating: 1, count: 5), id: "part")
+    try local.put(bundle, "body", [part], pinned: false)
+    try check(local.request("hasAsset", small) as? Bool == true)
+    try check(local.request("hasAsset", part) as? Bool == false)
+    try local.put(bundle, "body", [part])
+    try local.request("unpin", ["entry": bundle])
+    try check(local.request("hasAsset", small) as? Bool == true)
+    try check(local.count("assets") == 1)
+  }
+
+  static func pendingNotes(_ local: Fixture) throws {
+    var other = local
+    other.scope["vault"] = "other"
+    let second = add(note, ["id": "second", "path": "Travel/second.md"])
+    let asset = try local.blob(Data([3]))
+    try local.put(note, "hidden", [asset])
+    try local.put(second, "hidden again")
+    try local.put(image, NSNull(), [asset])
+    try other.put(note, "still visible")
+    try local.request("pendingNotes", ["noteIds": ["1", "second", "unknown", "1"]])
+    try check(local.records("search", ["words": ["hidden"]]).isEmpty)
+    try fails(.missing) { try local.request("read", ["entry": second]) }
+    try fails(.missing) { _ = try local.open(note, asset) }
+    try check(local.records().filter { $0["pending"] as? Bool == true }.count == 2)
+    try check(local.open(image, asset) == Data([3]))
+    try check(other.records("search", ["words": ["still", "visible"]]).count == 1)
+    try check(local.count("items") == 4)
+    try check(local.count("assets") == 1)
+  }
+
+  static func migration(_ root: URL) throws {
+    let url = root.appendingPathComponent("library.sqlite")
+    var db: OpaquePointer?
+    try check(sqlite3_open(url.path, &db) == SQLITE_OK)
+    defer { sqlite3_close_v2(db) }
+    try check(sqlite3_exec(db, "CREATE TABLE links(collision INTEGER)", nil, nil, nil) == SQLITE_OK)
+    try fails(.storage) { _ = try OfflineDatabase(directory: root) }
+    // If any earlier DDL survived the collision, creating the library after removing it will fail.
+    try check(sqlite3_exec(db, "DROP TABLE links", nil, nil, nil) == SQLITE_OK)
+    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 3)
+    try check(sqlite3_exec(db, """
+      INSERT INTO vaults(base,account,vault,name) VALUES('https://example.invalid','one','saved','Preserved');
+      DROP TABLE dashboardApprovals;
+      PRAGMA user_version = 2;
+      """, nil, nil, nil) == SQLITE_OK)
+    try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM dashboardApprovals") == 0)
+    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 3)
+    try check(sqlite3_exec(db, """
+      DROP TABLE cleanup;
+      PRAGMA user_version = 1;
+      """, nil, nil, nil) == SQLITE_OK)
+    try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM cleanup") == 0)
+    try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM vaults WHERE name='Preserved'") == 1)
+    try check(sqlite3_exec(db, "PRAGMA user_version = 999", nil, nil, nil) == SQLITE_OK)
+    try fails(.newerSchema) { _ = try OfflineDatabase(directory: root) }
+  }
+
+  static func searchWords(_ local: Fixture) throws {
+    let food = add(note, ["id": "food", "name": "Lunch.md", "path": "Notes/Lunch.md"])
+    try local.put(food, "**Zürich** meilleurs\nbistrós 100%")
+    func ids(_ words: String...) throws -> [String] {
+      try local.records("search", ["words": words]).compactMap { $0["id"] as? String }
+    }
+    try check(ids("Zürich", "bistrós") == ["food"])
+    try check(ids("bistrós", "Zürich", "lunch") == ["food"])
+    try check(ids("bistrós", "bâle").isEmpty)
+    // Neither SQL wildcards, an empty query nor the usual extension may match everything.
+    try check(ids("100%") == ["food"])
+    try check(ids("%").count == 1)
+    try check(ids("_").isEmpty)
+    try check(ids().isEmpty)
+    try check(ids("").isEmpty)
+    try check(ids("md").isEmpty)
+    try check(ids("lunch.md") == ["food"])
+    try local.request("remove", ["entry": food])
+  }
+
+  static func visibility(_ local: Fixture) throws {
+    var work = local, otherAccount = local, otherVault = local
+    work.scope["base"] = "https://example.invalid/work"
+    otherAccount.scope["account"] = "other"
+    otherVault.scope["vault"] = "second"
+    let bytes = Data(repeating: 0xC8, count: 300001)
+    let asset = try local.blob(bytes)
+    let reused = asset.filter { $0.key != "handle" }
+    try local.request("remember", ["name": "Personal"])
+    try local.put(note, body, [asset])
+    try local.put(image, NSNull(), [reused])
+    try check(local.count("assets") == 1)
+    try check(local.open(note, asset) == bytes)
+    try check(local.open(image, asset) == bytes)
+    try check(Data(contentsOf: local.media.appendingPathComponent(asset["handle"] as! String)) == bytes)
+    try check(local.records("vaults").first?["name"] as? String == "Personal")
+    try check(local.records("search", ["words": ["Genève", "CAFÉ"]]).count == 1)
+    try check(local.records("search", ["words": ["travel"]]).count == 2)
+    try check(local.records("search", ["words": ["Image"]]).count == 1)
+    try searchWords(local)
+    try check((local.request("read", ["entry": note]) as! Fields)["content"] as? String == body)
+    try fails(.missing) { _ = try local.open(add(note, ["path": "renamed.md"]), asset) }
+    try local.put(note, "ordinary cached update", [], pinned: false)
+    try check(local.records("search", ["words": ["Genève"]]).count == 1)
+    try check(local.open(note, asset) == bytes)
+    let modified = add(asset, ["digest": String(repeating: "0", count: 64)])
+    try fails(.integrity) { try local.put(note, "invalid", [modified]) }
+    try fails(.integrity) { try local.put(note, "truncated", [add(asset, ["size": bytes.count - 1])]) }
+    try check(local.open(note, asset) == bytes)
+    try check(local.records("search", ["words": ["Genève"]]).count == 1)
+    try fails(.missing) { try work.put(note, body, [reused]) }
+    try work.put(note, "different", [work.blob(Data([1]))])
+    try otherAccount.put(note, "separate")
+    try otherVault.put(note, "more")
+    try check(work.open(note, asset) == Data([1]))
+    try check(work.records("search", ["words": ["Genève"]]).isEmpty)
+    try check(local.count("assets") == 2)
+    try local.request("pendingAccount")
+    try check(local.records().allSatisfy { $0["pending"] as? Bool == true })
+    try check(local.records("vaults").isEmpty)
+    try check(local.records("search", ["words": ["Genève"]]).isEmpty)
+    try fails(.missing) { try local.request("read", ["entry": note]) }
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try check(work.open(note, asset) == Data([1]))
+    try check(otherAccount.records("vaults").count == 1)
+    try check(local.request("hasAsset", reused) as? Bool == true)
+    try check(local.request("hasAsset", add(reused, ["path": "Other/Map.png"])) as? Bool == false)
+    try fails(.missing) { try local.request("openVerified", add(reused, ["kind": "pdf"])) }
+    try fails(.missing) { try local.request("openVerified", modified) }
+    let temporary = try local.request("openVerified", reused) as! String
+    try check(Data(contentsOf: local.media.appendingPathComponent(temporary)) == bytes)
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try local.put(note, body, [], partial: true)
+    try check(local.records("search", ["words": ["Genève"]]).count == 1)
+    try check(local.records().contains { $0["partial"] as? Bool == true && $0["pending"] as? Bool == false })
+    try fails(.missing) { _ = try local.open(note, asset) }
+    try local.put(note, body, [add(reused, ["pending": true])])
+    try fails(.missing) { _ = try local.open(note, asset) }
+    try local.put(note, body, [reused])
+    try check(local.open(note, asset) == bytes)
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try local.put(image, NSNull(), [reused])
+    try local.request("pending", ["entry": note])
+    try fails(.missing) { _ = try local.open(note, asset) }
+    try check(local.open(image, asset) == bytes)
+    try local.request("remove", ["entry": note])
+    try check(local.open(image, asset) == bytes)
+    try local.put(note, body, [reused])
+    try local.request("revokeAsset", ["blob": "blob"])
+    try check(local.count("assets") == 1)
+    try check(local.records().count == 1)
+    try check(local.records().first?["partial"] as? Bool == true)
+    try check(local.records("search", ["words": ["Genève"]]).count == 1)
+    try fails(.missing) { _ = try local.open(note, asset) }
+    try local.request("clearAccount")
+    try check(local.records().isEmpty)
+    try check(otherVault.records().isEmpty)
+    try check(otherAccount.records().count == 1)
+    try check(work.open(note, asset) == Data([1]))
+    try work.request("clearVault")
+    try check(work.count("assets") == 0)
+  }
+
+  static func reuse(_ store: Fixture) throws {
+    var local = store
+    local.limit = 7
+    let asset = try local.blob(Data(repeating: 1, count: 7))
+    try local.put(image, NSNull(), [asset], pinned: false)
+    try check(local.records().isEmpty)
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try local.put(image, NSNull(), [asset.filter { $0.key != "handle" }])
+    try check(local.count("assets") == 1)
+    try local.put(note, "pinned")
+    try local.request("unpin", ["entry": image])
+    try check(local.records().count == 1)
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try check(local.request("hasAsset", asset) as? Bool == true)
+    try local.put(add(note, ["id": "other"]), "123", [], pinned: false)
+    try check(local.count("items") == 2)
+    try check(local.count("assets") == 0)
+    try check(local.records().count == 1)
+    try local.put(image, NSNull(), [asset])
+    try local.request("remove", ["entry": image])
+    try check(local.count("assets") == 0)
+    try local.request("unpin", ["entry": note])
+    try check(local.records("search", ["words": ["pinned"]]).isEmpty)
+    try check(local.records().isEmpty)
+    // Sharing one validated image between an HTML page and an image pin must
+    // not hide the other owner or create another copy of the file.
+    let html = add(note, ["path": "Travel/Page.html", "name": "Page.html"])
+    try local.put(html, "<img src='Map.png'>", [add(asset, ["kind": "asset"])])
+    try fails(.missing) { _ = try local.request("openVerified", asset) }
+    try local.put(image, NSNull(), [asset])
+    try check(local.count("assets") == 1)
+    try check(local.open(html, asset) == local.open(image, asset))
+    try local.put(html, "<img src='Map.png'>", [add(asset, ["kind": "asset"])])
+    try check(local.open(html, asset) == local.open(image, asset))
+    let replacement = try local.blob(Data([2]))
+    try local.put(image, NSNull(), [replacement])
+    let stale = add(asset.filter { $0.key != "handle" }, ["pending": true])
+    try local.put(html, "<img src='Map.png'>", [stale], partial: true)
+    try fails(.missing) { _ = try local.open(html, asset) }
+    try check(local.open(image, asset) == Data([2]))
+    // Simulate a kill after the denial was committed, before cleanup started.
+    try OfflineDatabase(directory: local.directory).execute("""
+      INSERT INTO cleanup(scope,operation,kind,subject) SELECT scope,'revokeAsset','','blob' FROM vaults
+      """)
+    try fails(.missing) { _ = try local.open(image, asset) }
+    try check(local.count("cleanup") == 0)
+    try check(local.count("assets") == 0)
+    try check(local.records().count == 1)
+  }
+}

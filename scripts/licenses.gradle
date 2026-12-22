@@ -1,0 +1,37 @@
+// Used by scripts/licenses.mjs. Prints every library in the Android release app with the
+// license that its POM or a parent POM names.
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+allprojects {
+  if (path != ':app') return
+  tasks.register('libraryLicenses') {
+    doLast {
+      def pom = { String group, String name, String version ->
+        def result = project.dependencies.createArtifactResolutionQuery().forModule(group, name, version)
+          .withArtifacts(MavenModule, MavenPomArtifact).execute()
+        def file = result.resolvedComponents.collectMany { it.getArtifacts(MavenPomArtifact) }
+          .find { it instanceof ResolvedArtifactResult }?.file
+        file ? new groovy.xml.XmlSlurper(false, false).parse(file) : null
+      }
+      def licenses
+      licenses = { String group, String name, String version, int depth ->
+        def xml = pom(group, name, version)
+        if (xml == null) return []
+        def found = xml.licenses.license.collect { [it.name.text().trim(), it.url.text().trim()] }
+        if (found || depth > 5 || xml.parent.size() == 0) return found
+        licenses(xml.parent.groupId.text(), xml.parent.artifactId.text(), xml.parent.version.text(), depth + 1)
+      }
+      project.configurations.releaseRuntimeClasspath.incoming.resolutionResult.allComponents
+        .collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+        .sort { it.toString() }.each { id ->
+          // A BOM only sets versions. It is not in the app.
+          if (pom(id.group, id.module, id.version)?.packaging?.text() == 'pom') return
+          def found = licenses(id.group, id.module, id.version, 0)
+          println(['LIBRARY', id.group, id.module, id.version, found.collect { it[0] }.join(' | '), found.collect { it[1] }.join(' | ')].join('\t'))
+        }
+    }
+  }
+}

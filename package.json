@@ -1,0 +1,64 @@
+{
+  "name": "noteglade",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Independent, read-only iOS and Android reader for notes synced with Baalda",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kyojinkim/noteglade.git"
+  },
+  "license": "Apache-2.0",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "jest --runInBand",
+    "licenses": "node scripts/licenses.mjs",
+    "android": "expo run:android"
+  },
+  "dependencies": {
+    "expo": "~58.1.3",
+    "expo-build-properties": "~58.0.12",
+    "expo-crypto": "~58.0.9",
+    "expo-network": "~58.0.6",
+    "expo-secure-store": "~58.0.4",
+    "expo-splash-screen": "~58.0.15",
+    "fflate": "0.8.4",
+    "markdown-it": "15.1.0",
+    "parse5": "7.3.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "5.11.1",
+    "yaml": "2.9.1",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@react-native/jest-preset": "0.88.2",
+    "@testing-library/react-native": "14.1.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "~19.3.0",
+    "eslint": "^9.39.0",
+    "eslint-config-expo": "~58.0.4",
+    "jest": "^30.2.0",
+    "jest-expo": "~58.0.16",
+    "test-renderer": "^1.3.3",
+    "typescript": "~6.0.3"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.ts"
+    ],
+    "moduleNameMapper": {
+      "^lib0/webcrypto$": "<rootDir>/src/platform/random.ts"
+    }
+  },
+  "overrides": {
+    "test-exclude@6": "7.0.2",
+    "glob": "15.0.5",
+    "minimatch@>=7 <11.0.8": "11.0.13"
+  }
+}

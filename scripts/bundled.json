@@ -1,0 +1,42 @@
+[
+ {
+  "name": "giflib (in fresco)",
+  "license": "MIT",
+  "inside": "com.facebook.fresco:animated-gif",
+  "from": "facebook/fresco/v#/gradle.properties",
+  "pattern": "GIFLIB_VERSION=(\\S+)",
+  "path": "https://sourceforge.net/p/giflib/code/ci/#/tree/COPYING?format=raw"
+ },
+ {
+  "name": "libjpeg-turbo (in fresco)",
+  "license": "IJG AND BSD-3-Clause AND Zlib",
+  "inside": "com.facebook.fresco:nativeimagetranscoder",
+  "from": "facebook/fresco/v#/gradle.properties",
+  "pattern": "LIBJPEG_TURBO_VERSION=(\\S+)",
+  "path": "libjpeg-turbo/libjpeg-turbo/#/LICENSE.md"
+ },
+ {
+  "name": "libpng (in fresco)",
+  "license": "libpng-2.0",
+  "inside": "com.facebook.fresco:webpsupport",
+  "from": "facebook/fresco/v#/gradle.properties",
+  "pattern": "LIBPNG_VERSION=(\\S+)",
+  "path": "pnggroup/libpng/v#/LICENSE"
+ },
+ {
+  "name": "libwebp (in fresco)",
+  "license": "BSD-3-Clause",
+  "inside": "com.facebook.fresco:webpsupport",
+  "from": "facebook/fresco/v#/gradle.properties",
+  "pattern": "LIBWEBP_VERSION=(\\S+)",
+  "path": "webmproject/libwebp/v#/COPYING"
+ },
+ {
+  "name": "zstd (in zstd-kmp)",
+  "license": "BSD-3-Clause",
+  "inside": "com.squareup.zstd:zstd-kmp-android",
+  "from": "https://api.github.com/repos/square/zstd-kmp/contents/zstd?ref=parent-#",
+  "pattern": "\"sha\":\\s*\"([0-9a-f]{40})\"",
+  "path": "facebook/zstd/#/LICENSE"
+ }
+]

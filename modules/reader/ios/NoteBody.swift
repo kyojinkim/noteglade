@@ -1,0 +1,146 @@
+import SwiftUI
+
+struct NoteBody: SwiftUI.View {
+  let blocks: [NoteBlock]
+  let page: NotePage
+  let send: VaultAction
+  let visibility: (Int, Int, Bool) -> Void
+  @ScaledMetric private var scale: CGFloat = 1
+  var size: CGFloat { page.fontSize * scale }
+
+  var body: some SwiftUI.View {
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(blocks.indices, id: \.self) { index in
+        block(blocks[index], index: index)
+          // A quote has a bar on its left, whatever it holds.
+          .padding(.leading, blocks[index].quote == true ? 16 : 0)
+          .overlay(alignment: .leading) {
+            if blocks[index].quote == true { Capsule().fill(.tint).frame(width: 3) }
+          }
+          .padding(.bottom, spacing(index))
+      }
+    }
+    .scrollTargetLayout()
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 20)
+    .padding(.top, 10)
+  }
+
+  // Keep items of one list together.
+  private func spacing(_ index: Int) -> CGFloat {
+    let next = blocks.indices.contains(index + 1) ? blocks[index + 1] : nil
+    // Parts of one source text continue on the next line.
+    if blocks[index].kind == "source" { return size * 0.25 }
+    if blocks[index].heading != nil { return size * 0.5 }
+    if blocks[index].depth != nil, next?.depth != nil { return size * 0.42 }
+    return next?.heading != nil ? size * 1.5 : size * 0.95
+  }
+
+  @ViewBuilder private func block(_ item: NoteBlock, index: Int) -> some SwiftUI.View {
+    let indent = CGFloat(max(0, (item.depth ?? 1) - 1)) * size * 1.2
+    switch item.kind {
+    // Inside a quote the rule has height, so the bar of the quote shows beside it.
+    case "rule": Divider().padding(.vertical, item.quote == true ? size * 0.4 : 0)
+    case "code":
+      HStack(alignment: .top, spacing: size * 0.5) {
+        // In a list, code starts where the text of the item starts.
+        if let marker = item.marker {
+          Text(marker).font(.system(size: size)).foregroundStyle(.secondary).monospacedDigit()
+            .frame(minWidth: size * 0.9, alignment: .trailing)
+            // Puts the number on the first line of the code.
+            .padding(.top, 14 - size * 0.12)
+        } else if item.depth != nil {
+          Color.clear.frame(width: size * 0.9, height: 1)
+        }
+        ScrollView(.horizontal, showsIndicators: false) {
+          Text(item.text ?? "")
+            .font(.system(size: size * 0.84, design: .monospaced))
+            .textSelection(.enabled)
+            .padding(14)
+        }
+        .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+      }
+      .padding(.leading, indent)
+    case "source":
+      Text(item.text ?? "")
+        .font(.system(size: size * 0.84, design: .monospaced))
+        .lineSpacing(size * 0.25)
+        .textSelection(.enabled)
+    case "caption":
+      Text(item.text ?? "").font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+    case "link":
+      Button { send("link", String(item.target ?? -1)) } label: {
+        HStack(spacing: 12) {
+          if let marker = item.marker, marker != "•" { Text(marker).foregroundStyle(.secondary) }
+          Image(systemName: item.pdf == true ? "doc.richtext" : "link").foregroundStyle(.tint)
+          Text(item.text ?? "").font(.system(size: size * 0.94, weight: .medium)).multilineTextAlignment(.leading)
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 50)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).accessibilityAddTraits(.isLink).padding(.leading, indent)
+    case "image":
+      picture(item.target ?? -1, caption: item.text ?? "", link: item.link, height: 520)
+    case "table": if let data = item.rows { table(data, index: index) }
+    default:
+      let level = item.heading
+      let fontSize = size * (level == 1 ? 1.5 : level == 2 ? 1.28 : level != nil ? 1.12 : 1)
+      HStack(alignment: .firstTextBaseline, spacing: size * 0.5) {
+        // A box replaces a bullet. A numbered task keeps its number.
+        if let marker = item.marker, item.checked == nil || marker != "•" {
+          Text(marker).font(.system(size: fontSize)).foregroundStyle(.secondary).monospacedDigit()
+            .frame(minWidth: size * 0.9, alignment: .trailing)
+        }
+        if let checked = item.checked {
+          // The text speaks the state, so VoiceOver stops once for each task. A task without text has only the box.
+          Image(systemName: checked ? "checkmark.square.fill" : "square")
+            .font(.system(size: fontSize)).foregroundStyle(checked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .accessibilityLabel(checked ? "Completed" : "Not completed")
+            .accessibilityHidden(item.runs?.isEmpty == false)
+        } else if item.marker == nil, item.depth != nil {
+          Color.clear.frame(width: size * 0.9, height: 1)
+        }
+        Text(styled(item.runs ?? [], size: fontSize, weight: level != nil ? .bold : .regular))
+          .lineSpacing(fontSize * (level != nil ? 0.12 : 0.36))
+          .textSelection(.enabled)
+          .foregroundStyle(item.quote == true ? .secondary : .primary)
+          .accessibilityAddTraits(level != nil ? .isHeader : [])
+          .accessibilityValue(item.checked.map { $0 ? "Completed" : "Not completed" } ?? "")
+      }
+      .padding(.leading, indent)
+    }
+  }
+
+  // An image inside a link opens the link. Any other image opens larger.
+  func picture(_ index: Int, caption: String, link: Int?, height: CGFloat) -> some SwiftUI.View {
+    NoteImage(file: page.images.indices.contains(index) ? page.images[index] : nil, caption: caption,
+              linked: link != nil, height: height,
+              load: { send("load", String(index)) }, retry: { send("reload", String(index)) },
+              open: { if let link { send("link", String(link)) } else { send("image", "\(index)\n\(caption)") } })
+  }
+
+  func styled(_ runs: [NoteBlock.Run], size: CGFloat, weight: Font.Weight) -> AttributedString {
+    var result = AttributedString()
+    for run in runs {
+      var part = AttributedString(run.text)
+      var font = Font.system(size: run.code == true ? size * 0.88 : size,
+                             weight: run.bold == true ? .bold : weight,
+                             design: run.code == true ? .monospaced : .default)
+      if run.italic == true { font = font.italic() }
+      part.font = font
+      if run.code == true { part.backgroundColor = Color(uiColor: .tertiarySystemFill) }
+      if run.strike == true { part.strikethroughStyle = .single }
+      // A link to a note that is not in this vault.
+      if run.missing == true { part.foregroundColor = .secondary }
+      if let link = run.link {
+        part.link = URL(string: "reader-link://\(link)")
+        part.underlineStyle = .single
+      }
+      result += part
+    }
+    return result
+  }
+}

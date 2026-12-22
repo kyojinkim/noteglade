@@ -1,0 +1,57 @@
+[
+ {
+  "name": "boost",
+  "license": "BSL-1.0",
+  "from": "third-party-podspecs/boost.podspec",
+  "pattern": "spec\\.version = ['\"]([^'\"]+)['\"]",
+  "path": "boostorg/boost/boost-#/LICENSE_1_0.txt",
+  "android": "boost"
+ },
+ {
+  "name": "double-conversion",
+  "license": "BSD-3-Clause",
+  "from": "third-party-podspecs/DoubleConversion.podspec",
+  "pattern": "spec\\.version = ['\"]([^'\"]+)['\"]",
+  "path": "google/double-conversion/v#/COPYING",
+  "android": "doubleconversion"
+ },
+ {
+  "name": "fast_float",
+  "license": "MIT",
+  "from": "third-party-podspecs/fast_float.podspec",
+  "pattern": "spec\\.version = ['\"]([^'\"]+)['\"]",
+  "path": "fastfloat/fast_float/v#/LICENSE-MIT",
+  "android": "fastFloat"
+ },
+ {
+  "name": "fmt",
+  "license": "MIT",
+  "from": "third-party-podspecs/fmt.podspec",
+  "pattern": "spec\\.version = ['\"]([^'\"]+)['\"]",
+  "path": "fmtlib/fmt/#/LICENSE",
+  "android": "fmt"
+ },
+ {
+  "name": "folly",
+  "license": "Apache-2.0",
+  "from": "scripts/cocoapods/helpers.rb",
+  "pattern": "@@folly_config = \\{\\s*:version => '([^']+)'",
+  "path": "facebook/folly/v#/LICENSE",
+  "android": "folly"
+ },
+ {
+  "name": "glog",
+  "license": "BSD-3-Clause",
+  "from": "third-party-podspecs/glog.podspec",
+  "pattern": "spec\\.version = ['\"]([^'\"]+)['\"]",
+  "path": "google/glog/v#/COPYING",
+  "android": "glog"
+ },
+ {
+  "name": "SocketRocket",
+  "license": "BSD-3-Clause",
+  "from": "scripts/cocoapods/helpers.rb",
+  "pattern": "@@socket_rocket_config = \\{\\s*:version => '([^']+)'",
+  "path": "facebookincubator/SocketRocket/#/LICENSE"
+ }
+]

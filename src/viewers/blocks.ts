@@ -1,0 +1,291 @@
+import { mediaKind, relativePath } from '../reader/files';
+import type { Entry } from '../server/catalog';
+import { embedOf, isWiki, linkTarget, parser } from './links';
+
+// Text with its style. A link or image is an index into the resolved targets,
+// so the native view never receives or returns a vault path.
+// In a table an image is part of its cell: `image` is its index and `text` its caption.
+interface Run { text: string; bold?: true; italic?: true; strike?: true; code?: true; link?: number; missing?: true; image?: number }
+interface Block {
+  kind: 'text' | 'code' | 'rule' | 'link' | 'image' | 'caption' | 'table' | 'source';
+  runs?: Run[]; text?: string; target?: number; pdf?: boolean;
+  // On an image inside a link: a tap opens the link.
+  link?: number;
+  heading?: number; quote?: boolean; depth?: number; marker?: string;
+  // Set on a task. The box replaces its bullet.
+  checked?: boolean;
+  rows?: Run[][][];
+}
+// `outside` is set when the note has an image that is not a file of the vault.
+export interface Compiled { locations?: Locations; unresolvedImage?: true; blocks: Block[]; links: string[]; images: string[]; outside?: true }
+
+// Properties at the top of a note are not part of its text. Without this,
+// Markdown reads their closing line as the underline of a heading.
+export function splitProperties(content: string) {
+  const [block, properties] = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(content) ?? [];
+  if (!block || !properties || !/^[^\s:#][^:\n]*:/.test(properties)) return { body: content };
+  return { properties: properties.replace(/\r/g, '').trim(), body: content.slice(block.length) };
+}
+
+// The first words of a note as plain text, for a list row.
+export function preview(content: string) {
+  return splitProperties(content).body.slice(0, 800).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
+    // Links and images of Markdown first, so ![[1]](image.png) is not read as ![[1]].
+    .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')
+    // Again, for an image inside a link.
+    .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')
+    .replace(/!\[\[[^\]|\n]+\.(?:png|jpe?g|gif|webp|heic|heif)(?:\|[^\]\n]*)?\]\]/gi, '')
+    // The number after | is a width, so the name of the file is the text.
+    .replace(/!\[\[([^\]|\n]+)\|\s*\d+(?:x\d+)?\s*\]\]/g, '$1')
+    .replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]+)\]\]/g, '$1')
+    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+}
+
+// One very long Text is slow to lay out and can exceed the largest texture.
+function chunks(content: string, lines?: number[]) {
+  const parts: string[] = [];
+  let part: string | undefined;
+  for (const [lineNumber, line] of content.split(/\r?\n/).entries()) {
+    for (let at = 0; at === 0 || at < line.length; at += 2000) {
+      if (part !== undefined && part.length > 2000) { parts.push(part); part = undefined; }
+      if (part === undefined) lines?.push(lineNumber);
+      const piece = line.slice(at, at + 2000);
+      part = part === undefined ? piece : part + (at ? '' : '\n') + piece;
+    }
+  }
+  if (part) parts.push(part);
+  return parts;
+}
+
+// The note exactly as it is stored.
+export function source(content: string): Compiled {
+  return { blocks: chunks(content).map(text => ({ kind: 'source', text })), links: [], images: [] };
+}
+
+function plain(content: string): Compiled {
+  return { links: [], images: [], blocks: [
+    { kind: 'caption', text: 'Showing the original text for this large or complex note.' },
+    ...chunks(content).map((text): Block => ({ kind: 'text', runs: [{ text }] })),
+  ] };
+}
+
+// `saved` is given without a connection: the images kept with this note.
+// Ordinary space only, so a space written as &nbsp; stays.
+// A loop, because a pattern for "space at the end" reads a long run of spaces again from each of its characters.
+const blank = (text: string, at: number) => text[at] === ' ' || text[at] === '\t' || text[at] === '\n';
+function start(text: string) {
+  let at = 0;
+  while (blank(text, at)) at++;
+  return text.slice(at);
+}
+function end(text: string) {
+  let at = text.length;
+  while (blank(text, at - 1)) at--;
+  return text.slice(0, at);
+}
+
+// Nonnegative positions from older builds are block indices. New positions
+// identify a source line and the block within it (several inline images can share a line).
+interface Locations { lines: number[]; rows: Map<number, number[]>; legacyPlain: boolean }
+const stride = 1_000_000; // More blocks than can fit on one line under the source size limit.
+
+export function bookmark(note: Compiled, block: number, row = 0) {
+  const loc = note.locations;
+  if (!loc || loc.lines[block] === undefined) return block;
+  const line = loc.rows.get(block)?.[row] ?? loc.lines[block]!;
+  let first = block;
+  while (first && loc.lines[first - 1] === line) first--;
+  return -(line * stride + block - first + 1);
+}
+
+export function resume(note: Compiled, content: string, saved = 0) {
+  const loc = note.locations;
+  if (!loc || !saved || !loc.lines.length || !Number.isSafeInteger(saved)) return { start: Math.max(0, saved) };
+  let line: number;
+  if (saved > 0) {
+    if (!loc.legacyPlain) return { start: saved };
+    const starts: number[] = [];
+    chunks(content, starts);
+    // Block zero was the large-note warning.
+    line = starts[saved - 1] ?? 0;
+  } else line = Math.floor((-saved - 1) / stride);
+  const ordinal = saved < 0 ? (-saved - 1) % stride : 0;
+  let start = 0;
+  while (start + 1 < loc.lines.length && loc.lines[start + 1]! < line) start++;
+  if (loc.lines[start] !== line && loc.lines[start + 1] === line) start++;
+  if (loc.lines[start + ordinal] === line) start += ordinal;
+  const rows = loc.rows.get(start);
+  if (!rows) return { start };
+  let startRow = 0;
+  while (startRow + 1 < rows.length && rows[startRow + 1]! <= line) startRow++;
+  return { start, startRow };
+}
+
+export function compile(content: string, path: string, entries: readonly Entry[], saved?: readonly string[]): Compiled {
+  if (content.length > 512 * 1024) return plain(content);
+  const { properties, body } = splitProperties(content);
+  let tokens;
+  try { tokens = parser.parse(body, {}); } catch { return plain(content); }
+
+  const blocks: Block[] = properties ? [{ kind: 'caption', text: properties }] : [];
+  const offset = content.slice(0, content.length - body.length).split(/\r\n?|\n/).length - 1;
+  const locations: Locations = { lines: properties ? [0] : [], rows: new Map(), legacyPlain: tokens.length > 5000 };
+  let line = offset, tableLine = offset;
+  let rowLines: number[] = [];
+  let unresolvedImage: true | undefined;
+  const links: string[] = [], images: string[] = [];
+  const lists: (number | null)[] = [];
+  let heading: number | undefined, quote = 0, marker: string | undefined, checked: boolean | undefined;
+  // True until a list item gets its first content. Only that content can make the item a task.
+  let fresh = false;
+  let rows: Run[][][] | undefined;
+  let outside: true | undefined;
+
+  // Text before an image keeps no space or line break at its end.
+  function trail(runs: Run[]) {
+    const fixed = (run?: Run) => !run || run.code || run.image !== undefined;
+    for (let last = runs[runs.length - 1]; !fixed(last) && !(last!.text = end(last!.text)); last = runs[runs.length - 1]) runs.pop();
+  }
+  const places = new Map([[links, new Map<string, number>()], [images, new Map<string, number>()]]);
+  function reference(list: string[], target: string) {
+    const known = places.get(list)!;
+    const index = known.get(target) ?? list.push(target) - 1;
+    known.set(target, index);
+    return index;
+  }
+  // Every block inside a quote is drawn as part of it.
+  function put(block: Block) {
+    locations.lines.push(line);
+    blocks.push(quote > 0 ? { ...block, quote: true } : block);
+  }
+  function add(runs: Run[]) {
+    if (!runs.length && !marker) return;
+    put({ kind: 'text', runs, heading, depth: lists.length || undefined, marker, checked });
+    marker = checked = undefined;
+  }
+  // An image, table, rule or inner list does not sit beside a number, so the number or box of its list item goes on a line before it.
+  function lead() {
+    if (marker) add([]);
+  }
+
+  for (const token of tokens) {
+    if (token.map) line = offset + token.map[0];
+    switch (token.type) {
+      case 'heading_open': heading = Number(token.tag.slice(1)); fresh = false; break;
+      case 'heading_close': heading = undefined; break;
+      case 'blockquote_open': quote++; fresh = false; break;
+      case 'blockquote_close': quote--; break;
+      case 'bullet_list_open': lead(); lists.push(null); break;
+      case 'ordered_list_open': lead(); lists.push(Number(token.attrGet('start') ?? '1')); break;
+      case 'ordered_list_close':
+      case 'bullet_list_close': lists.pop(); break;
+      case 'list_item_open': {
+        const n = lists[lists.length - 1];
+        marker = n == null ? '•' : n + '.';
+        if (n != null) lists[lists.length - 1] = n + 1;
+        fresh = true;
+        break;
+      }
+      case 'list_item_close': add([]); fresh = false; break;
+      case 'hr': lead(); put({ kind: 'rule' }); fresh = false; break;
+      case 'code_block':
+      case 'fence':
+        // Code is drawn beside the number of its list item, like text.
+        put({ kind: 'code', text: token.content.trimEnd(), depth: lists.length || undefined, marker });
+        marker = undefined;
+        fresh = false;
+        break;
+      case 'table_open': lead(); tableLine = line; rowLines = []; rows = []; fresh = false; break;
+      case 'tr_open': rowLines.push(line); rows?.push([]); break;
+      case 'table_close':
+        line = tableLine;
+        locations.rows.set(blocks.length, rowLines);
+        if (rows) put({ kind: 'table', rows });
+        rows = undefined;
+        break;
+      case 'inline': {
+        const parts = token.children ?? [];
+        const [first, middle, last] = parts;
+        const box = fresh && first?.type === 'text' && /^\[([ xX])\](?:\s+|$)/.exec(first.content);
+        fresh = false;
+        if (box) {
+          checked = box[1] !== ' ';
+          first.content = first.content.slice(box[0].length);
+        }
+        if (!rows && parts.length === 3 && first?.type === 'link_open' && !isWiki(first) && middle?.type === 'text' && last?.type === 'link_close') {
+          const target = relativePath(path, String(first.attrGet('href') ?? ''));
+          if (target) {
+            put({ kind: 'link', text: middle.content, target: reference(links, target),
+              pdf: mediaKind(target) === 'pdf', marker, depth: lists.length || undefined });
+            marker = undefined;
+            break;
+          }
+        }
+        let runs: Run[] = [];
+        let bold = false, italic = false, strike = false, link: number | undefined, missing: true | undefined;
+        // Set inside ![[…]]. 'image': its text is not shown beside the image.
+        // 'inner': it is inside a link, so its text is part of that link.
+        let embedded: 'image' | 'inner' | undefined;
+        // True from an image to the next text.
+        let after = false;
+        const picture = (target: string | undefined, caption: string) => {
+          const found = target && mediaKind(target) === 'image' ? reference(images, target) : undefined;
+          // An image that cannot be shown is text inside a table, and inside a link it is the text of that link.
+          if (found === undefined && (rows || link !== undefined)) { runs.push({ text: caption || 'Image', link }); return; }
+          if (rows) { trail(runs); runs.push({ text: caption, image: found, link }); return; }
+          trail(runs);
+          if (runs.length) add(runs);
+          else lead();
+          runs = [];
+          after = true;
+          if (found !== undefined) put({ kind: 'image', text: caption, target: found, link });
+          else put({ kind: 'caption', text: 'Image unavailable · ' + (caption || 'External source') });
+        };
+        for (const part of parts) {
+          switch (part.type) {
+            case 'strong_open': case 'strong_close': bold = part.nesting === 1; break;
+            case 'em_open': case 'em_close': italic = part.nesting === 1; break;
+            case 's_open': case 's_close': strike = part.nesting === 1; break;
+            case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n' }); break;
+            case 'link_open': {
+              const target = linkTarget(part, path, entries, saved);
+              const caption = embedOf(part);
+              if (caption !== undefined && !target && mediaKind(String(part.meta?.wiki ?? '').split(/[|#]/)[0]!.trim()) === 'image') unresolvedImage = true;
+              if (caption !== undefined && target && mediaKind(target) === 'image') {
+                picture(target, caption);
+                embedded = 'image';
+                break;
+              }
+              if (caption !== undefined && (link !== undefined || missing)) { embedded = 'inner'; break; }
+              link = target ? reference(links, target) : undefined;
+              missing = !target && isWiki(part) || undefined;
+              break;
+            }
+            // The end of ![[image.png]] does not end a link around it.
+            case 'link_close': if (embedded) embedded = undefined; else link = missing = undefined; break;
+            case 'image': {
+              const src = String(part.attrGet('src') ?? '').trim();
+              const target = relativePath(path, src);
+              // An image from outside the vault. An empty address, a place in the page and inline data are not.
+              if (!target && src && !src.startsWith('#') && !/^data:/i.test(src)) outside = true;
+              picture(target, part.content);
+              break;
+            }
+            default:
+              // Text after an image starts on its own line, so it keeps no space from that side.
+              const beside = after || runs[runs.length - 1]?.image !== undefined;
+              const text = beside && part.type !== 'code_inline' ? start(part.content) : part.content;
+              if (!text || embedded === 'image') break;
+              runs.push({ text, bold: bold || undefined, italic: italic || undefined,
+                strike: strike || undefined, code: part.type === 'code_inline' || undefined, link, missing });
+              after = false;
+          }
+        }
+        if (rows) rows[rows.length - 1]?.push(runs);
+        // A task without text still takes its box here, so a later block cannot get it.
+        else if (box || runs.some(run => run.text.trim())) add(runs);
+      }
+    }
+  }
+  return { blocks, links, images, outside, locations, unresolvedImage };
+}

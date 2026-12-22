@@ -1,0 +1,14 @@
+[
+ { "group": "com.facebook.react", "covered": "react-native" },
+ { "group": "com.facebook.hermes", "covered": "hermes" },
+ { "group": "host.exp.exponent", "covered": "expo" },
+ { "group": "expo.modules.asset", "covered": "expo-asset" },
+ { "group": "com.facebook.fresco", "license": "MIT", "path": "facebook/fresco/v#/LICENSE" },
+ { "group": "com.facebook.yoga", "license": "MIT", "path": "facebook/yoga/v#/LICENSE" },
+ { "group": "com.facebook.infer.annotation", "license": "MIT", "path": "facebook/infer/infer-annotation-#/LICENSE" },
+ { "group": "com.parse.bolts", "license": "BSD-3-Clause", "path": "BoltsFramework/Bolts-Android/#/LICENSE" },
+ { "group": "org.brotli", "license": "MIT", "path": "google/brotli/0a84e9bf864dfe3862bfe7b4e09650ff283c9825/LICENSE" },
+ { "group": "io.github.expo.kolibri", "license": "MIT", "path": "expo/kolibri/v#/LICENSE.txt" },
+ { "group": "io.github.expo.pika", "license": "MIT", "path": "expo/pika/v#/LICENSE.txt" },
+ { "group": "io.github.expo", "license": "MIT", "path": "expo/expo-modules-v2-android/v#/LICENSE.txt" }
+]

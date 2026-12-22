@@ -1,0 +1,65 @@
+import SwiftUI
+
+struct NotePage: Decodable {
+  struct File: Decodable, Equatable { let handle, error: String? }
+  let title, detail: String
+  let info: DocumentInfo
+  let home, full, loading, empty, raw: Bool
+  let fontSize: Double
+  let error, linkError: String?
+  let start, startRow: Int?
+  let images: [File]
+}
+
+struct NoteBlock: Decodable {
+  struct Run: Decodable {
+    let text: String
+    let bold, italic, strike, code, missing: Bool?
+    let link, image: Int?
+  }
+  let kind: String
+  let runs: [Run]?
+  let text, marker: String?
+  let target, heading, depth, link: Int?
+  let quote, pdf, checked: Bool?
+  let rows: Table?
+
+  // Measure once when the block arrives. Image updates and scrolling reuse these widths.
+  struct Table: Decodable {
+    let values: [[[Run]]]
+    let columns: [Column]
+
+    struct Column {
+      var points: CGFloat = 0
+      var hasImage = false
+
+      func width(at size: CGFloat) -> CGFloat {
+        min(240, max(hasImage ? 200 : 32, ceil(points * size / 16) + 4))
+      }
+    }
+
+    init(from decoder: Decoder) throws {
+      values = try [[[Run]]](from: decoder)
+      var widths = [Column](repeating: Column(), count: values.map(\.count).max() ?? 0)
+      let regular = UIFont.systemFont(ofSize: 16)
+      let bold = UIFont.boldSystemFont(ofSize: 16)
+      let code = UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+      for (row, cells) in values.enumerated() {
+        for (index, runs) in cells.enumerated() {
+          var line: CGFloat = 0
+          for run in runs {
+            if run.image != nil {
+              widths[index].hasImage = true
+              line = 0
+            } else {
+              let font = run.code == true ? code : (row == 0 || run.bold == true ? bold : regular)
+              line += (run.text as NSString).size(withAttributes: [.font: font]).width
+              widths[index].points = max(widths[index].points, line)
+            }
+          }
+        }
+      }
+      columns = widths
+    }
+  }
+}

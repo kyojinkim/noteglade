@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "NoteGlade",
+    "slug": "noteglade",
+    "version": "0.0.1",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "io.github.noteglade.app",
+      "deploymentTarget": "26.0",
+      "supportsTablet": false,
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon.png",
+        "tinted": "./assets/icon-tinted.png"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/splash.png",
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 34
+          }
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "io.github.noteglade.app",
+      "allowBackup": false
+    }
+  }
+}

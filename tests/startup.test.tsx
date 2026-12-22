@@ -1,0 +1,122 @@
+import { render, screen, waitFor } from '@testing-library/react-native';
+import * as Network from 'expo-network';
+import * as SplashScreen from 'expo-splash-screen';
+import App from '../App';
+import { ReaderError } from '../src/server/client';
+import { restore } from '../src/server/session';
+import { listVaults, loadCatalog } from '../src/storage/downloads';
+import { lastVault, rememberLastVault, savedSession } from '../src/storage/secrets';
+import { base, data, mockServer } from './fixtures';
+import { screenPage, send } from './native';
+
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { SafeAreaProvider: View, SafeAreaView: View };
+});
+jest.mock('expo-network', () => ({
+  NetworkStateType: { NONE: 'NONE', UNKNOWN: 'UNKNOWN' },
+  addNetworkStateListener: () => ({ remove: jest.fn() }), getNetworkStateAsync: jest.fn(),
+}));
+jest.mock('../src/platform/io', () => ({ clearMedia: jest.fn(), transfer: jest.fn() }));
+jest.mock('../src/storage/library', () => ({ markAccountPending: jest.fn() }));
+jest.mock('../src/storage/downloads', () => ({ listVaults: jest.fn(), loadCatalog: jest.fn() }));
+jest.mock('../src/storage/secrets', () => ({
+  savedSession: jest.fn(), lastVault: jest.fn(), rememberLastVault: jest.fn(), forget: jest.fn(),
+}));
+jest.mock('../src/server/session', () => ({
+  ...jest.requireActual('../src/server/session'), restore: jest.fn(),
+}));
+jest.mock('../src/screens/Documents', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Documents: ({ initial }: { initial: typeof data }) => <Text>Opened {initial.vault.name}</Text> };
+});
+
+const chooser = () => waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+const credentials = { base, email: 'reader@example.org', token: 'test-only', account: 'reader' };
+const other = { id: 'second', name: 'Shared' };
+const session = { credentials, client: mockServer().client, server: { base, features: ['bootstrap-only'] } };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
+  jest.mocked(savedSession).mockResolvedValue(credentials);
+  jest.mocked(restore).mockResolvedValue(session);
+  jest.mocked(lastVault).mockResolvedValue(undefined);
+  jest.mocked(rememberLastVault).mockResolvedValue();
+  jest.mocked(listVaults).mockResolvedValue([data.vault, other]);
+  jest.mocked(loadCatalog).mockImplementation(async (_, vault) => ({ ...data, vault }));
+});
+
+test('a single authorized vault opens without prompting or loading its catalog twice', async () => {
+  jest.mocked(listVaults).mockResolvedValue([data.vault]);
+  await render(<App />);
+  await screen.findByText('Opened Personal');
+  expect(loadCatalog).toHaveBeenCalledTimes(1);
+  expect(rememberLastVault).toHaveBeenCalledWith(credentials, data.vault.id);
+});
+
+test('multiple vaults restore the matching ID from the current server list', async () => {
+  jest.mocked(lastVault).mockResolvedValue(other.id);
+  await render(<App />);
+  await screen.findByText('Opened Shared');
+  expect(loadCatalog).toHaveBeenCalledWith(session, other, expect.anything());
+});
+
+test.each([undefined, 'removed'])('a missing or unavailable selection (%s) shows the current choices', async value => {
+  jest.mocked(lastVault).mockResolvedValue(value);
+  await render(<App />);
+  await chooser();
+  expect(loadCatalog).not.toHaveBeenCalled();
+  expect(screenPage('vaults').vaults.map((vault: typeof other) => vault.name)).toEqual([data.vault.name, other.name]);
+  await send('vaults', 'open', other.id);
+  await screen.findByText('Opened Shared');
+  expect(rememberLastVault).toHaveBeenCalledWith(credentials, other.id);
+});
+
+test('an automatic open failure permits another choice without replacing the last vault', async () => {
+  jest.mocked(lastVault).mockResolvedValue(other.id);
+  jest.mocked(loadCatalog).mockRejectedValueOnce(new ReaderError('network'));
+  await render(<App />);
+  await chooser();
+  expect(screenPage('vaults').error).toBeTruthy();
+  expect(rememberLastVault).not.toHaveBeenCalled();
+  await send('vaults', 'open', data.vault.id);
+  await screen.findByText('Opened Personal');
+});
+
+test('an offline launch selects only from the available downloads and never restores a server session', async () => {
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: false });
+  jest.mocked(listVaults).mockResolvedValue([other]);
+  await render(<App />);
+  await screen.findByText('Opened Shared');
+  expect(restore).not.toHaveBeenCalled();
+  expect(listVaults).toHaveBeenCalledWith(expect.objectContaining({ offline: true }), expect.anything());
+});
+
+test('an expired session cannot resume a previous vault', async () => {
+  jest.mocked(restore).mockRejectedValueOnce(new ReaderError('session'));
+  await render(<App />);
+  await waitFor(() => expect(screenPage('connect')).toMatchObject({ busy: false, initial: base }));
+  expect(listVaults).not.toHaveBeenCalled();
+  expect(loadCatalog).not.toHaveBeenCalled();
+});
+
+test('the splash screen stays until the first screen is ready', async () => {
+  let open!: () => void;
+  jest.mocked(listVaults).mockResolvedValue([data.vault]);
+  jest.mocked(loadCatalog).mockReturnValue(new Promise(resolve => { open = () => resolve(data); }));
+  await render(<App />);
+  await waitFor(() => expect(loadCatalog).toHaveBeenCalled());
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(SplashScreen.hide).not.toHaveBeenCalled();
+  open();
+  await screen.findByText('Opened Personal');
+  await waitFor(() => expect(SplashScreen.hide).toHaveBeenCalled());
+});
+
+test('the splash screen gives way to a failed start', async () => {
+  jest.mocked(restore).mockRejectedValue(new ReaderError('offline'));
+  await render(<App />);
+  await waitFor(() => expect(screenPage('status')).toMatchObject({ title: 'Connection needed', busy: false }));
+  await waitFor(() => expect(SplashScreen.hide).toHaveBeenCalled());
+});

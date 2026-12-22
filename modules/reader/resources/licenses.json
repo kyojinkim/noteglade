@@ -1,0 +1,2175 @@
+{
+ "own": {
+  "license": [
+   "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
+   "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+   "1. Definitions.",
+   "\"License\" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.",
+   "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.",
+   "\"Legal Entity\" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, \"control\" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.",
+   "\"You\" (or \"Your\") shall mean an individual or Legal Entity exercising permissions granted by this License.",
+   "\"Source\" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.",
+   "\"Object\" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.",
+   "\"Work\" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).",
+   "\"Derivative Works\" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.",
+   "\"Contribution\" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, \"submitted\" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as \"Not a Contribution.\"",
+   "\"Contributor\" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.",
+   "2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.",
+   "3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.",
+   "4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:",
+   "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and",
+   "(b) You must cause any modified files to carry prominent notices stating that You changed the files; and",
+   "(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and",
+   "(d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.",
+   "You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.",
+   "5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.",
+   "6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.",
+   "7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.",
+   "8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.",
+   "9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.",
+   "END OF TERMS AND CONDITIONS",
+   "APPENDIX: How to apply the Apache License to your work.",
+   "To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets \"[]\" replaced with your own identifying information. (Don't include the brackets!) The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same \"printed page\" as the copyright notice for easier identification within third-party archives.",
+   "Copyright 2026 Baalda",
+   "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
+   "http://www.apache.org/licenses/LICENSE-2.0",
+   "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License."
+  ],
+  "notice": [
+   "Upstream Baalda notice reproduced below",
+   "Baalda\nCopyright 2026 Baalda and the Baalda contributors",
+   "This product includes software developed by the Baalda project and its contributors.",
+   "Licensed under the Apache License, Version 2.0. See the LICENSE file for the full license text.",
+   "\"Baalda\" and \"Context\" (as used to identify this project) are trademarks of the Baalda project. The Apache License does not grant permission to use these marks. See TRADEMARK.md for the trademark policy.",
+   "This software depends on third-party open-source components, each distributed under its own license (all permissive — MIT / Apache-2.0 / ISC / BSD). Their licenses continue to apply to those components. Notable dependencies include: Tauri, Yjs, Hocuspocus, CodeMirror, Better Auth, Hono, jose, diff-match-patch, React, and SQLite (via rusqlite). See the respective package manifests and node_modules / Cargo metadata for the authoritative list and license texts.",
+   "NoteGlade is an independent project.",
+   "Copyright 2026 NoteGlade contributors\nLicensed under the Apache License, Version 2.0. See LICENSE.",
+   "It includes the following Baalda material under the same license.",
+   "Source revision 2053b3d0d7c4d95e26ec31696ad7acd0f6e7134c\nhttps://github.com/naveedharri/baalda/tree/2053b3d0d7c4d95e26ec31696ad7acd0f6e7134c",
+   "src/reader/codec.ts adapts the BLDB decoder in app/apps/desktop/src/lib/sync/bootstrapCodec.ts. Changes include validation against selected IDs, record counts, byte limits, gzip integrity checks and error handling for mobile.",
+   "tests/reader.test.ts uses the two fixed hexadecimal samples from app/apps/desktop/src/lib/sync/__tests__/bootstrapCodec.test.ts to check a valid record and reject unexpected additional records.",
+   "modules/dashboard-view/resources/sdk.js adapts app/apps/desktop/src/lib/dashboard/sdk.js. NoteGlade extends the reply timeout for calls that can display the note consent sheet. The iOS and Android wrappers, permission prompts and storage integration are independent implementations.",
+   "The license texts of the npm packages and native libraries in the app are in modules/reader/resources/licenses.json. The app shows them in Settings > Open-source licenses."
+  ]
+ },
+ "packages": [
+  {
+   "name": "androidx.activity:activity",
+   "version": "1.8.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.activity:activity-compose",
+   "version": "1.8.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.activity:activity-ktx",
+   "version": "1.8.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.annotation:annotation",
+   "version": "1.9.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.annotation:annotation-experimental",
+   "version": "1.4.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.annotation:annotation-jvm",
+   "version": "1.9.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.appcompat:appcompat",
+   "version": "1.7.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.appcompat:appcompat-resources",
+   "version": "1.7.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.arch.core:core-common",
+   "version": "2.2.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.arch.core:core-runtime",
+   "version": "2.2.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.autofill:autofill",
+   "version": "1.3.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.biometric:biometric",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.collection:collection",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.collection:collection-jvm",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.collection:collection-ktx",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.animation:animation",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.animation:animation-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.animation:animation-core",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.animation:animation-core-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.foundation:foundation",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.foundation:foundation-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.foundation:foundation-layout",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.foundation:foundation-layout-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material:material-ripple",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material:material-ripple-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material3:material3",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material3:material3-android",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material3:material3-ripple",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.material3:material3-ripple-android",
+   "version": "1.5.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-annotation",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-annotation-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-retain",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-retain-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-saveable",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.runtime:runtime-saveable-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-geometry",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-geometry-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-graphics",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-graphics-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-text",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-text-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-unit",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-unit-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-util",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.compose.ui:ui-util-android",
+   "version": "1.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.concurrent:concurrent-futures",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.core:core",
+   "version": "1.17.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.core:core-ktx",
+   "version": "1.17.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.core:core-splashscreen",
+   "version": "1.2.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.core:core-viewtree",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.cursoradapter:cursoradapter",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.customview:customview",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.customview:customview-poolingcontainer",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.documentfile:documentfile",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.drawerlayout:drawerlayout",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.emoji2:emoji2",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.emoji2:emoji2-views-helper",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.fragment:fragment",
+   "version": "1.5.4",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.graphics:graphics-path",
+   "version": "1.0.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.graphics:graphics-shapes",
+   "version": "1.0.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.graphics:graphics-shapes-android",
+   "version": "1.0.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.interpolator:interpolator",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-common",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-common-java8",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-common-jvm",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-livedata",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-livedata-core",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-process",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime-android",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime-compose",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime-ktx",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-viewmodel",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-viewmodel-android",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
+   "version": "2.10.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.loader:loader",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.profileinstaller:profileinstaller",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.resourceinspection:resourceinspection-annotation",
+   "version": "1.0.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.savedstate:savedstate",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.savedstate:savedstate-android",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.savedstate:savedstate-compose",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.savedstate:savedstate-compose-android",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.savedstate:savedstate-ktx",
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.startup:startup-runtime",
+   "version": "1.1.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.swiperefreshlayout:swiperefreshlayout",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.tracing:tracing",
+   "version": "1.2.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.tracing:tracing-ktx",
+   "version": "1.2.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.vectordrawable:vectordrawable",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.vectordrawable:vectordrawable-animated",
+   "version": "1.1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.versionedparcelable:versionedparcelable",
+   "version": "1.1.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.viewpager:viewpager",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.webkit:webkit",
+   "version": "1.14.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.window:window",
+   "version": "1.5.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.window:window-core",
+   "version": "1.5.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "androidx.window:window-core-android",
+   "version": "1.5.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "base64-js",
+   "version": "1.5.1",
+   "license": "MIT",
+   "text": 8
+  },
+  {
+   "name": "boost",
+   "version": "1.83.0",
+   "license": "BSL-1.0",
+   "text": 25,
+   "platform": "android"
+  },
+  {
+   "name": "boost",
+   "version": "1.84.0",
+   "license": "BSL-1.0",
+   "text": 25,
+   "platform": "ios"
+  },
+  {
+   "name": "com.facebook.fbjni:fbjni",
+   "version": "0.7.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:animated-base",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:animated-drawable",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:animated-gif",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:animated-gif-lite",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:drawee",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:fbcore",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:fresco",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:imagepipeline",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:imagepipeline-base",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:imagepipeline-native",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:imagepipeline-okhttp3",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:memory-type-ashmem",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:memory-type-java",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:memory-type-native",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:middleware",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:nativeimagefilters",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:nativeimagetranscoder",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:soloader",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:ui-common",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:ui-core",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:urimod",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-core",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-core-common-impl",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-core-impl",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-core-java-impl",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-drawee-support",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-options",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-provider",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-renderer",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:vito-source",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.fresco:webpsupport",
+   "version": "3.7.0",
+   "license": "MIT",
+   "text": 1,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.infer.annotation:infer-annotation",
+   "version": "0.18.0",
+   "license": "MIT",
+   "text": 13,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.soloader:annotation",
+   "version": "0.12.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.soloader:nativeloader",
+   "version": "0.12.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.soloader:soloader",
+   "version": "0.12.1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.facebook.yoga:proguard-annotations",
+   "version": "1.19.0",
+   "license": "MIT",
+   "text": 13,
+   "platform": "android"
+  },
+  {
+   "name": "com.google.code.findbugs:jsr305",
+   "version": "3.0.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.google.code.gson:gson",
+   "version": "2.8.6",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.google.guava:listenablefuture",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.parse.bolts:bolts-tasks",
+   "version": "1.4.0",
+   "license": "BSD-3-Clause",
+   "text": 34,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.okhttp3:okhttp",
+   "version": "4.12.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.okhttp3:okhttp-urlconnection",
+   "version": "4.9.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.okio:okio",
+   "version": "3.16.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.okio:okio-jvm",
+   "version": "3.16.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.zstd:zstd-kmp",
+   "version": "0.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.zstd:zstd-kmp-android",
+   "version": "0.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.zstd:zstd-kmp-okio",
+   "version": "0.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "com.squareup.zstd:zstd-kmp-okio-android",
+   "version": "0.4.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "commons-codec:commons-codec",
+   "version": "1.10",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "commons-io:commons-io",
+   "version": "1.4",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "double-conversion",
+   "version": "1.1.6",
+   "license": "BSD-3-Clause",
+   "text": 27
+  },
+  {
+   "name": "dragonbox (in hermes)",
+   "version": "260318099.0.5",
+   "license": "BSL-1.0",
+   "text": 25
+  },
+  {
+   "name": "dtoa (in hermes)",
+   "version": "260318099.0.5",
+   "license": "dtoa",
+   "text": 26
+  },
+  {
+   "name": "entities",
+   "version": "6.0.1",
+   "license": "BSD-2-Clause",
+   "text": 15
+  },
+  {
+   "name": "entities",
+   "version": "8.1.0",
+   "license": "BSD-2-Clause",
+   "text": 15
+  },
+  {
+   "name": "expo",
+   "version": "58.1.3",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-asset",
+   "version": "58.0.21",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-build-properties",
+   "version": "58.0.12",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-constants",
+   "version": "58.0.16",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-crypto",
+   "version": "58.0.9",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-file-system",
+   "version": "58.0.18",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-font",
+   "version": "58.0.12",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-keep-awake",
+   "version": "58.0.4",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-modules-core",
+   "version": "58.2.2",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-modules-jsi",
+   "version": "58.0.24",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-network",
+   "version": "58.0.6",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-secure-store",
+   "version": "58.0.4",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "expo-splash-screen",
+   "version": "58.0.15",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "@expo/cli",
+   "version": "58.1.25",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "@expo/dom-webview",
+   "version": "58.0.2",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "@expo/log-box",
+   "version": "58.0.16",
+   "license": "MIT",
+   "text": 0
+  },
+  {
+   "name": "fast_float",
+   "version": "8.0.0",
+   "license": "MIT",
+   "text": 28
+  },
+  {
+   "name": "fflate",
+   "version": "0.8.4",
+   "license": "MIT",
+   "text": 22
+  },
+  {
+   "name": "flow-enums-runtime",
+   "version": "0.0.6",
+   "license": "MIT",
+   "text": 13
+  },
+  {
+   "name": "fmt",
+   "version": "12.1.0",
+   "license": "MIT",
+   "text": 29
+  },
+  {
+   "name": "folly",
+   "version": "2024.11.18.00",
+   "license": "Apache-2.0",
+   "text": 30
+  },
+  {
+   "name": "giflib (in fresco)",
+   "version": "5.2.1",
+   "license": "MIT",
+   "text": 39,
+   "platform": "android"
+  },
+  {
+   "name": "glog",
+   "version": "0.3.5",
+   "license": "BSD-3-Clause",
+   "text": 31
+  },
+  {
+   "name": "hermes",
+   "version": "260318099.0.5",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "invariant",
+   "version": "2.2.4",
+   "license": "MIT",
+   "text": 3
+  },
+  {
+   "name": "io.github.expo:expo-modules-v2-react",
+   "version": "0.3.0",
+   "license": "MIT",
+   "text": 36,
+   "platform": "android"
+  },
+  {
+   "name": "io.github.expo.kolibri:kolibri-android",
+   "version": "0.3.0",
+   "license": "MIT",
+   "text": 0,
+   "platform": "android"
+  },
+  {
+   "name": "io.github.expo.kolibri:runtime",
+   "version": "0.3.0",
+   "license": "MIT",
+   "text": 0,
+   "platform": "android"
+  },
+  {
+   "name": "io.github.expo.pika:pika-api",
+   "version": "1.1.0",
+   "license": "MIT",
+   "text": 35,
+   "platform": "android"
+  },
+  {
+   "name": "javax.inject:javax.inject",
+   "version": "1",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "lib0",
+   "version": "0.2.121",
+   "license": "MIT",
+   "text": 21
+  },
+  {
+   "name": "libc++ (in Android NDK)",
+   "version": "27.1.12297006",
+   "license": "Apache-2.0 WITH LLVM-exception",
+   "text": 38,
+   "platform": "android"
+  },
+  {
+   "name": "libjpeg-turbo (in fresco)",
+   "version": "2.1.5.1",
+   "license": "IJG AND BSD-3-Clause AND Zlib",
+   "text": 40,
+   "platform": "android"
+  },
+  {
+   "name": "libpng (in fresco)",
+   "version": "1.6.37",
+   "license": "libpng-2.0",
+   "text": 41,
+   "platform": "android"
+  },
+  {
+   "name": "libwebp (in fresco)",
+   "version": "1.3.2",
+   "license": "BSD-3-Clause",
+   "text": 42,
+   "platform": "android"
+  },
+  {
+   "name": "linkify-it",
+   "version": "6.1.2",
+   "license": "MIT",
+   "text": 19
+  },
+  {
+   "name": "LLVM (in hermes)",
+   "version": "260318099.0.5",
+   "license": "Apache-2.0 WITH LLVM-exception",
+   "text": 24
+  },
+  {
+   "name": "markdown-it",
+   "version": "15.1.0",
+   "license": "MIT",
+   "text": 16
+  },
+  {
+   "name": "mdurl",
+   "version": "2.1.0",
+   "license": "MIT",
+   "text": 17
+  },
+  {
+   "name": "memoize-one",
+   "version": "5.2.1",
+   "license": "MIT",
+   "text": 12
+  },
+  {
+   "name": "nullthrows",
+   "version": "1.1.1",
+   "license": "MIT",
+   "text": 5
+  },
+  {
+   "name": "org.brotli:dec",
+   "version": "0.1.2",
+   "license": "MIT",
+   "text": 37,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains:annotations",
+   "version": "23.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlin:kotlin-annotations-jvm",
+   "version": "1.3.72",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlin:kotlin-reflect",
+   "version": "2.2.10",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlin:kotlin-stdlib",
+   "version": "2.2.20",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+   "version": "2.2.10",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+   "version": "1.8.21",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+   "version": "1.10.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+   "version": "1.10.2",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+   "version": "1.7.3",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "org.jspecify:jspecify",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "text": 33,
+   "platform": "android"
+  },
+  {
+   "name": "parse5",
+   "version": "7.3.0",
+   "license": "MIT",
+   "text": 14
+  },
+  {
+   "name": "promise",
+   "version": "8.3.0",
+   "license": "MIT",
+   "text": 6
+  },
+  {
+   "name": "punycode.js",
+   "version": "2.3.1",
+   "license": "MIT",
+   "text": 18
+  },
+  {
+   "name": "react",
+   "version": "19.3.0",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "react-native",
+   "version": "0.88.2",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "react-native-safe-area-context",
+   "version": "5.11.1",
+   "license": "MIT",
+   "text": 2
+  },
+  {
+   "name": "@react-native/asset-utils",
+   "version": "0.88.2",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "@react-native/js-polyfills",
+   "version": "0.88.2",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "@react-native/normalize-colors",
+   "version": "0.88.2",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "@react-native/virtualized-lists",
+   "version": "0.88.2",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "regenerator-runtime",
+   "version": "0.13.11",
+   "license": "MIT",
+   "text": 7
+  },
+  {
+   "name": "scheduler",
+   "version": "0.28.0",
+   "license": "MIT",
+   "text": 1
+  },
+  {
+   "name": "SocketRocket",
+   "version": "0.7.1",
+   "license": "BSD-3-Clause",
+   "text": 32,
+   "platform": "ios"
+  },
+  {
+   "name": "stacktrace-parser",
+   "version": "0.1.11",
+   "license": "MIT",
+   "text": 4
+  },
+  {
+   "name": "uc.micro",
+   "version": "3.0.0",
+   "license": "MIT",
+   "text": 18
+  },
+  {
+   "name": "@ungap/structured-clone",
+   "version": "1.4.0",
+   "license": "ISC",
+   "text": 11
+  },
+  {
+   "name": "whatwg-fetch",
+   "version": "3.6.20",
+   "license": "MIT",
+   "text": 9
+  },
+  {
+   "name": "whatwg-url-minimum",
+   "version": "0.2.0",
+   "license": "MIT",
+   "text": 10
+  },
+  {
+   "name": "yaml",
+   "version": "2.9.1",
+   "license": "ISC",
+   "text": 23
+  },
+  {
+   "name": "yjs",
+   "version": "13.6.33",
+   "license": "MIT",
+   "text": 20
+  },
+  {
+   "name": "zstd (in zstd-kmp)",
+   "version": "1dbc2e0",
+   "license": "BSD-3-Clause",
+   "text": 43,
+   "platform": "android"
+  }
+ ],
+ "texts": [
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) Meta Platforms, Inc. and affiliates.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2019 Th3rd Wave",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2013-present, Facebook, Inc.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2014-2019 Georg Tavonius",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)\nCopyright (c) 2016 Andres Suarez",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2014 Forbes Lindesay",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2014-present, Facebook, Inc.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 Jameson Little",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2014-2023 GitHub, Inc.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) Phil Pluckthun,\nCopyright (c) 650 Industries, Inc. (aka Expo), Copyright (c) Sebastian Mayr",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "ISC License",
+   "Copyright (c) 2021, Andrea Giammarchi, @WebReflection",
+   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2019 Alexander Reardon",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) Facebook, Inc. and its affiliates.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) Felix Böhm\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   ".parse() is based on Joyent's node.js `url` code:",
+   "Copyright Joyent, Inc. and other Node contributors. All rights reserved. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright Mathias Bynens <https://mathiasbynens.be/>",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2015 Vitaly Puzrin.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2023\n- Kevin Jahns <kevin.jahns@protonmail.com>.\n- Chair of Computer Science 5 (Databases & Information Systems), RWTH Aachen University, Germany",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2026 Arjun Barrett",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright Eemeli Aro <eemeli@gmail.com>",
+   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
+  ],
+  [
+   "The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:",
+   "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
+   "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+   "1. Definitions.",
+   "\"License\" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.",
+   "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.",
+   "\"Legal Entity\" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, \"control\" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.",
+   "\"You\" (or \"Your\") shall mean an individual or Legal Entity exercising permissions granted by this License.",
+   "\"Source\" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.",
+   "\"Object\" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.",
+   "\"Work\" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).",
+   "\"Derivative Works\" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.",
+   "\"Contribution\" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, \"submitted\" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as \"Not a Contribution.\"",
+   "\"Contributor\" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.",
+   "2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.",
+   "3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.",
+   "4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:",
+   "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and",
+   "(b) You must cause any modified files to carry prominent notices stating that You changed the files; and",
+   "(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and",
+   "(d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.",
+   "You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.",
+   "5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.",
+   "6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.",
+   "7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.",
+   "8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.",
+   "9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.",
+   "END OF TERMS AND CONDITIONS",
+   "APPENDIX: How to apply the Apache License to your work.",
+   "To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets \"[]\" replaced with your own identifying information. (Don't include the brackets!) The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same \"printed page\" as the copyright notice for easier identification within third-party archives.",
+   "Copyright [yyyy] [name of copyright owner]",
+   "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
+   "http://www.apache.org/licenses/LICENSE-2.0",
+   "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.",
+   "---- LLVM Exceptions to the Apache 2.0 License ----",
+   "As an exception, if, as a result of your compiling your source code, portions of this Software are embedded into an Object form of such source code, you may redistribute such embedded portions in such Object form without complying with the conditions of Sections 4(a), 4(b) and 4(d) of the License.",
+   "In addition, if you combine or link compiled forms of this Software with software that is licensed under the GPLv2 (\"Combined Software\") and if a court of competent jurisdiction determines that the patent provision (Section 3), the indemnity provision (Section 9) or other Section of the License conflicts with the conditions of the GPLv2, you may retroactively and prospectively choose to deem waived or otherwise exclude such Section(s) of the License, but only in their entirety and only with respect to the Combined Software.",
+   "Software from third parties included in the LLVM Project:",
+   "The LLVM Project contains third party software which is under different license terms. All such code will be identified clearly using at least one of two mechanisms:\n1) It will be in a separate directory tree with its own `LICENSE.txt` or `LICENSE` file at the top containing the specific license and restrictions which apply to that software, or\n2) It will contain specific license and restriction terms at the top of every file.",
+   "Legacy LLVM License (https://llvm.org/docs/DeveloperPolicy.html#legacy):",
+   "University of Illinois/NCSA\nOpen Source License",
+   "Copyright (c) 2003-2019 University of Illinois at Urbana-Champaign. All rights reserved.",
+   "Developed by:",
+   "LLVM Team",
+   "University of Illinois at Urbana-Champaign",
+   "http://llvm.org",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal with the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimers.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimers in the documentation and/or other materials provided with the distribution.",
+   "* Neither the names of the LLVM Team, University of Illinois at Urbana-Champaign, nor the names of its contributors may be used to endorse or promote products derived from this Software without specific prior written permission.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE."
+  ],
+  [
+   "Boost Software License - Version 1.0 - August 17th, 2003",
+   "Permission is hereby granted, free of charge, to any person or organization obtaining a copy of the software and accompanying documentation covered by this license (the \"Software\") to use, reproduce, display, distribute, execute, and transmit the Software, and to prepare derivative works of the Software, and to permit third-parties to whom the Software is furnished to do so, all subject to the following:",
+   "The copyright notices in the Software and this entire statement, including the above license grant, this restriction and the following disclaimer, must be included in all copies of the Software, in whole or in part, and all derivative works of the Software, unless such copies or derivative works are solely in the form of machine-executable object code generated by a source language processor.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The author of this software is David M. Gay.",
+   "Copyright (c) 1991, 2000, 2001 by Lucent Technologies.",
+   "Permission to use, copy, modify, and distribute this software for any purpose without fee is hereby granted, provided that this entire notice is included in all copies of any software which is or includes a copy or modification of this software and in all copies of the supporting documentation for such software.",
+   "THIS SOFTWARE IS BEING PROVIDED \"AS IS\", WITHOUT ANY EXPRESS OR IMPLIED WARRANTY. IN PARTICULAR, NEITHER THE AUTHOR NOR LUCENT MAKES ANY REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE."
+  ],
+  [
+   "Copyright 2006-2011, the V8 project authors. All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n* Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2021 The fast_float authors",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "--- Optional exception to the license ---",
+   "As an exception, if, as a result of your compiling your source code, portions of this Software are embedded into a machine-executable object form of such source code, you may redistribute such embedded portions in such object form without including the above copyright and permission notices."
+  ],
+  [
+   "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
+   "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+   "1. Definitions.",
+   "\"License\" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.",
+   "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.",
+   "\"Legal Entity\" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, \"control\" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.",
+   "\"You\" (or \"Your\") shall mean an individual or Legal Entity exercising permissions granted by this License.",
+   "\"Source\" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.",
+   "\"Object\" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.",
+   "\"Work\" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).",
+   "\"Derivative Works\" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.",
+   "\"Contribution\" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, \"submitted\" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as \"Not a Contribution.\"",
+   "\"Contributor\" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.",
+   "2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.",
+   "3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.",
+   "4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:",
+   "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and",
+   "(b) You must cause any modified files to carry prominent notices stating that You changed the files; and",
+   "(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and",
+   "(d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.",
+   "You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.",
+   "5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.",
+   "6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.",
+   "7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.",
+   "8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.",
+   "9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.",
+   "END OF TERMS AND CONDITIONS",
+   "Files in folly/external/farmhash licensed as follows",
+   "Copyright (c) 2014 Google, Inc.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2008, Google Inc.\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n* Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+   "A function gettimeofday in utilities.cc is based on",
+   "http://www.google.com/codesearch/p?hl=en#dR3YEbitojA/COPYING&q=GetSystemTimeAsFileTime%20license:bsd",
+   "The license of this code is:",
+   "Copyright (c) 2003-2008, Jouni Malinen <j@w1.fi> and contributors All Rights Reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "3. Neither the name(s) of the above-listed copyright holder(s) nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "BSD License",
+   "For SocketRocket software",
+   "Copyright (c) 2016-present, Facebook, Inc. All rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name Facebook nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
+   "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+   "1. Definitions.",
+   "\"License\" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.",
+   "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.",
+   "\"Legal Entity\" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, \"control\" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.",
+   "\"You\" (or \"Your\") shall mean an individual or Legal Entity exercising permissions granted by this License.",
+   "\"Source\" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.",
+   "\"Object\" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.",
+   "\"Work\" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).",
+   "\"Derivative Works\" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.",
+   "\"Contribution\" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, \"submitted\" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as \"Not a Contribution.\"",
+   "\"Contributor\" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.",
+   "2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.",
+   "3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.",
+   "4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:",
+   "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and",
+   "(b) You must cause any modified files to carry prominent notices stating that You changed the files; and",
+   "(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and",
+   "(d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.",
+   "You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.",
+   "5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.",
+   "6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.",
+   "7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.",
+   "8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.",
+   "9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.",
+   "END OF TERMS AND CONDITIONS",
+   "APPENDIX: How to apply the Apache License to your work.",
+   "To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets \"[]\" replaced with your own identifying information. (Don't include the brackets!) The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same \"printed page\" as the copyright notice for easier identification within third-party archives.",
+   "Copyright 2026 Baalda",
+   "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
+   "http://www.apache.org/licenses/LICENSE-2.0",
+   "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License."
+  ],
+  [
+   "BSD License",
+   "For Bolts software",
+   "Copyright (c) 2013-present, Facebook, Inc. All rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name Facebook nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "MIT License",
+   "Copyright (c) 2026 Lukasz Kosmaty",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2026-present 650 Industries, Inc. (aka Expo)",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:",
+   "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
+   "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+   "1. Definitions.",
+   "\"License\" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.",
+   "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.",
+   "\"Legal Entity\" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, \"control\" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.",
+   "\"You\" (or \"Your\") shall mean an individual or Legal Entity exercising permissions granted by this License.",
+   "\"Source\" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.",
+   "\"Object\" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.",
+   "\"Work\" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).",
+   "\"Derivative Works\" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.",
+   "\"Contribution\" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, \"submitted\" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as \"Not a Contribution.\"",
+   "\"Contributor\" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.",
+   "2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.",
+   "3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.",
+   "4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:",
+   "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and",
+   "(b) You must cause any modified files to carry prominent notices stating that You changed the files; and",
+   "(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and",
+   "(d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.",
+   "You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.",
+   "5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.",
+   "6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.",
+   "7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.",
+   "8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.",
+   "9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.",
+   "END OF TERMS AND CONDITIONS",
+   "APPENDIX: How to apply the Apache License to your work.",
+   "To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets \"[]\" replaced with your own identifying information. (Don't include the brackets!) The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same \"printed page\" as the copyright notice for easier identification within third-party archives.",
+   "Copyright [yyyy] [name of copyright owner]",
+   "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
+   "http://www.apache.org/licenses/LICENSE-2.0",
+   "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.",
+   "---- LLVM Exceptions to the Apache 2.0 License ----",
+   "As an exception, if, as a result of your compiling your source code, portions of this Software are embedded into an Object form of such source code, you may redistribute such embedded portions in such Object form without complying with the conditions of Sections 4(a), 4(b) and 4(d) of the License.",
+   "In addition, if you combine or link compiled forms of this Software with software that is licensed under the GPLv2 (\"Combined Software\") and if a court of competent jurisdiction determines that the patent provision (Section 3), the indemnity provision (Section 9) or other Section of the License conflicts with the conditions of the GPLv2, you may retroactively and prospectively choose to deem waived or otherwise exclude such Section(s) of the License, but only in their entirety and only with respect to the Combined Software.",
+   "Software from third parties included in the LLVM Project:",
+   "The LLVM Project contains third party software which is under different license terms. All such code will be identified clearly using at least one of two mechanisms:\n1) It will be in a separate directory tree with its own `LICENSE.txt` or `LICENSE` file at the top containing the specific license and restrictions which apply to that software, or\n2) It will contain specific license and restriction terms at the top of every file.",
+   "Legacy LLVM License (https://llvm.org/docs/DeveloperPolicy.html#legacy):",
+   "The libc++ library is dual licensed under both the University of Illinois \"BSD-Like\" license and the MIT license. As a user of this code you may choose to use it under either license. As a contributor, you agree to allow your code to be used under both.",
+   "Full text of the relevant licenses is included below.",
+   "University of Illinois/NCSA\nOpen Source License",
+   "Copyright (c) 2009-2019 by the contributors listed in CREDITS.TXT",
+   "All rights reserved.",
+   "Developed by:",
+   "LLVM Team",
+   "University of Illinois at Urbana-Champaign",
+   "http://llvm.org",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal with the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimers.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimers in the documentation and/or other materials provided with the distribution.",
+   "* Neither the names of the LLVM Team, University of Illinois at Urbana-Champaign, nor the names of its contributors may be used to endorse or promote products derived from this Software without specific prior written permission.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE.",
+   "Copyright (c) 2009-2014 by the contributors listed in CREDITS.TXT",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The GIFLIB distribution is Copyright (c) 1997 Eric S. Raymond",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "libjpeg-turbo Licenses",
+   "libjpeg-turbo is covered by three compatible BSD-style open source licenses:",
+   "- The IJG (Independent JPEG Group) License, which is listed in [README.ijg](README.ijg)",
+   "This license applies to the libjpeg API library and associated programs (any code inherited from libjpeg, and any modifications to that code.)",
+   "- The Modified (3-clause) BSD License, which is listed below",
+   "This license covers the TurboJPEG API library and associated programs, as well as the build system.",
+   "- The [zlib License](https://opensource.org/licenses/Zlib)",
+   "This license is a subset of the other two, and it covers the libjpeg-turbo SIMD extensions.",
+   "Complying with the libjpeg-turbo Licenses",
+   "This section provides a roll-up of the libjpeg-turbo licensing terms, to the best of our understanding.",
+   "1. If you are distributing a modified version of the libjpeg-turbo source, then:",
+   "1. You cannot alter or remove any existing copyright or license notices from the source.",
+   "**Origin**\n- Clause 1 of the IJG License\n- Clause 1 of the Modified BSD License\n- Clauses 1 and 3 of the zlib License",
+   "2. You must add your own copyright notice to the header of each source file you modified, so others can tell that you modified that file (if there is not an existing copyright header in that file, then you can simply add a notice stating that you modified the file.)",
+   "**Origin**\n- Clause 1 of the IJG License\n- Clause 2 of the zlib License",
+   "3. You must include the IJG README file, and you must not alter any of the copyright or license text in that file.",
+   "**Origin**\n- Clause 1 of the IJG License",
+   "2. If you are distributing only libjpeg-turbo binaries without the source, or if you are distributing an application that statically links with libjpeg-turbo, then:",
+   "1. Your product documentation must include a message stating:",
+   "This software is based in part on the work of the Independent JPEG Group.",
+   "**Origin**\n- Clause 2 of the IJG license",
+   "2. If your binary distribution includes or uses the TurboJPEG API, then your product documentation must include the text of the Modified BSD License (see below.)",
+   "**Origin**\n- Clause 2 of the Modified BSD License",
+   "3. You cannot use the name of the IJG or The libjpeg-turbo Project or the contributors thereof in advertising, publicity, etc.",
+   "**Origin**\n- IJG License\n- Clause 3 of the Modified BSD License",
+   "4. The IJG and The libjpeg-turbo Project do not warrant libjpeg-turbo to be free of defects, nor do we accept any liability for undesirable consequences resulting from your use of the software.",
+   "**Origin**\n- IJG License\n- Modified BSD License\n- zlib License",
+   "The Modified (3-clause) BSD License",
+   "Copyright (C)2009-2023 D. R. Commander. All Rights Reserved.<br> Copyright (C)2015 Viktor Szathmáry. All Rights Reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "- Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n- Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n- Neither the name of the libjpeg-turbo Project nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\", AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+   "Why Three Licenses?",
+   "The zlib License could have been used instead of the Modified (3-clause) BSD License, and since the IJG License effectively subsumes the distribution conditions of the zlib License, this would have effectively placed libjpeg-turbo binary distributions under the IJG License. However, the IJG License specifically refers to the Independent JPEG Group and does not extend attribution and endorsement protections to other entities. Thus, it was desirable to choose a license that granted us the same protections for new code that were granted to the IJG for code derived from their software."
+  ],
+  [
+   "COPYRIGHT NOTICE, DISCLAIMER, and LICENSE",
+   "PNG Reference Library License version 2",
+   "* Copyright (c) 1995-2019 The PNG Reference Library Authors.\n* Copyright (c) 2018-2019 Cosmin Truta.\n* Copyright (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson.\n* Copyright (c) 1996-1997 Andreas Dilger.\n* Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
+   "The software is supplied \"as is\", without warranty of any kind, express or implied, including, without limitation, the warranties of merchantability, fitness for a particular purpose, title, and non-infringement. In no event shall the Copyright owners, or anyone distributing the software, be liable for any damages or other liability, whether in contract, tort or otherwise, arising from, out of, or in connection with the software, or the use or other dealings in the software, even if advised of the possibility of such damage.",
+   "Permission is hereby granted to use, copy, modify, and distribute this software, or portions hereof, for any purpose, without fee, subject to the following restrictions:",
+   "1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated, but is not required.",
+   "2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.",
+   "3. This Copyright notice may not be removed or altered from any source or altered source distribution.",
+   "PNG Reference Library License version 1 (for libpng 0.5 through 1.6.35)",
+   "libpng versions 1.0.7, July 1, 2000, through 1.6.35, July 15, 2018 are Copyright (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson, are derived from libpng-1.0.6, and are distributed according to the same disclaimer and license as libpng-1.0.6 with the following individuals added to the list of Contributing Authors:",
+   "Simon-Pierre Cadieux\nEric S. Raymond\nMans Rullgard\nCosmin Truta\nGilles Vollant\nJames Yu\nMandar Sahastrabuddhe\nGoogle Inc.\nVadim Barkov",
+   "and with the following additions to the disclaimer:",
+   "There is no warranty against interference with your enjoyment of the library or against infringement. There is no warranty that our efforts or the library will fulfill any of your particular purposes or needs. This library is provided with all faults, and the entire risk of satisfactory quality, performance, accuracy, and effort is with the user.",
+   "Some files in the \"contrib\" directory and some configure-generated files that are distributed with libpng have other copyright owners, and are released under other open source licenses.",
+   "libpng versions 0.97, January 1998, through 1.0.6, March 20, 2000, are Copyright (c) 1998-2000 Glenn Randers-Pehrson, are derived from libpng-0.96, and are distributed according to the same disclaimer and license as libpng-0.96, with the following individuals added to the list of Contributing Authors:",
+   "Tom Lane\nGlenn Randers-Pehrson\nWillem van Schaik",
+   "libpng versions 0.89, June 1996, through 0.96, May 1997, are Copyright (c) 1996-1997 Andreas Dilger, are derived from libpng-0.88, and are distributed according to the same disclaimer and license as libpng-0.88, with the following individuals added to the list of Contributing Authors:",
+   "John Bowler\nKevin Bracey\nSam Bushell\nMagnus Holmgren\nGreg Roelofs\nTom Tanner",
+   "Some files in the \"scripts\" directory have other copyright owners, but are released under this license.",
+   "libpng versions 0.5, May 1995, through 0.88, January 1996, are Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
+   "For the purposes of this copyright and license, \"Contributing Authors\" is defined as the following set of individuals:",
+   "Andreas Dilger\nDave Martindale\nGuy Eric Schalnat\nPaul Schmidt\nTim Wegner",
+   "The PNG Reference Library is supplied \"AS IS\". The Contributing Authors and Group 42, Inc. disclaim all warranties, expressed or implied, including, without limitation, the warranties of merchantability and of fitness for any purpose. The Contributing Authors and Group 42, Inc. assume no liability for direct, indirect, incidental, special, exemplary, or consequential damages, which may result from the use of the PNG Reference Library, even if advised of the possibility of such damage.",
+   "Permission is hereby granted to use, copy, modify, and distribute this source code, or portions hereof, for any purpose, without fee, subject to the following restrictions:",
+   "1. The origin of this source code must not be misrepresented.",
+   "2. Altered versions must be plainly marked as such and must not be misrepresented as being the original source.",
+   "3. This Copyright notice may not be removed or altered from any source or altered source distribution.",
+   "The Contributing Authors and Group 42, Inc. specifically permit, without fee, and encourage the use of this source code as a component to supporting the PNG file format in commercial products. If you use this source code in a product, acknowledgment is not required but would be appreciated."
+  ],
+  [
+   "Copyright (c) 2010, Google Inc. All rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of Google nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "BSD License",
+   "For Zstandard software",
+   "Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name Facebook, nor Meta, nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ]
+ ]
+}

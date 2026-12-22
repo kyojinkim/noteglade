@@ -1,0 +1,333 @@
+import * as Network from 'expo-network';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Alert, AppState, Platform, StatusBar, useColorScheme, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { clearMedia, transfer } from './src/platform/io';
+import { active, Client, problem, ReaderError, type Server } from './src/server/client';
+import type { Catalog, Vault } from './src/server/catalog';
+import { listVaults, loadCatalog } from './src/storage/downloads';
+import { clearAccount, knownVaultIds, markAccountPending } from './src/storage/library';
+import { restore, Scope, signIn, type Session } from './src/server/session';
+import { clearPreferences, forget, lastVault, rememberLastVault, savedSession, type Credentials } from './src/storage/secrets';
+import { Connect, SignIn, VaultChooser } from './src/screens/Connect';
+import { Documents } from './src/screens/Documents';
+import { NativeScreen } from './src/screens/Native';
+import { useUI } from './src/screens/ui';
+
+// The splash screen covers session restoration and fades into the first screen.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: 300 });
+
+type Route =
+  | { page: 'boot'; credentials?: Credentials; restoringOffline?: boolean }
+  | { page: 'connect'; initial?: string }
+  | { page: 'login'; server: Server; email?: string }
+  | { page: 'vaults'; session: Session; items: Vault[]; restoring?: boolean }
+  | { page: 'documents'; session: Session; data: Catalog; resume?: boolean };
+
+function disconnected(state: Network.NetworkState) {
+  return state.type === Network.NetworkStateType.NONE || state.isConnected === false;
+}
+
+function offlineSession(credentials: Credentials): Session {
+  return {
+    credentials, offline: true, server: { base: credentials.base, features: [] },
+    client: new Client(credentials.base, async () => { throw new ReaderError('offline'); }, credentials.token),
+  };
+}
+
+function ReaderApp() {
+  const { s } = useUI();
+  const [scope] = useState(() => new Scope());
+  const [route, renderRoute] = useState<Route>({ page: 'boot' });
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string>();
+  const network = useRef<{ revision: number; offline?: boolean }>({ revision: 0 });
+  // A second network notification can arrive before React renders the first.
+  const destination = useRef(route);
+  function setRoute(next: Route) {
+    destination.current = next;
+    renderRoute(next);
+  }
+
+  function navigate(next: Route, message?: string) {
+    scope.cancel();
+    if (next.page === 'documents' && (route.page !== 'documents' || route.data.vault.id !== next.data.vault.id)) {
+      // A failed preference write must not block an already authorized vault.
+      void rememberLastVault(next.session.credentials, next.data.vault.id).catch(() => {});
+    }
+    setBusy(false);
+    setError(message);
+    setRoute(next);
+  }
+
+  function run(action: (signal: AbortSignal) => Promise<Route>, session?: Session) {
+    setError(undefined);
+    setBusy(true);
+    return perform(action, session);
+  }
+
+  async function perform(action: (signal: AbortSignal) => Promise<Route>, session?: Session) {
+    const job = scope.begin();
+    try {
+      const next = await action(job.signal);
+      if (job.current()) navigate(next);
+    } catch (failure) {
+      if (!job.current()) return;
+      const reason = problem(failure);
+      if (session && reason.kind === 'session') {
+        expire(session);
+      } else {
+        setError(reason.message);
+        setBusy(false);
+      }
+    }
+  }
+
+  function expire(session: Session) {
+    navigate(session.server.features.includes('bootstrap-only')
+      ? { page: 'login', server: session.server, email: session.credentials.email }
+      : { page: 'connect', initial: session.credentials.base });
+    void Promise.all([markAccountPending(session.credentials), forget(session.credentials)])
+      .catch(() => setError('Could not secure the old session. Please sign in again.'));
+  }
+
+  async function choose(session: Session, signal: AbortSignal): Promise<Route> {
+    return { page: 'vaults', session, items: await listVaults(session, signal) };
+  }
+
+  async function enter(session: Session, signal: AbortSignal, restoring = false): Promise<Route> {
+    const [items, last] = await Promise.all([listVaults(session, signal), lastVault(session.credentials)]);
+    active(signal);
+    const vault = items.length === 1 ? items[0] : items.find(item => item.id === last);
+    const chooser = { page: 'vaults' as const, session, items, restoring };
+    if (!vault) return chooser;
+    try {
+      return { page: 'documents', session, data: await loadCatalog(session, vault, signal) };
+    } catch (error) {
+      // A failed automatic open must still allow a manual retry or a different vault.
+      if (!signal.aborted && problem(error).kind !== 'session') setRoute(chooser);
+      throw error;
+    }
+  }
+
+  function showVaults(session: Session) {
+    setRoute({ page: 'vaults', session, items: [] });
+    void run(signal => choose(session, signal), session);
+  }
+
+  // Only an app start returns to the last position. Signing in or switching vaults opens Home.
+  async function returnTo(session: Session, signal: AbortSignal): Promise<Route> {
+    const next = await enter(session, signal, Platform.OS === 'android');
+    return next.page === 'documents' ? { ...next, resume: true } : next;
+  }
+
+  async function resume(credentials: Credentials, offline: boolean, signal: AbortSignal): Promise<Route> {
+    active(signal);
+    setRoute({ page: 'boot', credentials, restoringOffline: offline });
+    try {
+      if (offline) return await returnTo(offlineSession(credentials), signal);
+      await markAccountPending(credentials);
+      active(signal);
+      const session = await restore(credentials, transfer, signal);
+      return await returnTo(session, signal);
+    } catch (failure) {
+      if (problem(failure).kind !== 'session' || signal.aborted) throw failure;
+      await forget(credentials);
+      return { page: 'connect', initial: credentials.base };
+    }
+  }
+
+  function start() {
+    void perform(async signal => {
+      await clearMedia();
+      const credentials = await savedSession();
+      if (!credentials || signal.aborted) return { page: 'connect' };
+      setRoute({ page: 'boot', credentials });
+      const { revision } = network.current;
+      const state = await Network.getNetworkStateAsync();
+      // Prefer a notification that arrived while the system lookup was pending.
+      const offline = network.current.revision === revision ? disconnected(state) : network.current.offline;
+      return resume(credentials, offline ?? disconnected(state), signal);
+    });
+  }
+
+  function connectionChanged(offline: boolean) {
+    const route = destination.current;
+    if (route.page === 'boot') {
+      const { credentials, restoringOffline } = route;
+      // Only restoration can be interrupted. Login and logout share this screen.
+      if (credentials && restoringOffline !== undefined && restoringOffline !== offline) {
+        void run(signal => resume(credentials, offline, signal));
+      }
+      return;
+    }
+    if (route.page !== 'documents' && route.page !== 'vaults') return;
+    if (!!route.session.offline === offline) return;
+    const { credentials } = route.session;
+    const session = offline ? offlineSession(credentials) : {
+      ...route.session, offline, client: new Client(credentials.base, transfer, credentials.token),
+    };
+    scope.cancel();
+    if (route.page === 'documents') {
+      // Keep only the navigation position. Documents covers the reader synchronously on client changes.
+      navigate({ ...route, session });
+    } else if (route.restoring) {
+      // The offline list can be empty after process death. Re-enter through
+      // session validation and resolve the saved ID against the new catalog.
+      void run(signal => resume(credentials, offline, signal));
+    } else if (offline) showVaults(session);
+    else {
+      setRoute({ page: 'vaults', session, items: [] });
+      void run(async signal => {
+        await markAccountPending(credentials);
+        return choose(await restore(credentials, transfer, signal), signal);
+      }, session);
+    }
+  }
+
+  async function retryConnection() {
+    const owner = destination.current;
+    const revision = ++network.current.revision;
+    try {
+      const state = await Network.getNetworkStateAsync();
+      if (network.current.revision !== revision || destination.current !== owner) return;
+      if (disconnected(state)) Alert.alert('Still offline', 'Connect to a network and try again.');
+      else connectionChanged(false);
+    } catch {
+      if (network.current.revision === revision && destination.current === owner) {
+        Alert.alert('Couldn’t check the connection', 'Please try again.');
+      }
+    }
+  }
+
+  const observe = useEffectEvent((state: Network.NetworkState) => {
+    if (typeof state.isConnected !== 'boolean' && state.type === Network.NetworkStateType.UNKNOWN) return;
+    network.current.revision++;
+    network.current.offline = disconnected(state);
+    connectionChanged(network.current.offline);
+  });
+  const boot = useEffectEvent(start);
+  useEffect(() => {
+    const current = network.current;
+    // Android can temporarily block the background app's network. Keep the
+    // current vault until the foreground network is known. Documents still
+    // rechecks access on every return.
+    let background = Platform.OS === 'android' && AppState.currentState === 'background';
+    let pending: Network.NetworkState | undefined;
+    const subscription = Network.addNetworkStateListener(state => {
+      if (background && destination.current.page === 'documents') {
+        pending = state;
+        return;
+      }
+      observe(state);
+    });
+    const lifecycle = Platform.OS === 'android' ? AppState.addEventListener('change', state => {
+      if (state === 'background') background = true;
+      if (state !== 'active' || !background) return;
+      background = false;
+      const fallback = pending;
+      pending = undefined;
+      const owner = destination.current;
+      const awaitingNetwork = owner.page === 'vaults' && owner.restoring && owner.session.offline;
+      if (!awaitingNetwork && !(fallback && owner.page === 'documents')) return;
+      const revision = ++current.revision;
+      void Network.getNetworkStateAsync().catch(() => fallback).then(latest => {
+        if (!latest || current.revision !== revision || destination.current !== owner) return;
+        if (background) pending ??= latest;
+        else observe(latest);
+      });
+    }) : undefined;
+    boot();
+    return () => { current.revision++; lifecycle?.remove(); subscription.remove(); scope.cancel(); };
+  }, [scope]);
+
+  const ready = route.page !== 'boot' || !busy;
+  useEffect(() => {
+    // A slow connection shows its progress instead of a logo that looks stuck.
+    const timer = setTimeout(() => SplashScreen.hide(), ready ? 50 : 2500);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  function signOut(credentials: Credentials) {
+    const device = Platform.OS === 'android' ? 'device' : 'iPhone';
+    Alert.alert('Sign out?', credentials.email + '\n' + credentials.base +
+      `\n\nThis removes downloads for this account from this ${device}. Your vault stays unchanged.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out', style: 'destructive',
+        onPress: () => {
+          setRoute({ page: 'boot', credentials });
+          void run(async () => {
+            await clearPreferences(credentials, await knownVaultIds(credentials));
+            await clearAccount(credentials);
+            await clearMedia();
+            await forget(credentials);
+            if ('session' in route && route.session.offline) return { page: 'connect', initial: credentials.base };
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            const client = new Client(credentials.base, transfer, credentials.token);
+            void client.logout(controller.signal).catch(() => {}).finally(() => clearTimeout(timer));
+            return { page: 'connect', initial: credentials.base };
+          });
+        },
+      },
+    ]);
+  }
+
+  const feedback = { busy, error };
+  // SwiftUI screens manage their own safe area.
+  return <View style={s.page}>{screen(route)}</View>;
+
+  function screen(route: Route) {
+    switch (route.page) {
+      case 'boot':
+        return <NativeScreen act={action => {
+          if (action === 'signOut' && route.credentials) signOut(route.credentials);
+          else if (action === 'retry') { setBusy(true); start(); }
+        }} page={{ kind: 'status', busy, title: busy ? '' : 'Connection needed', icon: 'wifi.exclamationmark',
+          detail: route.credentials?.base, error, actions: [{ id: 'retry', label: 'Try again', role: 'primary' },
+            ...(route.credentials ? [{ id: 'signOut', label: 'Sign out', role: 'destructive' }] : [])] }} />;
+      case 'connect':
+        return <Connect {...feedback} initial={route.initial} probe={base => void run(async signal =>
+          ({ page: 'login', server: await new Client(base, transfer).probe(signal) }))} />;
+      case 'login':
+        return <SignIn {...feedback} server={route.server} email={route.email} expired={!!route.email}
+          back={() => navigate({ page: 'connect', initial: route.server.base })}
+          login={(email, password) => void run(async signal => {
+            const session = await signIn(route.server, email, password, transfer, signal);
+            setRoute({ page: 'boot', credentials: session.credentials });
+            try { return await enter(session, signal); }
+            catch (error) {
+              if (signal.aborted || problem(error).kind !== 'session') throw error;
+              await forget(session.credentials);
+              return { page: 'login', server: route.server, email };
+            }
+          })} />;
+      case 'vaults':
+        return <VaultChooser {...feedback} options={route.items} credentials={route.session.credentials} offline={route.session.offline}
+          signOut={() => signOut(route.session.credentials)}
+          reload={route.session.offline ? retryConnection : () => {
+            if (route.restoring) void run(signal => resume(route.session.credentials, false, signal));
+            else showVaults(route.session);
+          }}
+          open={vault => void run(async signal => ({
+            page: 'documents', session: route.session, data: await loadCatalog(route.session, vault, signal),
+          }), route.session)} />;
+      case 'documents':
+        return <Documents key={route.data.vault.id} initial={route.data} session={route.session} resume={route.resume}
+          retryConnection={retryConnection}
+          expired={() => expire(route.session)} signOut={() => signOut(route.session.credentials)}
+          switchVault={data => navigate({ page: 'documents', data, session: route.session })} />;
+    }
+  }
+}
+
+export default function App() {
+  const dark = useColorScheme() === 'dark';
+  return <SafeAreaProvider>
+    <StatusBar barStyle={Platform.OS === 'android' ? (dark ? 'light-content' : 'dark-content') : 'default'} />
+    <ReaderApp />
+  </SafeAreaProvider>;
+}

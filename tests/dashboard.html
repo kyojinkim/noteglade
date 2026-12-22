@@ -1,0 +1,22 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/__baalda/sdk.js"></script>
+<h1>Dashboard check</h1>
+<p id="status">Loading</p>
+<button id="read">Read</button>
+<button id="open">Open note</button>
+<button id="tags">Tag totals</button>
+<pre id="result"></pre>
+<script>
+  const note = 'Example.md';
+  baalda.ready.then(info => document.querySelector('#status').textContent = 'Ready ' + info.platform);
+  const result = document.querySelector('#result');
+  const run = fn => async () => {
+    result.textContent = 'Waiting';
+    try { result.textContent = await fn(); }
+    catch (e) { result.textContent = e.message; }
+  };
+  document.querySelector('#read').onclick = run(() => baalda.notes.read(note));
+  document.querySelector('#open').onclick = run(() => baalda.app.open(note));
+  document.querySelector('#tags').onclick = run(() => baalda.tags.list());
+</script>

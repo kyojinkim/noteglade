@@ -1,0 +1,253 @@
+import { Alert } from 'react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { Documents } from '../src/screens/Documents';
+import * as reader from '../src/viewers/Reader';
+import { Client, type Reply } from '../src/server/client';
+import { selectedHome, chooseHome } from '../src/storage/secrets';
+import { markAccountPending, putItem, readSaved, savedItems, searchSaved, type SavedItem } from '../src/storage/library';
+import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+import {
+  choose, go, has, list, names, note, noteText, saved, screenPage, screens, send, tabs, tapNote, vault,
+} from './native';
+
+jest.mock('../src/platform/io', () => ({ discard: jest.fn(), thumbnail: jest.fn() }));
+jest.mock('../src/storage/secrets', () => ({
+  selectedHome: jest.fn(), chooseHome: jest.fn(), downloadsAllowed: async () => true, returnLimit: async () => '8h',
+  lastVaultHome: jest.fn(), rememberVaultHome: jest.fn(),
+  takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}),
+}));
+jest.mock('../src/storage/library', () => ({
+  savedItems: jest.fn().mockResolvedValue([]), markPending: jest.fn(), putItem: jest.fn().mockResolvedValue(undefined),
+  readSaved: jest.fn(), searchSaved: jest.fn(), markAccountPending: jest.fn(), rememberVault: jest.fn(), approvedDashboards: jest.fn(async () => []),
+}));
+
+const credentials = { account: 'sample', email: 'example@example.org', token: 'synthetic', base };
+const common = { signOut: jest.fn(), expired: jest.fn(), switchVault: jest.fn(), initial: data };
+
+function session(server: ReturnType<typeof mockServer>) {
+  return { client: server.client, server: { base, features: ['bootstrap-only'] }, credentials };
+}
+
+beforeEach(() => {
+  jest.mocked(selectedHome).mockResolvedValue(undefined);
+  jest.mocked(chooseHome).mockResolvedValue();
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
+const shown = (text: string) => waitFor(() => expect(noteText()).toBe(text));
+const unavailable = () => waitFor(() => expect(screenPage('status').title).toBe('Home unavailable'));
+
+test('restores folders and layouts between tabs and never bulk loads documents', async () => {
+  const api = mockServer();
+  await render(<Documents {...common} session={session(api)} />);
+  await unavailable();
+  await go('browse');
+  await vault('browse', 'folder', 'Journée');
+  await vault('browse', 'layout');
+  expect(list()).toMatchObject({ folder: 'Journée', grid: false });
+  await go('gallery');
+  expect(list('gallery').count).toBe(3);
+  await go('saved');
+  expect(saved()).toMatchObject({ total: 0, hidden: 0 });
+  await go('browse');
+  expect(list()).toMatchObject({ folder: 'Journée', grid: false });
+  await go('browse');
+  expect(list().folder).toBe('');
+  expect(api.requests).toHaveLength(0);
+});
+
+test('a personal Home is read instead of the shared page and full screen restores tabs', async () => {
+  jest.mocked(selectedHome).mockResolvedValue(entry.id);
+  const api = mockServer(response(snapshot), response(page(update('My personal note'))));
+  await render(<Documents {...common} session={session(api)} initial={{ ...data, home: data.entries[1] }} />);
+  await shown('My personal note');
+  await tapNote('full');
+  expect(tabs().fullScreen).toBe(true);
+  await send('bar', 'done');
+  expect(tabs().fullScreen).toBe(false);
+  expect(JSON.parse(api.requests[0]!.body!)).toEqual({ only: [entry.id] });
+  expect(api.requests).toHaveLength(2);
+});
+
+const pendingHome = { entry, checkedAt: 5, bytes: 10, assets: [], partial: false, pending: true };
+
+test.each(['personal', 'shared'])('a saved %s Home shares the opening read once and refreshes from the server', async kind => {
+  const other = data.entries[1]!;
+  if (kind === 'personal') jest.mocked(selectedHome).mockResolvedValue(entry.id);
+  const initial = { ...data, home: kind === 'personal' ? other : entry };
+  jest.mocked(savedItems).mockResolvedValueOnce([{ ...pendingHome, entry: other }, pendingHome]);
+  const api = mockServer(
+    response(snapshot), response(page(update('Opening snapshot'))),
+    response(snapshot), response(page(update('Another download'), other)),
+    response(snapshot), response(page(update('Refreshed snapshot'))),
+    response(snapshot), response(page(update('Reopened snapshot'))),
+  );
+  await render(<Documents {...common} initial={initial} session={session(api)} />);
+  await shown('Opening snapshot');
+  expect(putItem).toHaveBeenCalledWith(expect.anything(), entry, 'Opening snapshot', [], expect.any(Number), false, true);
+  expect(api.requests.filter(q => q.body).map(q => JSON.parse(q.body!).only)).toEqual([[entry.id], [other.id]]);
+  await tapNote('options');
+  await choose('Refresh');
+  await shown('Refreshed snapshot');
+  await go('browse');
+  await go('home');
+  await shown('Reopened snapshot');
+  expect(api.requests).toHaveLength(8);
+});
+
+test('leaving Home before the reader mounts discards its unused opening snapshot', async () => {
+  const deferred = jest.spyOn(reader, 'Reader').mockImplementation(() => <></>);
+  jest.mocked(savedItems).mockResolvedValueOnce([pendingHome]);
+  const api = mockServer(
+    response(snapshot), response(page(update('Never opened'))),
+    response(snapshot), response(page(update('Live on return'))),
+  );
+  await render(<Documents {...common} initial={{ ...data, home: entry }} session={session(api)} />);
+  await waitFor(() => expect(putItem).toHaveBeenCalledWith(expect.anything(), entry,
+    'Never opened', [], expect.any(Number), false, true));
+  await go('browse');
+  deferred.mockRestore();
+  await go('home');
+  await shown('Live on return');
+  expect(api.requests).toHaveLength(4);
+});
+
+test('a failed opening recheck is not replayed on retry', async () => {
+  jest.mocked(savedItems).mockResolvedValueOnce([pendingHome]);
+  const api = mockServer(response({}, 500), response(snapshot), response(page(update('Retried live'))));
+  await render(<Documents {...common} initial={{ ...data, home: entry }} session={session(api)} />);
+  await waitFor(() => expect(note().error).toBeTruthy());
+  await tapNote('retry');
+  await shown('Retried live');
+  expect(api.requests).toHaveLength(3);
+});
+
+test('switching offline cancels the shared read and rejects its late snapshot', async () => {
+  let release!: (reply: Reply) => void;
+  const delayed = new Promise<Reply>(resolve => { release = resolve; });
+  const send = jest.fn(async (r: { body?: string }, _signal: AbortSignal) => r.body ? response(snapshot) : delayed);
+  const online = { ...session(mockServer()), client: new Client(base, send, 'synthetic') };
+  const initial = { ...data, home: entry };
+  jest.mocked(savedItems).mockResolvedValueOnce([pendingHome]).mockResolvedValueOnce([pendingHome]);
+  const root = await render(<Documents {...common} initial={initial} session={online} />);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const signal = send.mock.calls[0]![1];
+  await root.rerender(<Documents {...common} initial={initial} session={{ ...session(mockServer()), offline: true }} />);
+  await screen.findByText('Offline · Saved items only');
+  expect(signal.aborted).toBe(true);
+  await act(async () => { release(response(page(update('Obsolete snapshot')))); });
+  expect(noteText()).toBe('');
+  expect(putItem).not.toHaveBeenCalledWith(expect.anything(), entry, 'Obsolete snapshot',
+    expect.anything(), expect.anything(), expect.anything(), expect.anything());
+});
+
+test('a missing personal page never silently opens another note, and can be replaced', async () => {
+  jest.mocked(selectedHome).mockResolvedValue('no-longer-listed');
+  const api = mockServer(response(snapshot), response(page(update('My chosen Home'))));
+  await render(<Documents {...common} session={session(api)} initial={{ ...data, home: data.entries[1] }} />);
+  await unavailable();
+  await send('status', 'choose');
+  expect(api.requests).toHaveLength(0);
+  await send('home', 'open', 'note:' + entry.id);
+  await shown('My chosen Home');
+  expect(chooseHome).toHaveBeenCalledWith(credentials, data.vault.id, entry.id);
+});
+
+test('refresh from settings preserves the same folder while replacing the authorized catalog', async () => {
+  const api = mockServer(response({ folders: [{ path: 'Journée', id: 'folder' }] }),
+    response({ notes: [{ id: 'replacement', rel_path: 'Journée/Updated.md' }] }), response({ files: [] }));
+  await render(<Documents {...common} session={session(api)} />);
+  await unavailable();
+  await send('status', 'browse');
+  await vault('browse', 'folder', 'Journée');
+  await go('settings');
+  await send('settings', 'refresh');
+  await waitFor(() => expect(screens()).toContain('settings'));
+  await go('browse');
+  expect(list().folder).toBe('Journée');
+  expect(names()).toEqual(['Updated']);
+  expect(api.requests).toHaveLength(3);
+});
+
+test('offline tabs show only verified items, and one search finds their text without network', async () => {
+  const server = mockServer();
+  const visible: SavedItem = { entry, checkedAt: 100, partial: false, pending: false, assets: [], bytes: 36 };
+  jest.mocked(savedItems).mockResolvedValueOnce([visible, { ...visible, pending: true,
+    entry: { ...data.entries[1]!, title: 'Pending note' } }]);
+  jest.mocked(searchSaved).mockResolvedValue([entry]);
+  jest.mocked(readSaved).mockResolvedValue({ content: 'Genève', path: entry.path, checkedAt: 100 });
+  await render(<Documents {...common} session={{ ...session(server), offline: true }} />);
+  await screen.findByText('Offline · Saved items only');
+  for (const tab of ['browse', 'gallery', 'saved'] as const) {
+    await go(tab);
+    await go('search');
+    await vault('search', 'query', 'Genève');
+    await waitFor(() => expect(names('results')).toEqual(['Réunion']));
+    expect(tabs().browse + tabs().gallery + tabs().results).not.toContain('Pending note');
+  }
+  await vault('search', 'open', 'note:' + entry.id);
+  await shown('Genève');
+  expect(readSaved).toHaveBeenCalledWith({ account: 'sample', base, vault: 'personal' }, entry);
+  // The same question about the same items is answered from memory.
+  expect(jest.mocked(searchSaved).mock.calls).toEqual([[{ account: 'sample', base, vault: 'personal' }, 'Genève']]);
+  expect(server.requests).toHaveLength(0);
+});
+
+test('reconnect covers the active offline page before verifying identity and hides an unavailable entry', async () => {
+  const offline = mockServer();
+  const live = mockServer(response({ ok: true, version: '0.1.0', features: ['bootstrap-only'] }),
+    response({ user: { id: credentials.account } }), response({ folders: [] }), response({ notes: [] }), response({ files: [] }));
+  jest.mocked(selectedHome).mockResolvedValue(entry.id);
+  const pin = { entry, assets: [], checkedAt: 90, pending: false, partial: false, bytes: 99 };
+  jest.mocked(savedItems).mockResolvedValueOnce([pin]).mockResolvedValueOnce([{ ...pin, pending: true }]);
+  jest.mocked(readSaved).mockResolvedValueOnce({ content: 'Offline previously authorized', path: entry.path, checkedAt: 90 });
+  let done!: () => void;
+  jest.mocked(markAccountPending).mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+  const root = await render(<Documents {...common} session={{ ...session(offline), offline: true }} />);
+  await shown('Offline previously authorized');
+  await root.rerender(<Documents {...common} session={session(live)} />);
+  await waitFor(() => expect(screenPage('status').title).toBe('Checking access…'));
+  expect(has('ReaderNoteView')).toBe(false);
+  expect(live.requests).toHaveLength(0);
+  done();
+  await unavailable();
+  await go('saved');
+  expect(saved()).toMatchObject({ hidden: 1, rows: [] });
+  expect(offline.requests).toHaveLength(0);
+  expect(live.requests).toHaveLength(5);
+});
+
+test.each(['browse', 'gallery'] as const)('%s pull keeps rows until the replacement catalog is ready', async tab => {
+  let finish!: (result: Reply) => void;
+  const pending = new Promise<Reply>(resolve => { finish = resolve; });
+  const api = mockServer(response({ folders: [{ path: 'Journée', id: 'folder' }] }), response({ files: [] }));
+  const client = new Client(base, (options, signal) =>
+    options.url.includes('/api/notes') ? pending : api.send(options, signal), 'test-token');
+  await render(<Documents {...common} session={{ ...session(api), client }} />);
+  await unavailable();
+  await go(tab);
+  if (tab === 'browse') await vault(tab, 'folder', 'Journée');
+  const before = list(tab);
+  await vault(tab, 'refresh', 'pull-1');
+  expect(list(tab)).toEqual(before);
+  expect(tabs().refreshDone).toBe('');
+  await vault(tab, 'refresh');
+  expect(api.requests).toHaveLength(2);
+  await act(async () => finish(response({ notes: [{ id: 'replacement', rel_path: 'Journée/Updated.md' }] })));
+  await waitFor(() => expect(tabs().refreshDone).toBe('pull-1'));
+  expect(list(tab).folder).toBe(before.folder);
+  expect(names(tab)).toEqual(['Updated']);
+});
+
+test('a temporary pull failure keeps the gallery and reports the error', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const api = mockServer(response({}, 503), response({ notes: [] }), response({ files: [] }));
+  await render(<Documents {...common} session={session(api)} />);
+  await unavailable();
+  await go('gallery');
+  const before = list('gallery');
+  await vault('gallery', 'refresh', 'failed');
+  await waitFor(() => expect(tabs().refreshDone).toBe('failed'));
+  expect(alert).toHaveBeenCalledWith('Couldn’t refresh', expect.any(String));
+  expect(list('gallery')).toEqual(before);
+});

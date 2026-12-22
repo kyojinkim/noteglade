@@ -1,0 +1,439 @@
+import { ModalBack, useAndroidBack } from './androidBack';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Modal, Platform, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { DashboardApprovals } from '../dashboard/approvals';
+import { NativeScreen } from './Native';
+import { HomeChooser, VaultTabs, type Destination } from './VaultTabs';
+import type { Note } from '../reader/documents';
+import { mergeCatalog, type Catalog, type Entry } from '../server/catalog';
+import { check, passing, problem } from '../server/client';
+import type { Session } from '../server/session';
+import {
+  allowDownloads, chooseHome, downloadsAllowed, lastVaultHome, rememberPlace, rememberVaultHome, selectedHome, takePlace,
+} from '../storage/secrets';
+import { CopyContext, useCopies } from '../storage/Copies';
+import { reconcileSaved } from '../storage/access';
+import { loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
+import { markAccountPending, markPending, rememberVault, savedItems, type SavedItem } from '../storage/library';
+import { useRecent } from '../storage/useRecent';
+import { preview as summary } from '../viewers/blocks';
+import { Reader, type Trail } from '../viewers/Reader';
+import { LibraryStatus } from './LibraryStatus';
+import { Saved, usage } from './Saved';
+import { keyOf } from './library/model';
+import { Settings } from './Settings';
+import { VaultSwitch } from './VaultSwitch';
+import { useUI } from './ui';
+
+interface Props {
+  initial: Catalog;
+  session: Session;
+  expired: () => void;
+  retryConnection?: () => void;
+  // Return to the place where the app was closed.
+  resume?: boolean;
+  switchVault: (next: Catalog) => void;
+  signOut: () => void;
+}
+
+type Overlay = 'switch' | 'chooseHome';
+type Collection = 'browse' | 'gallery';
+// Home and Settings keep their content clear of the floating tab bar.
+const TAB_BAR = Platform.OS === 'android' ? 0 : 82;
+const tabs: Destination[] = ['home', 'browse', 'gallery', 'saved', 'settings'];
+
+function homeEntry(data: Catalog, personal?: string) {
+  return personal ? data.entries.find(item => item.kind === 'note' && item.id === personal) : data.home;
+}
+
+export function Documents({ initial, session, expired, switchVault, signOut, retryConnection, resume }: Props) {
+  const { c, s } = useUI();
+  const { client, credentials } = session;
+  const offline = !!session.offline;
+  const scope = useMemo(() => scopeFor(credentials, initial.vault), [credentials, initial.vault]);
+  const [items, setItems] = useState<SavedItem[]>([]);
+  const [allowed, setAllowed] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lease, setLease] = useState(() => ({ client, offline, controller: new AbortController() }));
+  const approvals = useMemo(() => new DashboardApprovals(scope, lease.controller.signal), [scope, lease.controller]);
+  const changedConnection = client !== lease.client || offline !== lease.offline;
+  const [data, setData] = useState(initial);
+  const opening = useRef<{ entry: Entry; body: Promise<Note>; signal: AbortSignal } | null>(null);
+  const access = useMemo(() => ({
+    scope, data, client, offline, lease: lease.controller.signal,
+    takeOpening(entry: Entry) {
+      const first = opening.current;
+      if (!first || first.signal !== lease.controller.signal || first.signal.aborted) return;
+      opening.current = null;
+      return first.entry === entry ? first.body : undefined;
+    },
+  }), [scope, data, client, offline, lease.controller]);
+  const [tab, setTab] = useState<Destination>('home');
+  const [visited, setVisited] = useState<Partial<Record<Collection, number>>>({});
+  const [overlay, setOverlay] = useState<Overlay>();
+  const [selection, setSelection] = useState<Entry>();
+  const [full, setFull] = useState(false);
+  const [personal, setPersonal] = useState<string>();
+  const [choosing, setChoosing] = useState(false);
+  const [previews, setPreviews] = useState(new Map<string, string>());
+  const [start, setStart] = useState<Trail>();
+  const [startFolder, setStartFolder] = useState<{ folder: string }>();
+  const trail = useRef<Trail>([]);
+  const folder = useRef('');
+  const resuming = useRef(!!resume);
+  // takePlace consumes the saved position. A reconnect can restart the access
+  // check before its first result is applied to this vault.
+  const pendingPlace = useRef<ReturnType<typeof takePlace> | undefined>(undefined);
+  const [returns, countReturn] = useState(0);
+  const handled = useRef(0);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState<string>();
+  const [generation, refresh] = useState(0);
+
+  const home = useMemo(() => homeEntry(data, personal), [data, personal]);
+  const { recent, add: addRecent, drop: dropRecent, clear: clearRecent } =
+    useRecent(credentials, data.vault.id, data.entries, home);
+  const priority = useEffectEvent((catalog: Catalog, id?: string) => {
+    const selected = selection && catalog.entries.find(item => keyOf(item) === keyOf(selection));
+    if (selected) return selected;
+    if (tab === 'home' && !overlay) return homeEntry(catalog, id);
+  });
+  const needsReconnect = useEffectEvent(() => changedConnection);
+  const expire = useEffectEvent(expired);
+
+  function denied() {
+    lease.controller.abort();
+    opening.current = null;
+    setSyncing(false);
+    setOverlay(undefined);
+    setFull(false);
+    setChecking(true);
+    setItems([]);
+    setPreviews(new Map());
+    setSelection(undefined);
+    setError('Access could not be confirmed. Reconnect to your vault to try again.');
+  }
+
+  const copies = useCopies({
+    access, items, allowed, controller: lease.controller, expired, denied, checking: syncing,
+    changed: next => {
+      setItems(next);
+      if (!offline) return;
+      const local = localCatalog(data.vault, next, data.home?.id);
+      setSelection(undefined);
+      setData(local);
+      setPreviews(new Map());
+    },
+  });
+
+  const reload = useCallback(() => {
+    setChecking(true);
+    setError(undefined);
+    setPreviews(new Map());
+    refresh(n => n + 1);
+  }, []);
+
+  const ready = !checking && !changedConnection;
+  const comeBack = useEffectEvent(() => {
+    if (ready) countReturn(n => n + 1);
+    else reload();
+  });
+  // iOS can end the app at any time after it leaves the screen.
+  const leave = useEffectEvent(() => {
+    if (!ready) return;
+    const path = tab === 'browse' && folder.current;
+    const entry = path && data.entries.find(item => item.kind === 'folder' && item.path === path);
+    void rememberPlace(credentials, data.vault.id, {
+      tab, folder: entry ? entry.id : undefined, docs: trail.current.map(item => [keyOf(item.entry), item.position]),
+    }).catch(() => {});
+  });
+  useEffect(() => {
+    let away = false;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') { away = true; leave(); }
+      if (state === 'active' && away) {
+        away = false;
+        comeBack();
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Coming back from another app keeps the open page while the vault is checked
+  // again. Only a definite answer from the server may close it.
+  async function recheck(manual = false) {
+    const { signal } = lease.controller;
+    setSyncing(true);
+    try {
+      const remote = await loadCatalog(session, initial.vault, signal);
+      const saved = await reconcileSaved(scope, remote, await savedItems(scope), signal);
+      await Promise.all([
+        rememberVault(scope, remote.vault.name), rememberVaultHome(credentials, initial.vault.id, remote.home?.id),
+      ]);
+      if (signal.aborted) return;
+      const next = mergeCatalog(data, remote);
+      const live = new Map(next.entries.map(item => [keyOf(item), item]));
+      setItems(saved);
+      setSelection(item => item && live.get(keyOf(item)));
+      setPreviews(items => new Map([...items].filter(([key]) => live.has(key))));
+      setData(next);
+      const pending = refreshQueue(saved, allowed);
+      if (pending.length) await recheckSaved({ data: next, client, scope, offline }, pending, signal, undefined, async () => {
+        const updated = await savedItems(scope);
+        if (!signal.aborted) setItems(updated);
+      });
+    } catch (err) {
+      if (signal.aborted) return;
+      const reason = problem(err);
+      if (reason.kind === 'session') expired();
+      else if (passing(reason)) {
+        if (manual) Alert.alert('Couldn’t refresh', reason.message);
+      } else {
+        denied();
+        setError(reason.message);
+      }
+    } finally {
+      if (!signal.aborted) setSyncing(false);
+    }
+  }
+  const checkOnReturn = useEffectEvent(() => recheck());
+  // Let a running download or check finish first. Both end on their own.
+  const free = !syncing && !copies.working;
+  useEffect(() => {
+    if (returns === handled.current || !ready || !free) return;
+    // Draw the open page first.
+    const timer = setTimeout(() => {
+      handled.current = returns;
+      if (!offline) void checkOnReturn();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [returns, ready, free, offline]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function checkAccess() {
+      let opened = false;
+      try {
+        const transition = needsReconnect();
+        if (transition) {
+          setPreviews(new Map());
+          setOverlay(undefined);
+          setFull(false);
+        }
+        setSyncing(false);
+        if (!offline && transition) {
+          await markAccountPending(scope);
+          const server = await client.probe(signal);
+          check(server.features.includes('bootstrap-only'), 'incompatible');
+          check(await client.account(signal) === credentials.account, 'session');
+        }
+        else if (!offline && generation) await markPending(scope);
+        if (signal.aborted) return;
+        if (resuming.current && (Platform.OS !== 'android' || !pendingPlace.current)) {
+          pendingPlace.current = takePlace(credentials, initial.vault.id).catch(() => undefined);
+        }
+        const [remote, id, stored, permission, defaultHome, place] = await Promise.all([
+          !offline && (generation || transition) ? loadCatalog(session, initial.vault, signal) : initial,
+          selectedHome(credentials, initial.vault.id),
+          savedItems(scope), downloadsAllowed(credentials, initial.vault.id),
+          offline ? lastVaultHome(credentials, initial.vault.id) : undefined,
+          // Without it, the app just opens Home.
+          pendingPlace.current,
+        ]);
+        if (signal.aborted) return;
+        const saved = offline ? stored : await reconcileSaved(scope, remote, stored, signal);
+        if (signal.aborted) return;
+        const next = offline ? localCatalog(initial.vault, saved, defaultHome) : remote;
+        if (!offline) await Promise.all([
+          rememberVault(scope, remote.vault.name), rememberVaultHome(credentials, initial.vault.id, remote.home?.id),
+        ]);
+        if (signal.aborted) return;
+        const pending = offline ? [] : refreshQueue(saved, permission);
+        setAllowed(permission);
+        setItems(saved);
+        setSyncing(pending.length > 0);
+        const current = new Map(next.entries.map(item => [keyOf(item), item]));
+        setSelection(item => item && current.get(keyOf(item)));
+        const open: Trail = [];
+        for (const [key, position] of place?.docs ?? []) {
+          const entry = current.get(key);
+          if (!entry) break;
+          open.push({ entry, position });
+        }
+        const last = open.at(-1)?.entry;
+        if (place) {
+          // A search starts over. Its results open from Browse again.
+          const tab = tabs.find(item => item === place.tab) ?? (place.tab === 'search' ? 'browse' : 'home');
+          const within = next.entries.find(item => item.kind === 'folder' && item.id === place.folder);
+          setTab(tab);
+          if (tab === 'browse' || tab === 'gallery') setVisited({ [tab]: 0 });
+          if (within) setStartFolder({ folder: within.path });
+          if (open[0]) {
+            setStart(open);
+            if (tab !== 'home' || open[0].entry !== homeEntry(next, id)) setSelection(open[0].entry);
+          }
+        }
+        resuming.current = false;
+        pendingPlace.current = undefined;
+        setData(next);
+        setPersonal(id);
+        setLease({ client, offline, controller });
+        setChecking(false);
+        opened = true;
+        if (pending.length) {
+          await recheckSaved({ data: next, client, scope, offline }, pending, signal, last ?? priority(next, id), async () => {
+            const updated = await savedItems(scope);
+            if (!signal.aborted) setItems(updated);
+          }, (entry, body) => {
+            opening.current = { entry, body, signal };
+          });
+          if (!signal.aborted) setSyncing(false);
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        setSyncing(false);
+        if (problem(err).kind === 'session') { expire(); return; }
+        if (opened && passing(problem(err))) return;
+        controller.abort();
+        opening.current = null;
+        setItems([]);
+        setPreviews(new Map());
+        setChecking(true);
+        setSelection(undefined);
+        setError(problem(err).message);
+      }
+    }
+    void checkAccess();
+    return () => {
+      controller.abort();
+      opening.current = null;
+    };
+  }, [generation, client, credentials, initial, session, scope, offline]);
+
+  useEffect(() => {
+    // Only the reader mounted with this access check may claim the read.
+    // A deferred or skipped mount must fetch fresh content on a later visit.
+    if (opening.current?.signal === lease.controller.signal) opening.current = null;
+  }, [lease.controller]);
+
+  // Ephemeral previews come only from successful reads in this vault. File and note IDs may coincide.
+  const preview = useCallback((entry: Entry, value: string) => {
+    setPreviews(items => {
+      const next = new Map(items);
+      const key = keyOf(entry);
+      next.delete(key);
+      if (value) next.set(key, value);
+      if (next.size > 40) next.delete(next.keys().next().value!);
+      return next;
+    });
+  }, []);
+
+  const remember = useCallback((entry: Entry, text?: string) => {
+    addRecent(entry);
+    if (text === undefined || entry.kind !== 'note' || /\.html?$/i.test(entry.path)) return;
+    preview(entry, summary(text));
+  }, [preview, addRecent]);
+
+  const unavailable = useCallback((entry: Entry) => {
+    dropRecent(entry);
+    preview(entry, '');
+  }, [preview, dropRecent]);
+
+  function go(next: Destination, reselect = false) {
+    setSelection(undefined);
+    setOverlay(undefined);
+    setFull(false);
+    if (next === 'browse' || next === 'gallery') {
+      setVisited(state => ({ ...state, [next]: (state[next] ?? 0) + (reselect && tab === next ? 1 : 0) }));
+    }
+    setTab(next);
+  }
+
+  async function setHome(item?: Entry) {
+    if (choosing || (item && (item.kind !== 'note' || !data.entries.includes(item)))) return;
+    setChoosing(true);
+    try {
+      await chooseHome(credentials, data.vault.id, item?.id);
+      setPersonal(item?.id);
+      go('home');
+    } catch {
+      Alert.alert('Could not save Home', 'Unlock your device and try again.');
+    } finally { setChoosing(false); }
+  }
+
+  const choose = () => setOverlay('chooseHome');
+  const close = () => setOverlay(undefined);
+  const browse = () => go('browse');
+  const retry = offline && retryConnection ? retryConnection : reload;
+  const setDownloads = (value: boolean) => {
+    void allowDownloads(credentials, data.vault.id, value).then(() => setAllowed(value))
+      .catch(() => Alert.alert('Could not save settings', 'Unlock your device and try again.'));
+  };
+  const showFolder = useCallback((path: string) => { folder.current = path; }, []);
+  const showTrail = useCallback((next: Trail) => { trail.current = next; }, []);
+  const library = { start: startFolder, onFolder: showFolder, client, data, recent, expired, reload: retry, previews,
+    pullRefresh: async () => {
+      if (!ready || !free || lease.controller.signal.aborted) return;
+      if (offline) await retryConnection?.();
+      else await recheck(true);
+    },
+    local: offline ? scope : undefined, vaultDenied: (error: unknown) => copies.failed(undefined, error) };
+  const reader = {
+    client, data, expired, approvals, onRead: remember, onThumbnail: preview, onUnavailable: unavailable,
+    start, onStarted: () => setStart(undefined), onTrail: showTrail,
+    canSetHome: !choosing, setHome: (item: Entry) => void setHome(item),
+  };
+
+  const modalBack = useRef<(() => void) | undefined>(undefined);
+  useAndroidBack(!!overlay || tab === 'saved', () => {
+    if (overlay) close();
+    else go('settings');
+  });
+  const normal = ready && !overlay;
+  const offlineBanner = ready && offline && !full && !selection &&
+    <Text style={[s.small, { paddingVertical: 5, textAlign: 'center', backgroundColor: c.wash }]}>
+      Offline · Saved items only
+    </Text>;
+  const homePane = normal && !selection && (home ?
+    <Reader key={home.id} {...reader} initial={home} close={browse} home={{ fullScreen: setFull, bottomInset: TAB_BAR }} /> :
+    <LibraryStatus vault={data.vault.name} offline={offline} browse={browse} choose={choose} />);
+  const savedPane = normal && <Saved vault={data.vault.name} items={items} offline={offline} allowed={allowed}
+    busy={syncing || !!copies.working} browse={browse} back={() => go('settings')} settings={() => go('settings')}
+    retry={retry} manage={copies.manage} open={item => {
+      const live = data.entries.find(entry => keyOf(entry) === keyOf(item));
+      if (live) setSelection(live);
+      else reload();
+    }} />;
+  const settingsPane = normal && <Settings credentials={credentials} data={data} home={home} approvals={approvals} personal={!!personal}
+    recentCount={recent.length} refresh={retry} signOut={signOut} chooseHome={choose} resetHome={() => void setHome()}
+    downloads={{ allowed, usage: usage(items), view: () => go('saved'), change: setDownloads }}
+    switchVault={() => setOverlay('switch')} clearHistory={() => { setPreviews(new Map()); clearRecent(); }} />;
+  return <CopyContext.Provider value={copies}><View style={s.page}>
+    {!ready && overlay !== 'switch' && <NativeScreen act={action => {
+      if (action === 'retry') retry();
+      else if (action === 'switch') setOverlay('switch');
+    }} page={{ kind: 'status', busy: !error, title: error ? 'Couldn’t check access' : 'Checking access…', error, actions: [
+      { id: 'retry', label: 'Try again', role: 'primary' }, { id: 'switch', label: 'Switch vault' },
+    ] }} />}
+    <VaultTabs selected={tab} select={go} visited={visited} visible={normal} active={normal && !selection} fullScreen={full}
+      downloads={{ scope, items }} library={{ ...library, open: setSelection }}
+      home={tab === 'home' && <>{offlineBanner}{homePane}</>}
+      settings={tab === 'saved' ? <>{offlineBanner}{savedPane}</> : tab === 'settings' && settingsPane} />
+    {overlay === 'chooseHome' && ready && <HomeChooser active={!selection} close={close}
+      library={{ ...library, mode: 'chooseHome', reset: 0, active: true, open: item => void setHome(item) }} />}
+    {overlay === 'switch' && <View style={s.flex}><VaultSwitch currentId={data.vault.id} session={session}
+      open={switchVault} close={close} signOut={signOut} expired={expired} retryConnection={retryConnection} /></View>}
+    {ready && selection && <Modal animationType="slide" presentationStyle="fullScreen" onRequestClose={() => {
+      if (modalBack.current) modalBack.current();
+      else setSelection(undefined);
+    }}>
+      <ModalBack.Provider value={modalBack}>
+        <SafeAreaView style={s.page} edges={['top', 'left', 'right']}>
+          <Reader {...reader} initial={selection} close={() => setSelection(undefined)} />
+        </SafeAreaView>
+      </ModalBack.Provider>
+    </Modal>}
+  </View></CopyContext.Provider>;
+}
