@@ -1,6 +1,6 @@
 import { discard } from '../src/platform/io';
 import { embedded, presentationMime } from '../src/reader/assets';
-import { ReaderError } from '../src/server/client';
+import { ReaderError, type Reply } from '../src/server/client';
 import {
   authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
@@ -143,6 +143,59 @@ test('a page retries a failed listing, reuses a successful listing and never sha
   await expect(pageAssets(session, entry)(image.relPath, server.signal)).rejects.toMatchObject({ kind: 'missing' });
   expect(server.requests.filter(r => new URL(r.url).pathname.endsWith('/blobs'))).toHaveLength(3);
   expect(discard).toHaveBeenCalledTimes(2);
+});
+
+test('a page keeps the file saved with it unless the server refuses it', async () => {
+  jest.mocked(readAsset).mockResolvedValue('AA==');
+  jest.mocked(openSaved).mockResolvedValue('kept');
+  const away = mockServer(response({}, 503));
+  await expect(pageAssets(access(away), entry)(image.relPath, away.signal)).resolves.toMatchObject({ base64: 'AA==' });
+  expect(openSaved).toHaveBeenCalledWith(scope, entry, image.relPath);
+  jest.mocked(openSaved).mockClear();
+  const refused = mockServer(response({ blobs: [image] }), response({ error: 'Blob not found' }, 404));
+  await expect(pageAssets(access(refused), entry)(image.relPath, refused.signal)).rejects.toMatchObject({ kind: 'denied' });
+  expect(openSaved).not.toHaveBeenCalled();
+});
+
+test('a page uses the file saved with it while the server is slow', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(readAsset).mockResolvedValue('AA==');
+    jest.mocked(openSaved).mockResolvedValue('kept');
+    let finish = (_: Reply) => {};
+    const server = mockServer(response({ blobs: [image] }), response({ direct: false }), new Promise<Reply>(resolve => { finish = resolve; }));
+    const load = pageAssets(access(server), entry)(image.relPath, server.signal);
+    await jest.advanceTimersByTimeAsync(5000);
+    await expect(load).resolves.toMatchObject({ base64: 'AA==' });
+    expect(readAsset).toHaveBeenCalledWith('kept');
+    finish({ ...response(new Uint8Array()), handle: 'late' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(jest.mocked(discard).mock.calls).toEqual([['kept'], ['late']]);
+  } finally { jest.useRealTimers(); }
+});
+
+test.each([
+  ['a refusal', response({ error: 'Blob not found' }, 404), 'none', true],
+  ['the same file', response({ direct: false }), 'same', false],
+  ['a newer file', response({ direct: false }), 'newer', true],
+])('a page that used its saved file learns about %s', async (_, reply, handle, old) => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(readAsset).mockImplementation(async handle => handle === 'newer' ? 'BB==' : 'AA==');
+    jest.mocked(openSaved).mockResolvedValue('kept');
+    let finish = (_: Reply) => {};
+    const server = mockServer(response({ blobs: [image] }), new Promise<Reply>(resolve => { finish = resolve; }),
+      { ...response(new Uint8Array()), handle });
+    const page = { failed: jest.fn(), old: jest.fn() };
+    const load = pageAssets(access(server), entry)(image.relPath, server.signal, page);
+    await jest.advanceTimersByTimeAsync(5000);
+    await expect(load).resolves.toMatchObject({ base64: 'AA==' });
+    expect(page.old.mock.calls).toEqual([[image.relPath, true]]);
+    finish(reply);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(page.old.mock.lastCall).toEqual([image.relPath, old]);
+    expect(page.failed.mock.calls).toEqual(handle === 'none' ? [[expect.objectContaining({ kind: 'denied', revokedBlob: image.id })]] : []);
+  } finally { jest.useRealTimers(); }
 });
 
 test('cancelling the first resource does not cancel the shared listing for another resource', async () => {

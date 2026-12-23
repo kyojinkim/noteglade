@@ -10,8 +10,8 @@ import { beginEntryCheck } from '../storage/access';
 import { putItem, readSaved } from '../storage/library';
 import { mediaKind } from '../reader/files';
 import { parent, type Catalog, type Entry } from '../server/catalog';
-import { passing, problem, ReaderError, type Client } from '../server/client';
-import { PATIENCE } from '../server/session';
+import { passing, problem, ReaderError, refusing, unusable, type Client } from '../server/client';
+import { PATIENCE, RETRY } from '../server/session';
 import { dayOrTime, keyOf, leaf, titleOf } from '../screens/library/model';
 import { Notice, useUI } from '../screens/ui';
 import { ReaderHeader, ReaderViewport, useReaderInsets, facts, type DocumentInfo } from '../screens/ReaderHeader';
@@ -38,7 +38,8 @@ interface Props {
   onTrail?: (trail: Trail) => void;
 }
 export type Trail = { entry: Entry; position: number }[];
-interface Attachment { path: string; handle?: string; caption?: string }
+// The owner is the note as it was when it opened the file. A later edit of the note must not load the file again.
+interface Attachment { path: string; owner: Entry; handle?: string; caption?: string }
 
 const sizes = { Small: 16, Default: 18, Large: 21, 'Extra large': 24 };
 
@@ -63,12 +64,16 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
   const [noteAccess, setNoteAccess] = useState<NoteAccess>();
   const [media, setMedia] = useState<Attachment | undefined>(() => {
     const last = opening && opening.length > 1 ? opening.at(-1)!.entry : undefined;
-    return last?.kind === 'file' ? { path: last.path } : undefined;
+    return last?.kind === 'file' ? { path: last.path, owner: current } : undefined;
   });
   const [retry, refresh] = useState(0);
   const [error, setError] = useState<string>();
   const [linkError, setLinkError] = useState<string>();
   const [loading, setLoading] = useState(true);
+  // The document whose saved copy stands in for an answer of the server.
+  const [kept, setKept] = useState<string>();
+  // The document, in the version of the list, that the text on screen was read for.
+  const [read, setRead] = useState<Entry>();
   const mediaEntry = media && data.entries.find(item => item.kind === 'file' && item.path === media.path);
   const started = useEffectEvent(() => onStarted?.());
   const report = useEffectEvent((trail: Trail) => onTrail?.(trail));
@@ -86,9 +91,10 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
   const copies = useContext(CopyContext);
   const access = copies?.access;
   const offline = !!access?.offline;
-  const save = useCopy(current, !loading && !error ? note : undefined);
+  const save = useCopy(current, !loading && !error && !kept && read === current ? note : undefined);
   const loadAsset = useMemo(() => access && note
-    ? pageAssets(access, current) : async () => { throw new ReaderError('missing'); }, [access, current, note]);
+    ? pageAssets(kept === current.id ? { ...access, offline: true } : access, current)
+    : async () => { throw new ReaderError('missing'); }, [access, current, note, kept]);
   const [size, setSize] = useState<number>(sizes.Default);
   const [fit, setFit] = useState(true);
   // Each note opens formatted.
@@ -139,7 +145,27 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     const update = reading();
     const opening = !access?.offline && !retry ? access?.takeOpening?.(current) : undefined;
     const guard = beginEntryCheck(access?.lease, current);
-    const slow = setTimeout(() => waiting(), PATIENCE);
+    let again: ReturnType<typeof setTimeout>;
+    // Something readable is on screen, or the server refused it.
+    let shown = update, refused = false;
+    async function keep() {
+      if (!access || access.offline) return false;
+      const guard = beginEntryCheck(access.lease, current);
+      const value = await readSaved(access.scope, current).catch(() => undefined);
+      if (!value || shown || refused || signal.aborted || access.lease?.aborted || !guard.available()) return shown;
+      shown = true;
+      setNote(value);
+      setKept(current.id);
+      setError(undefined);
+      setLoading(false);
+      didRead(value);
+      return true;
+    }
+    const since = Date.now();
+    const slow = setTimeout(() => {
+      if (client.heard < since) waiting();
+      if (!shown) void keep();
+    }, PATIENCE);
     const source = access?.offline ? readSaved(access.scope, current) : opening ?? readNote(client, data, current, signal);
     source.then(value => {
       if (signal.aborted || access?.lease?.aborted) return;
@@ -147,22 +173,32 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
         guard.authorize();
         void putItem(access.scope, current, value.content, [], value.checkedAt, false, false).catch(() => {});
       } else guard.require();
+      shown = true;
       setNote(value);
+      setRead(current);
+      setKept(undefined);
       setError(undefined);
       didRead(value);
-    }, e => {
+    }, async e => {
       if (signal.aborted) return;
       const reason = problem(e);
       // Without a connection, keep showing the version that is already open.
-      if (update && passing(reason)) return;
+      const later = () => { if (!access?.offline) again = setTimeout(() => refresh(n => n + 1), RETRY); };
+      if (update && passing(reason)) return later();
       if (reason.kind === 'session') {
         if (!opening) sessionExpired();
       } else {
         // The shared recheck already holds this pin and handles access failures.
         if (!opening || passing(reason)) hold(reason);
-        if (['missing', 'denied', 'deviceKey', 'version'].includes(reason.kind)) {
+        // Only a refusal closes a saved copy.
+        if (refusing(reason)) {
+          refused = true;
           setNote(undefined);
+          setKept(undefined);
           unavailable();
+        } else if (shown || await keep() || signal.aborted) {
+          if (!signal.aborted && !unusable(reason)) later();
+          return;
         }
         setError(reason.message);
       }
@@ -171,6 +207,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
       // another hold against a newer, successful retry.
       if (signal.aborted || access?.lease?.aborted) return;
       setNote(undefined);
+      setKept(undefined);
       setError(problem(e).message);
     }).finally(() => {
       clearTimeout(slow);
@@ -178,6 +215,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     });
     return () => {
       clearTimeout(slow);
+      clearTimeout(again);
       controller.abort();
     };
   }, [client, current, retry, lease, offline]);
@@ -185,6 +223,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
   function prepare() {
     setFit(true);
     setLoading(true);
+    setKept(undefined);
     setError(undefined);
     setLinkError(undefined);
   }
@@ -193,7 +232,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     setLinkError(undefined);
     if (mediaKind(path)) {
       restart(data.entries.find(item => item.kind === 'file' && item.path === path));
-      setMedia({ path, handle, caption });
+      setMedia({ path, owner: current, handle, caption });
       return;
     }
     const found = data.entries.filter(item => item.kind === 'note' && item.path === path);
@@ -237,7 +276,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     checked: note && dayOrTime(note.checkedAt),
   };
   // The menu closes on a tap, so the line under the title reports the download.
-  const heading = offline ? 'Offline' : save?.status ? scope + ' · ' + save.status : scope;
+  const heading = offline ? 'Offline' : kept === current.id ? 'Saved copy' : save?.status ? scope + ' · ' + save.status : scope;
   const bottomInset = full ? 0 : atHome ? atHome.bottomInset : insets.edge;
   const choices: Choice[] = [];
   if (html && note && !error && !loading) choices.push({
@@ -279,7 +318,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
         full={() => expand(true)} options={() => show('options')} />}>
       {loading ? <ActivityIndicator style={s.middle} color={c.blue} /> :
         !error && note?.content ?
-          <Viewer {...mediaProps} entry={current} note={note} offline={offline} approvals={approvals} loadAsset={loadAsset} open={open} reopen={again}
+          <Viewer {...mediaProps} entry={current} note={note} offline={offline || kept === current.id} approvals={approvals} loadAsset={loadAsset} open={open} reopen={again}
             start={places[keyOf(current)]} moved={moved(current)}
             full={full} fit={fit} topInset={insets.inset} bottomInset={bottomInset}
             onNoteAccessChange={setNoteAccess} onAccessError={(reason, entries) => {
@@ -299,8 +338,10 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
         label, fontSize, selected: size === fontSize, action: () => setSize(fontSize),
       }))} />}
     {sheet === 'options' && <Options title={title} info={info} choices={choices} close={() => show(undefined)} />}
-    {media && <FullScreen {...mediaProps} {...media} name={leaf(media.path)} close={() => setMedia(undefined)}
-      start={mediaEntry && places[keyOf(mediaEntry)]} moved={moved(mediaEntry)}
-      onRead={onRead} />}
+    {media && <AttachmentOwner.Provider value={media.owner}>
+      <FullScreen {...mediaProps} path={media.path} handle={media.handle} caption={media.caption} name={leaf(media.path)} close={() => setMedia(undefined)}
+        start={mediaEntry && places[keyOf(mediaEntry)]} moved={moved(mediaEntry)}
+        onRead={onRead} />
+    </AttachmentOwner.Provider>}
   </View>;
 }

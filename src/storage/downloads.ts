@@ -4,7 +4,7 @@ import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
 import { active, check, problem, ReaderError, refusing, type Client } from '../server/client';
-import { answers, type Session } from '../server/session';
+import { answers, PATIENCE, type Session } from '../server/session';
 import { beginEntryCheck, denyAsset, denyVault } from './access';
 import {
   hasAsset, knownVaultIds, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, rememberVault,
@@ -156,25 +156,59 @@ function pageManifest({ client, scope }: Access) {
   };
 }
 
+// The file saved with a page stands in for one that is slow or fails. Only a refusal takes it away.
+async function orSaved(fresh: Promise<string>, saved: () => Promise<string>, signal: AbortSignal) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<{ handle: string; old: boolean }>(resolve => {
+    timer = setTimeout(() => { saved().then(handle => resolve({ handle, old: true }), () => {}); }, PATIENCE);
+  });
+  let used: { handle: string; old: boolean } | undefined;
+  try {
+    return used = await Promise.race([fresh.then(handle => ({ handle, old: false })), slow]);
+  } catch (error) {
+    if (signal.aborted || refusing(problem(error)) || problem(error).kind === 'session') throw error;
+    return used = { handle: await saved().catch(() => { throw error; }), old: true };
+  } finally {
+    clearTimeout(timer);
+    void slow.then(({ handle }) => { if (handle !== used?.handle) void discard(handle); });
+  }
+}
+
+export interface PageFiles {
+  // The server gave no usable file after the page got the saved one. A refusal still counts.
+  failed: (error: unknown) => void;
+  // Whether the page shows a saved file that can differ from the one on the server.
+  old: (path: string, old: boolean) => void;
+}
+
 // Shared only for one page. Never use an attachment handle as a general vault URL.
 export function pageAssets(access: Access, entry: Entry) {
   const manifest = pageManifest(access);
-  return async (path: string, signal: AbortSignal) => {
+  return async (path: string, signal: AbortSignal, page?: PageFiles) => {
     const mime = presentationMime(path);
-    active(signal);
-    let handle: string;
-    if (access.offline) handle = await localFile(access.scope, entry, path);
-    else {
-      const fresh = await authorizedAsset(access, path, signal, true, manifest(signal));
-      handle = fresh.handle;
-      if (!signal.aborted) void cacheFile(access, fresh).catch(() => {});
+    async function content(handle: string) {
+      try {
+        active(signal);
+        const base64 = await readAsset(handle);
+        active(signal);
+        return base64;
+      } finally { await discard(handle); }
     }
-    try {
-      active(signal);
-      const base64 = await readAsset(handle);
-      active(signal);
-      return { mime, base64 };
-    } finally { await discard(handle); }
+    active(signal);
+    if (access.offline) return { mime, base64: await content(await localFile(access.scope, entry, path)) };
+    const fresh = authorizedAsset(access, path, signal, true, manifest(signal)).then(asset => {
+      if (!signal.aborted) void cacheFile(access, asset).catch(() => {});
+      return asset.handle;
+    });
+    const { handle, old } = await orSaved(fresh, () => localFile(access.scope, entry, path), signal);
+    const shown = content(handle);
+    if (old) {
+      if (!signal.aborted) page?.old(path, true);
+      void fresh.then(content).then(async base64 => {
+        if (base64 === await shown) page?.old(path, false);
+      }).catch(error => { if (!signal.aborted) page?.failed(error); });
+    }
+    return { mime, base64: await shown };
   };
 }
 

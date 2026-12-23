@@ -6,7 +6,8 @@ import { ActivityIndicator, Alert, Appearance, Linking, Modal, Pressable, Scroll
 import type { Note } from '../reader/documents';
 import { Action, Icon, useUI } from '../screens/ui';
 import type { Catalog, Entry } from '../server/catalog';
-import { active as checkActive, problem, ReaderError, type Client } from '../server/client';
+import { active as checkActive, problem, ReaderError, refusing, type Client } from '../server/client';
+import type { PageFiles } from '../storage/downloads';
 import type { DashboardApprovals, PageApproval } from './approvals';
 import { Bridge, type Host, type Permission } from './bridge';
 import { Surface } from './Surface';
@@ -31,7 +32,7 @@ interface ViewerProps {
   expired: () => void;
   onAccessError?: Host['onAccessError'];
   onNoteAccessChange?: (access: NoteAccess | undefined) => void;
-  loadAsset: (path: string, signal: AbortSignal) => Promise<{ mime: string; base64: string }>;
+  loadAsset: (path: string, signal: AbortSignal, page?: PageFiles) => Promise<{ mime: string; base64: string }>;
   full: boolean;
   fit: boolean;
   topInset?: number;
@@ -92,7 +93,10 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
   const [access, setAccess] = useState<Permission>(denied ? 'denied' : 'initial');
   const [confirmed, setConfirmed] = useState(false);
   const [link, setLink] = useState<string>();
-  const [notice, setNotice] = useState(denied ? 'Note access turned off.' : '');
+  const [message, setNotice] = useState(denied ? 'Note access turned off.' : '');
+  // Files of this page that came from its saved copy.
+  const [old, setOld] = useState<string[]>([]);
+  const notice = message || (old.length ? 'Some page files are saved copies and may be old.' : '');
   const bridge = useRef<Bridge | null>(null);
   const store = !offline && !denied ? approvals : undefined;
   const [approval, prepare] = useState<PageApproval | null | undefined>(store ? undefined : null);
@@ -186,11 +190,35 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
     return () => onNoteAccessChange(undefined);
   }, [access, onNoteAccessChange, close, store, entry.id]);
 
+  // Tells whether this answer ends the page.
+  function refused(reason: ReaderError) {
+    if (reason.kind === 'session') expired();
+    else if (reason.confirmed) {
+      bridge.current?.close();
+      stop('access');
+      onAccessError?.(reason);
+    } else {
+      if (reason.revokedBlob) onAccessError?.(reason);
+      return false;
+    }
+    return true;
+  }
+
   if (approval === undefined) return <ActivityIndicator style={s.middle} color={c.blue} />;
   return <>
     <Surface html={note.content} path={entry.path} fit={fit} startAt={start} onMove={moved} topInset={topInset} bottomInset={notice ? 0 : bottomInset} onAsset={async (path, signal) => {
       try {
-        const asset = await loadAsset(path, signal);
+        const asset = await loadAsset(path, signal, {
+          failed: error => {
+            const reason = problem(error);
+            // The page already shows the file that the server refuses.
+            if (!refused(reason) && refusing(reason)) {
+              bridge.current?.close();
+              stop('access');
+            }
+          },
+          old: (path, old) => setOld(paths => [...paths.filter(item => item !== path), ...old ? [path] : []]),
+        });
         if (approval && asset.mime === 'text/javascript' && await approval.script(path, asset.base64, signal)) {
           checkActive(signal);
           const host = bridge.current;
@@ -203,14 +231,7 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
       }
       catch (error) {
         if (!signal.aborted) {
-          const reason = problem(error);
-          if (reason.kind === 'session') expired();
-          else if (reason.confirmed) {
-            bridge.current?.close();
-            stop('access');
-            onAccessError?.(reason);
-          } else {
-            if (reason.revokedBlob) onAccessError?.(reason);
+          if (!refused(problem(error))) {
             const device = Platform.OS === 'android' ? 'phone' : 'iPhone';
             setNotice(offline ? `Some files aren’t saved on this ${device}.` : 'Some page files are unavailable.');
           }
@@ -247,8 +268,9 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
       </Modal> :
       notice ? <View style={[styles.bar, s.row, { borderTopColor: c.line, marginBottom: bottomInset }]}>
         <Text accessibilityRole="alert" style={[s.small, s.flex]}>{notice}</Text>
-        {access === 'denied' && <Action label="Reopen" onPress={reopen} />}
-        <Action iconOnly label="Dismiss notice" icon="xmark" onPress={() => setNotice('')} />
+        {access === 'denied' ? <Action label="Reopen" onPress={reopen} /> :
+          !message && <Action label="Refresh" onPress={reopen} />}
+        <Action iconOnly label="Dismiss notice" icon="xmark" onPress={() => message ? setNotice('') : setOld([])} />
       </View> : null}
     {confirmed && access === 'allowed' && !notice && !link && <View pointerEvents="none"
       style={[s.row, styles.grant, { backgroundColor: c.grant, bottom: full ? 64 : bottomInset + 10 }]}>

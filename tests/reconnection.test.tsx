@@ -426,6 +426,50 @@ describe('a network without a way to the server', () => {
     await waitFor(() => expect(jest.mocked(transfer).mock.calls.at(-1)![0].url).toBe(base + '/api/auth/sign-out'));
   });
 
+  const openNote = async () => {
+    await render(<App />);
+    await expectOnlineVault();
+    await go('browse');
+    await vault('browse', 'folder', 'Journée');
+    await vault('browse', 'open', 'note:' + entry.id);
+  };
+
+  test('one document that fails shows its saved copy and stays in a vault whose server still answers', async () => {
+    await openNote();
+    await waitFor(() => expect(noteText()).toBe('Saved text'));
+    expect(note()).toMatchObject({ detail: 'Saved copy' });
+    await waitFor(() => expect(jest.mocked(transfer).mock.calls.at(-1)![0].url).toBe(base + '/api/auth/get-session'));
+    expect(screen.queryByText(offline)).toBeNull();
+    untouched();
+  });
+
+  test.each([
+    ['new text', response(snapshot), 'New text'], ['a refusal', response({ error: 'No access' }, 403), ''],
+    ['no answer', response({}, 500), 'Saved text'],
+  ])('a slow document shows its saved copy until the server gives %s', async (_, reply, text) => {
+    jest.useFakeTimers();
+    try {
+      const answer = jest.mocked(transfer).getMockImplementation()!;
+      let finish = () => {};
+      const arrival = new Promise<void>(resolve => { finish = resolve; });
+      jest.mocked(transfer).mockImplementation(async (request, signal) => {
+        if (!request.url.includes('/bootstrap')) return answer(request, signal);
+        await arrival;
+        return request.url.includes('/bootstrap/') ? response(page(update('New text'))) : reply;
+      });
+      await openNote();
+      expect(noteText()).toBe('');
+      await act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+      expect(noteText()).toBe('Saved text');
+      expect(note().detail).toBe('Saved copy');
+      await act(async () => { finish(); });
+      await waitFor(() => expect(noteText()).toBe(text));
+      expect(note().detail === 'Saved copy').toBe(text === 'Saved text');
+      expect(!!note().error).toBe(!text);
+      expect(jest.mocked(setPending).mock.calls.length > 0).toBe(!text);
+    } finally { jest.useRealTimers(); }
+  });
+
   const other = { id: 'other', name: 'Other' };
   // Two vaults, of which the open one gives its list only through this answer.
   function two(list: () => Reply | Promise<Reply>) {

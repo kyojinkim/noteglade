@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { discard } from '../src/platform/io';
+import type { Catalog } from '../src/server/catalog';
+import { ReaderError, type Reply } from '../src/server/client';
 import { AttachmentOwner, CopyContext, useCopies } from '../src/storage/Copies';
 import { NativeNote } from '../src/viewers/NativeNote';
 import { Reader } from '../src/viewers/Reader';
@@ -106,8 +108,10 @@ test('HTML keeps a single isolated native view in full screen and falls back to 
   expect(s.requests).toHaveLength(2);
 });
 
-test.each([[403, 1], [404, 1], [500, 0]] as const)('refresh HTTP %d covers the body and invalidates only a rejected item', async (status, calls) => {
-  const s = mockServer(response(snapshot), response(page(update('First read'))), response({}, status));
+test.each([
+  [403, { error: 'No access' }, 1], [404, { error: 'Not here' }, 1], [403, '<html>Sign in</html>', 0], [500, {}, 0],
+])('refresh HTTP %d (%j) covers the body and invalidates only a rejected item', async (status, body, calls) => {
+  const s = mockServer(response(snapshot), response(page(update('First read'))), response(body, status));
   const onUnavailable = jest.fn();
   await render(<Reader client={s.client} data={data} initial={entry} expired={jest.fn()} close={jest.fn()}
     onUnavailable={onUnavailable} />);
@@ -144,6 +148,190 @@ test('a PDF uses its single verified handle for page navigation and zoom, then r
   expect(s.requests).toHaveLength(3);
   await viewer.unmount();
   expect(discard).toHaveBeenCalledWith('verified-pdf');
+});
+
+test('a picture that the vault lists as a file is shown from the copy of its note', async () => {
+  const photo = { kind: 'file' as const, id: 'photo', path: 'Journée/Photo.png', name: 'Photo.png' };
+  const listed = { ...data, entries: [...data.entries, photo] };
+  mockOffline.mockImplementation(async input => {
+    const { op, entry: holder } = JSON.parse(input);
+    if (op === 'open' && holder.id === entry.id) return '"with-note"';
+    if (op === 'open') throw Object.assign(new Error(), { code: 'MISSING' });
+    return op === 'hasAsset' ? 'false' : 'null';
+  });
+  const { client } = mockServer(response(snapshot), response(page(update('![x](Photo.png)'))), response({ error: 'Internal error' }, 500));
+  const access = { client, data: listed, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+  await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
+    <Reader client={client} data={listed} initial={entry} expired={jest.fn()} close={jest.fn()} />
+  </CopyContext.Provider>);
+  await waitFor(() => expect(note().images).toHaveLength(1));
+  await tapNote('load', '0');
+  await waitFor(() => expect(note().images[0]).toMatchObject({ handle: 'with-note' }));
+});
+
+test.each([['the same file', 'a', 'kept'], ['a newer file', 'b', 'new']])('the saved copy stands in for a slow PDF until %s arrives', async (_, version, last) => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(discard).mockClear();
+    const file = data.entries[2]!;
+    mockOffline.mockImplementation(async input => {
+      const { op } = JSON.parse(input);
+      return op === 'open' ? '"kept"' : op === 'hasAsset' ? 'false' : 'null';
+    });
+    let finish = (_: Reply) => {};
+    const { client } = mockServer(response({ blobs: [{ id: 'pdf', docId: file.id, sha256: version.repeat(64), size: 10 }] }),
+      response({ direct: false }), new Promise<Reply>(resolve => { finish = resolve; }));
+    const access = { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+    const items = (digest: string) => [{ entry: file, assets: [{ path: file.path, digest: digest.repeat(64) }], partial: false, pending: false }];
+    const props = { client, data, initial: file, expired: jest.fn(), close: jest.fn() };
+    const save = jest.fn(), waiting = jest.fn();
+    const ui = (digest?: string) => <CopyContext.Provider value={{ access, items: digest ? items(digest) : [], allowed: true, save,
+      failed: jest.fn(), waiting } as never}>
+      <Reader {...props} />
+    </CopyContext.Provider>;
+    const root = await render(ui('a'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+    expect(view('ReaderIO').props.handle).toBe('kept');
+    expect(header().heading.detail).toBe('Saved copy');
+    // The list of files came from the server, so it is there.
+    expect(waiting).not.toHaveBeenCalled();
+    const turn = (page: number) => fireEvent(screen.getByTestId('ReaderIO'), 'onViewportChange',
+      { nativeEvent: { page, pages: 9, percent: 100, metadata: '' } });
+    await turn(1);
+    await turn(5);
+    media.showPage.mockClear();
+    // The check of all copies can store the newer file first.
+    await root.rerender(ui(version));
+    await act(async () => { finish({ ...response(new Uint8Array()), handle: 'new' }); });
+    expect(view('ReaderIO').props.handle).toBe(last);
+    expect(header().heading.detail).not.toBe('Saved copy');
+    expect(jest.mocked(discard).mock.calls).toEqual([[last === 'new' ? 'kept' : 'new']]);
+    if (last === 'new') {
+      await turn(1);
+      expect(media.showPage).toHaveBeenLastCalledWith(5);
+    }
+    // Saving again after the copy was removed must not use a handle that is gone.
+    await root.rerender(ui());
+    await tapHeader('options');
+    await choose('Save offline');
+    expect(save).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ handle: last }));
+  } finally { jest.useRealTimers(); }
+});
+
+test.each(['note', 'PDF'])('a saved %s that stands in is replaced when the server gives it again', async kind => {
+  jest.useFakeTimers();
+  try {
+    const file = data.entries[2]!, failure = response({ error: 'Internal error' }, 500);
+    mockOffline.mockImplementation(async input => {
+      const { op } = JSON.parse(input);
+      return op === 'read' ? JSON.stringify({ content: 'Saved text', path: entry.path, checkedAt: 1 }) :
+        op === 'open' ? '"kept"' : op === 'hasAsset' ? 'false' : 'null';
+    });
+    const { client, requests } = kind === 'note' ? mockServer(failure, failure, response(snapshot), response(page(update('New text')))) :
+      mockServer(failure, failure, response({ blobs: [{ id: 'pdf', docId: file.id, sha256: 'b'.repeat(64), size: 10 }] }),
+        response({ direct: false }), { ...response(new Uint8Array()), handle: 'new' });
+    const access = { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+    const root = await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={data} initial={kind === 'note' ? entry : file} expired={jest.fn()} close={jest.fn()} />
+    </CopyContext.Provider>);
+    const seen = () => kind === 'note' ? [note().detail, noteText()] : [header().heading.detail, view('ReaderIO').props.handle];
+    const saved = kind === 'note' ? 'Saved text' : 'kept';
+    await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+    expect(seen()).toEqual(['Saved copy', saved]);
+    // Still failing.
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+    expect(requests).toHaveLength(2);
+    expect(seen()).toEqual(['Saved copy', saved]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+    expect(seen()[0]).not.toBe('Saved copy');
+    expect(seen()[1]).toBe(kind === 'note' ? 'New text' : 'new');
+    const { length } = requests;
+    await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+    expect(requests).toHaveLength(length);
+    await root.unmount();
+  } finally { jest.useRealTimers(); }
+});
+
+test('a file that this app cannot open is not downloaded again behind its saved copy', async () => {
+  jest.useFakeTimers();
+  try {
+    const file = data.entries[2]!, listed = response({ blobs: [{ id: 'pdf', docId: file.id, sha256: 'b'.repeat(64), size: 10 }] });
+    mockOffline.mockImplementation(async input => ({ open: '"kept"', hasAsset: 'false' })[JSON.parse(input).op as string] ?? 'null');
+    const { client, requests } = mockServer(listed, response({ direct: false }), new ReaderError('media'));
+    const access = { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+    const root = await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={data} initial={file} expired={jest.fn()} close={jest.fn()} />
+    </CopyContext.Provider>);
+    await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+    expect(header().heading.detail).toBe('Saved copy');
+    expect(view('ReaderIO').props.handle).toBe('kept');
+    expect(requests).toHaveLength(3);
+    await root.unmount();
+  } finally { jest.useRealTimers(); }
+});
+
+test('a saved page that stands in works as it does without a connection', async () => {
+  const html = { ...entry, path: 'demo.html', name: 'demo.html' };
+  mockOffline.mockImplementation(async input => JSON.parse(input).op === 'read' ?
+    JSON.stringify({ content: '<p>Saved</p>', path: html.path, checkedAt: 1 }) : 'null');
+  const failure = response({ error: 'Internal error' }, 500), { client, requests } = mockServer(failure, failure);
+  const listed = { ...data, entries: [html] }, load = jest.fn();
+  const access = { client, data: listed, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+  await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
+    <Reader client={client} data={listed} initial={html} expired={jest.fn()} close={jest.fn()} approvals={{ load } as never} />
+  </CopyContext.Provider>);
+  const page = await screen.findByTestId('DashboardView');
+  expect(header().heading.detail).toBe('Saved copy');
+  // A question for the server must not close the page, nor touch the access given to a newer version.
+  await fireEvent(page, 'onCommand', { nativeEvent: { id: '1', request: JSON.stringify({ method: 'notes.read', params: 'demo.html' }) } });
+  await act(async () => {});
+  expect(view('DashboardView')).toBe(page);
+  expect(requests).toHaveLength(1);
+  expect(load).not.toHaveBeenCalled();
+});
+
+test('an edit of the note does not load the PDF opened from it again', async () => {
+  jest.mocked(discard).mockClear();
+  const file = data.entries[2]!, text = '[report](Données.pdf)';
+  const pdf = () => [response({ blobs: [{ id: 'pdf', docId: file.id, sha256: 'a'.repeat(64), size: 10 }] }),
+    response({ direct: false }), { ...response(new Uint8Array()), handle: 'pdf' }];
+  const { client } = mockServer(response(snapshot), response(page(update(text))), ...pdf(),
+    response(snapshot), response(page(update(text + ' edited'))), ...pdf());
+  mockOffline.mockImplementation(async input => JSON.parse(input).op === 'hasAsset' ? 'false' : 'null');
+  const lease = new AbortController().signal, props = { client, initial: entry, expired: jest.fn(), close: jest.fn() };
+  const ui = (data: Catalog) => <CopyContext.Provider value={{ items: [], failed: jest.fn(), waiting: jest.fn(),
+    access: { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease } } as never}>
+    <Reader {...props} data={data} />
+  </CopyContext.Provider>;
+  const root = await render(ui(data));
+  await shown('report');
+  await follow('report');
+  await waitFor(() => expect(view('ReaderIO').props.handle).toBe('pdf'));
+  await root.rerender(ui({ ...data, entries: data.entries.map(item => item === entry ? { ...entry, updatedAt: 5 } : item) }));
+  await shown('edited');
+  expect(discard).not.toHaveBeenCalled();
+});
+
+test('text of an older version cannot be saved as the current one', async () => {
+  mockOffline.mockResolvedValue('null');
+  const failure = response({ error: 'Internal error' }, 500);
+  const { client } = mockServer(response(snapshot), response(page(update('First text'))), failure, failure);
+  const access = { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+  const ui = (data: Catalog) => <CopyContext.Provider value={{ access, items: [], allowed: true, save: jest.fn(),
+    failed: jest.fn(), waiting: jest.fn() } as never}>
+    <Reader client={client} data={data} initial={entry} expired={jest.fn()} close={jest.fn()} />
+  </CopyContext.Provider>;
+  const root = await render(ui(data));
+  await shown('First text');
+  await tapNote('options');
+  expect(choices()).toContain('Save offline');
+  await answer('close');
+  // The list already has the edited note, but its text does not arrive.
+  await root.rerender(ui({ ...data, entries: data.entries.map(item => item === entry ? { ...entry, updatedAt: 5 } : item) }));
+  await act(async () => {});
+  expect(noteText()).toBe('First text');
+  await tapNote('options');
+  expect(choices()).not.toContain('Save offline');
 });
 
 test.each([
@@ -267,6 +455,25 @@ test('without a connection a note draws the ![[image]] saved with it', async () 
   // With a connection the list of files decides, and this one has no such file.
   await shown.rerender(page(false));
   expect(blocks().some(block => block.kind === 'image')).toBe(false);
+});
+
+test('a link to an image that is saved with its note opens the saved image', async () => {
+  const path = 'Journée/Photo.png';
+  const text = '![x](Photo.png)\n\nSee the [full photo](Photo.png) now';
+  // Only the note holds the image. It has no copy of its own.
+  mockOffline.mockImplementation(async input => {
+    const cmd = JSON.parse(input);
+    if (cmd.entry.id !== entry.id) throw Object.assign(new Error(), { code: 'MISSING' });
+    return JSON.stringify(cmd.op === 'read' ? { content: text, path: entry.path, checkedAt: 1 } : 'saved-image');
+  });
+  const items = [{ entry, assets: [{ path }], partial: false, pending: false }];
+  const access = { client: {}, data, scope: { base, account: 'reader', vault: data.vault.id }, offline: true };
+  await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
+    <Reader client={{} as never} data={{ ...data, entries: [entry] }} initial={entry} expired={jest.fn()} close={jest.fn()} /></CopyContext.Provider>);
+  await waitFor(() => expect((note() as unknown as { links: string[] }).links).toEqual(['saved']));
+  await follow('full photo');
+  await waitFor(() => expect(view('ReaderIO').props.handle).toBe('saved-image'));
+  expect(screen.queryByText(/isn’t downloaded/)).toBeNull();
 });
 
 test('a link says whether its document is on this phone', async () => {

@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Platform } from 'react-native';
 import { Viewer } from '../src/dashboard/Viewer';
+import { ReaderError } from '../src/server/client';
+import type { PageFiles } from '../src/storage/downloads';
 import { data, entry, mockServer, response } from './fixtures';
 import { consent, decide } from './native';
 
@@ -134,6 +136,43 @@ test('a newer catalog reloads the page only when items were added, moved or remo
   await view.rerender(<Viewer {...p} data={{ ...p.data, entries: [b] }} />);
   expect(mockMount).toHaveBeenCalledTimes(3);
 });
+
+test('a page tells that some of its files are saved copies until the server gives the same ones', async () => {
+  const p = props();
+  let page!: PageFiles;
+  p.loadAsset.mockImplementation(async (path, signal, files) => {
+    page = files;
+    page.old(path, true);
+    return { mime: 'text/css', base64: 'AA==' };
+  });
+  await render(<Viewer {...p} />);
+  const text = 'Some page files are saved copies and may be old.', { signal } = new AbortController();
+  await act(async () => { await surface().onAsset('a.css', signal); await surface().onAsset('b.css', signal); });
+  await fireEvent.press(screen.getByText('Refresh'));
+  expect(p.reopen).toHaveBeenCalledTimes(1);
+  await act(() => page.old('a.css', false));
+  expect(screen.getByText(text)).toBeTruthy();
+  await act(() => page.old('b.css', false));
+  expect(screen.queryByText(text)).toBeNull();
+  expect(mockMount).toHaveBeenCalledTimes(1);
+});
+
+test.each([[new ReaderError('denied', 1000, false, 'blob'), true], [new ReaderError('missing'), true], [new ReaderError('network'), false]])(
+  'a page with a saved file closes only when the server refuses that file (%s)', async (reason, closed) => {
+    const p = { ...props(), onAccessError: jest.fn() };
+    let page!: PageFiles;
+    p.loadAsset.mockImplementation(async (path, signal, files) => {
+      page = files;
+      page.old(path, true);
+      return { mime: 'text/css', base64: 'AA==' };
+    });
+    await render(<Viewer {...p} />);
+    await act(async () => { await surface().onAsset('a.css', new AbortController().signal); });
+    await act(() => page.failed(reason));
+    expect(!!screen.queryByText('Dashboard paused')).toBe(closed);
+    expect(!!screen.queryByTestId('interactive')).toBe(!closed);
+    expect(p.onAccessError).toHaveBeenCalledTimes(reason.revokedBlob ? 1 : 0);
+  });
 
 test.each(['ios', 'android'])('offline dashboard notices use the %s device name', async os => {
   const original = Platform.OS;

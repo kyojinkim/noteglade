@@ -43,6 +43,11 @@ export function passing(error: ReaderError) {
     ['network', 'timeout', 'busy', 'redirect', 'invalid', 'incompatible'].includes(error.kind));
 }
 
+// This app cannot use what it got. Asking again brings the same.
+export function unusable({ kind }: ReaderError) {
+  return kind === 'limit' || kind === 'integrity' || kind === 'media';
+}
+
 // Baalda answered, but not with permission to read. Nothing else may block a saved copy.
 export function refusing(error: ReaderError) {
   return error.confirmed || (!error.foreign && ['denied', 'missing', 'deviceKey', 'version'].includes(error.kind));
@@ -135,6 +140,8 @@ export type Listing = 'vaults' | 'folders' | 'notes' | 'files' | 'blobs';
 // This is the complete network surface. Callers supply identifiers, never authenticated URLs.
 export class Client {
   readonly base: string;
+  // When Baalda last gave something to this account.
+  heard = 0;
 
   constructor(base: string, private send: Transport, private token?: string) {
     this.base = normalizeServer(base);
@@ -174,6 +181,7 @@ export class Client {
     const { status, headers } = reply;
     if (status === 200) {
       check(reply.bytes.length <= request.limit, 'limit');
+      if (request.token) this.heard = Date.now();
       return reply;
     }
     if (status >= 300 && status < 400) throw new ReaderError('redirect');
