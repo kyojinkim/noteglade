@@ -69,13 +69,20 @@ struct NoteBody: SwiftUI.View {
     case "caption":
       Text(item.text ?? "").font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
     case "link":
+      let mark = page.link(item.target)
+      // Without a connection this document cannot open.
+      let closed = page.info.offline && mark == .unsaved
       Button { send("link", String(item.target ?? -1)) } label: {
         HStack(spacing: 12) {
           if let marker = item.marker, marker != "•" { Text(marker).foregroundStyle(.secondary) }
-          Image(systemName: item.pdf == true ? "doc.richtext" : "link").foregroundStyle(.tint)
+          Image(systemName: item.pdf == true ? "doc.richtext" : "link")
+            .foregroundStyle(closed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
           Text(item.text ?? "").font(.system(size: size * 0.94, weight: .medium)).multilineTextAlignment(.leading)
+            .foregroundStyle(closed ? .secondary : .primary)
           Spacer(minLength: 0)
-          Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+          if let copy = mark?.copy { copy.font(.footnote).accessibilityLabel(copy.label) }
+          else if let mark { Text("Not saved").font(.footnote).foregroundStyle(.secondary).accessibilityLabel(mark.label) }
+          if !closed { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 14).frame(minHeight: 50)
         .background(.fill.tertiary, in: .rect(cornerRadius: 12))
@@ -103,7 +110,7 @@ struct NoteBody: SwiftUI.View {
         } else if item.marker == nil, item.depth != nil {
           Color.clear.frame(width: size * 0.9, height: 1)
         }
-        Text(styled(item.runs ?? [], size: fontSize, weight: level != nil ? .bold : .regular))
+        words(item.runs ?? [], size: fontSize, weight: level != nil ? .bold : .regular)
           .lineSpacing(fontSize * (level != nil ? 0.12 : 0.36))
           .textSelection(.enabled)
           .foregroundStyle(item.quote == true ? .secondary : .primary)
@@ -122,6 +129,35 @@ struct NoteBody: SwiftUI.View {
               open: { if let link { send("link", String(link)) } else { send("image", "\(index)\n\(caption)") } })
   }
 
+  // The text of a paragraph, with a mark after each link that has one.
+  func words(_ runs: [NoteBlock.Run], size: CGFloat, weight: Font.Weight) -> Text {
+    guard runs.contains(where: { symbol($0.link) != nil }) else { return Text(styled(runs, size: size, weight: weight)) }
+    var parts = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: 8)
+    var from = 0
+    for (index, run) in runs.enumerated() {
+      // One link can have several styles. Its mark comes after the last one.
+      guard let symbol = symbol(run.link), index + 1 == runs.count || runs[index + 1].link != run.link else { continue }
+      parts.appendInterpolation(Text(styled(Array(runs[from...index]), size: size, weight: weight)))
+      // The space does not break, so the mark stays on the line of its link.
+      parts.appendInterpolation(Text(verbatim: "\u{00A0}").font(.system(size: size * 0.6)))
+      parts.appendInterpolation(symbol.font(.system(size: size * 0.72)))
+      from = index + 1
+    }
+    if from < runs.count { parts.appendInterpolation(Text(styled(Array(runs[from...]), size: size, weight: weight))) }
+    return Text(LocalizedStringKey(stringInterpolation: parts))
+  }
+
+  // Offline the gray link says enough, and a cloud would claim that the document is on the server.
+  private func symbol(_ link: Int?) -> Text? {
+    guard let mark = page.link(link) else { return nil }
+    switch mark {
+    case .saved: return Text(Image(systemName: "arrow.down.circle.fill")).foregroundStyle(.secondary).accessibilityLabel(mark.label)
+    case .partial: return Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(.orange).accessibilityLabel(mark.label)
+    case .unsaved:
+      return page.info.offline ? nil : Text(Image(systemName: "icloud")).foregroundStyle(.secondary).accessibilityLabel(mark.label)
+    }
+  }
+
   func styled(_ runs: [NoteBlock.Run], size: CGFloat, weight: Font.Weight) -> AttributedString {
     var result = AttributedString()
     for run in runs {
@@ -135,7 +171,11 @@ struct NoteBody: SwiftUI.View {
       if run.strike == true { part.strikethroughStyle = .single }
       // A link to a note that is not in this vault.
       if run.missing == true { part.foregroundColor = .secondary }
-      if let link = run.link {
+      if page.info.offline, run.missing == true || page.link(run.link) == .unsaved {
+        // Not on this phone, or not in the vault: offline they look the same. A tap says so.
+        part.link = URL(string: "reader-link://\(run.link.map(String.init) ?? "missing")")
+        part.foregroundColor = .secondary
+      } else if let link = run.link {
         part.link = URL(string: "reader-link://\(link)")
         part.underlineStyle = .single
       }

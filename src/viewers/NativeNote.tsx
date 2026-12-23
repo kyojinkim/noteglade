@@ -21,11 +21,16 @@ const AndroidNote = requireNativeView<ViewProps & {
   onScreenAction: (event: { nativeEvent: { action: string; value: string } }) => void;
 }>('ReaderIO', 'ReaderScreenView');
 
+// What a link can say about the copy of its document on this phone. Empty when there is nothing to say.
+type LinkState = 'saved' | 'partial' | 'unsaved' | '';
+
 interface Access { client: Client; data: Catalog; expired: () => void }
 interface Props extends Access {
   title: string; detail: string; info: DocumentInfo; home: boolean; full: boolean; loading: boolean; fontSize: number;
   path: string; content?: string; raw: boolean; error?: string; linkError?: string; topInset: number;
   open: (path: string, handle?: string, caption?: string) => void;
+  // A link to a document that is not on this phone was tapped without a connection.
+  unsaved?: () => void;
   retry: () => void; closeLinkError: () => void;
   back: () => void; expand: () => void; options: () => void;
   // The block at the top of the screen.
@@ -51,6 +56,25 @@ export function NativeNote({ client, data, expired, path, content, raw, open, ..
     copies.items.find(item => keyOf(item.entry) === keyOf(owner))?.assets.map(asset => asset.path).join('\n') : undefined;
   const note = useMemo(() => content ? raw ? source(content) : compile(content, path, data.entries, saved?.split('\n')) : undefined,
     [content, path, raw, data.entries, saved]);
+  const items = copies?.items, offline = !!copies?.access.offline;
+  const ownerKey = owner && keyOf(owner);
+  // Sent beside the blocks, so a finished download changes the marks without another compile.
+  const states = useMemo(() => {
+    if (!items || !note) return [];
+    const kept = new Map(items.filter(item => !item.pending).map(item => [keyOf(item.entry), item]));
+    const own = ownerKey === undefined ? undefined : kept.get(ownerKey);
+    const known = new Map(data.entries.map(entry => [entry.path, entry]));
+    return note.links.map((target): LinkState => {
+      if (target === path) return '';
+      const entry = known.get(target);
+      const copy = entry && kept.get(keyOf(entry));
+      if (copy) return copy.partial ? 'partial' : 'saved';
+      // A file shown in this note is saved with it.
+      if (own?.assets.some(asset => asset.path === target && !asset.pending)) return 'saved';
+      // In a note that is not saved, almost no link is. Offline, a missing document looks the same as an unsaved one.
+      return offline || (own && entry) ? 'unsaved' : '';
+    });
+  }, [items, note, ownerKey, data.entries, path, offline]);
   const blocks = useMemo(() => JSON.stringify(note?.blocks ?? []), [note]);
   const [wanted, setWanted] = useState<Record<string, number>>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
@@ -71,7 +95,8 @@ export function NativeNote({ client, data, expired, path, content, raw, open, ..
       }
       case 'link': {
         const target = note?.links[index];
-        if (target) open(target);
+        if (offline && (!target || states[index] === 'unsaved')) props.unsaved?.();
+        else if (target) open(target);
         break;
       }
       // Request a file only when its block comes near the screen.
@@ -92,6 +117,7 @@ export function NativeNote({ client, data, expired, path, content, raw, open, ..
   const place = note && content && !raw ? resume(note, content, start) : {};
   const page = JSON.stringify({
     kind: 'reader', title, detail, info, home, full, loading, error, linkError, fontSize, raw, ...place, empty: content === '',
+    links: states,
     images: note?.images.map(path => ({
       path: Platform.OS === 'android' ? path : undefined, handle: files[path]?.handle, error: files[path]?.error,
     })) ?? [],

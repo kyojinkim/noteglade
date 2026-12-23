@@ -268,3 +268,46 @@ test('without a connection a note draws the ![[image]] saved with it', async () 
   await shown.rerender(page(false));
   expect(blocks().some(block => block.kind === 'image')).toBe(false);
 });
+
+test('a link says whether its document is on this phone', async () => {
+  const file = (id: string, path: string) => ({ ...entry, id, path, name: path, title: undefined, kind: 'file' as const });
+  const [pass, map, guide, menu] = [file('pass', 'Pass.pdf'), file('map', 'Map.pdf'), file('guide', 'Guide.pdf'), file('menu', 'Menu.pdf')];
+  const copy = (item: object, more = {}) => ({ entry: item, assets: [], partial: false, pending: false, ...more });
+  const kept = [copy(map), copy(guide, { partial: true }), copy(menu, { pending: true })];
+  const content = '[[Pass.pdf]] [[Map.pdf]] [[Guide.pdf]] [[Menu.pdf]] [[Shown.png]] [[Nowhere]]';
+  const open = jest.fn(), unsaved = jest.fn();
+  const page = (offline: boolean, items: object[], entries: object[]) =>
+    <CopyContext.Provider value={{ access: { offline }, items } as never}><AttachmentOwner.Provider value={entry}>
+      <NativeNote {...{ client: {}, data: { ...data, entries }, path: 'Trip.md', content, raw: false, open, unsaved } as object as Parameters<typeof NativeNote>[0]} />
+    </AttachmentOwner.Provider></CopyContext.Provider>;
+  const press = (value: string) => fireEvent(screen.getByTestId('ReaderNoteView'), 'onNoteAction', { nativeEvent: { action: 'link', value } });
+  const all = [entry, pass, map, guide, menu, file('shown', 'Shown.png')];
+  const own = copy(entry, { assets: [{ path: 'Shown.png' }] });
+  const links = () => (note() as unknown as { links: string[] }).links;
+
+  // Almost no link of an unsaved note is saved, so only the copies are marked.
+  const shown = await render(page(false, kept, all));
+  expect(links()).toEqual(['', 'saved', 'partial', '', '']);
+  // In a saved note the missing ones matter. A file shown in the note is saved with it.
+  await shown.rerender(page(false, [own, ...kept], all));
+  expect(links()).toEqual(['unsaved', 'saved', 'partial', 'unsaved', 'saved']);
+  // With a connection an unsaved document still opens.
+  await press('0');
+  expect(open).toHaveBeenLastCalledWith('Pass.pdf');
+
+  // Offline the list of files holds only the copies.
+  const markdown = content + ' [Pass](Pass.pdf)';
+  await shown.rerender(<CopyContext.Provider value={{ access: { offline: true }, items: [own, ...kept] } as never}>
+    <AttachmentOwner.Provider value={entry}>
+      <NativeNote {...{ client: {}, data: { ...data, entries: [entry, map, guide] }, path: 'Trip.md', content: markdown, raw: false, open, unsaved } as object as Parameters<typeof NativeNote>[0]} />
+    </AttachmentOwner.Provider></CopyContext.Provider>);
+  expect(links()).toEqual(['saved', 'partial', 'unsaved']);
+  await press('0');
+  expect(open).toHaveBeenLastCalledWith('Map.pdf');
+  open.mockClear();
+  // A wiki link without a target and a link to an unsaved file both say why they do not open.
+  await press('missing');
+  await press('2');
+  expect(unsaved).toHaveBeenCalledTimes(2);
+  expect(open).not.toHaveBeenCalled();
+});

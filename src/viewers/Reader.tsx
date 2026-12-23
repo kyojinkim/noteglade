@@ -259,6 +259,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
         <NativeNote key={current.id} client={client} data={data} expired={expired} path={note?.path ?? current.path}
           title={title} detail={heading} info={info} home={!!atHome} full={full} loading={loading} fontSize={size}
           content={note?.content} raw={raw} error={error} linkError={linkError} topInset={insets.statusInset} open={open} retry={again}
+          unsaved={() => setLinkError('This item isn’t saved offline. Reconnect to try again.')}
           closeLinkError={() => setLinkError(undefined)} back={back}
           start={places[keyOf(current)]} moved={block => { if (!raw) moved(current)(block); }}
           expand={() => expand(true)} options={() => show('options')} />
