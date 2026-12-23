@@ -1,5 +1,5 @@
 import { ModalBack, useAndroidBack } from './androidBack';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Modal, Platform, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DashboardApprovals } from '../dashboard/approvals';
@@ -8,14 +8,14 @@ import { HomeChooser, VaultTabs, type Destination } from './VaultTabs';
 import type { Note } from '../reader/documents';
 import { mergeCatalog, type Catalog, type Entry } from '../server/catalog';
 import { check, passing, problem } from '../server/client';
-import type { Session } from '../server/session';
+import { PATIENCE, within, type Session } from '../server/session';
 import {
   allowDownloads, chooseHome, downloadsAllowed, lastVaultHome, rememberPlace, rememberVaultHome, selectedHome, takePlace,
 } from '../storage/secrets';
 import { CopyContext, useCopies } from '../storage/Copies';
 import { reconcileSaved } from '../storage/access';
 import { loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
-import { markAccountPending, markPending, rememberVault, savedItems, type SavedItem } from '../storage/library';
+import { rememberVault, savedItems, type SavedItem } from '../storage/library';
 import { useRecent } from '../storage/useRecent';
 import { preview as summary } from '../viewers/blocks';
 import { Reader, type Trail } from '../viewers/Reader';
@@ -30,7 +30,11 @@ interface Props {
   initial: Catalog;
   session: Session;
   expired: () => void;
-  retryConnection?: () => void;
+  retryConnection?: () => Promise<void>;
+  // Look for the server again without a message when it does not answer.
+  reconnect?: () => Promise<void>;
+  // The server gives no answer. Continue with the copies on this phone.
+  unreachable?: () => void;
   // Return to the place where the app was closed.
   resume?: boolean;
   switchVault: (next: Catalog) => void;
@@ -47,7 +51,7 @@ function homeEntry(data: Catalog, personal?: string) {
   return personal ? data.entries.find(item => item.kind === 'note' && item.id === personal) : data.home;
 }
 
-export function Documents({ initial, session, expired, switchVault, signOut, retryConnection, resume }: Props) {
+export function Documents({ initial, session, expired, switchVault, signOut, retryConnection, reconnect, unreachable, resume }: Props) {
   const { c, s } = useUI();
   const { client, credentials } = session;
   const offline = !!session.offline;
@@ -55,6 +59,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   const [items, setItems] = useState<SavedItem[]>([]);
   const [allowed, setAllowed] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [lease, setLease] = useState(() => ({ client, offline, controller: new AbortController() }));
   const approvals = useMemo(() => new DashboardApprovals(scope, lease.controller.signal), [scope, lease.controller]);
   const changedConnection = client !== lease.client || offline !== lease.offline;
@@ -115,8 +120,32 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     setError('Access could not be confirmed. Reconnect to your vault to try again.');
   }
 
+  // A change of connection closes the reader. Its documents open again after
+  // the check, where the vault or the saved copies still hold them.
+  const reopen = useRef<[string, number][]>([]);
+  const keepTrail = useEffectEvent(() => {
+    // A check that was cut short leaves no reader, so the first trail still counts.
+    if (changedConnection && trail.current.length) reopen.current = trail.current.map(item => [keyOf(item.entry), item.position]);
+  });
+  // The closing reader clears its trail right after this.
+  useLayoutEffect(() => keepTrail(), [client, offline]);
+
+  // One failed request does not mean that the server is gone. Ask it before
+  // leaving the vault.
+  const asking = useRef(false);
+  async function doubt() {
+    if (asking.current || !unreachable) return;
+    asking.current = true;
+    const { signal } = lease.controller;
+    try { await within(PATIENCE, signal, limit => client.probe(limit)); }
+    catch (err) {
+      if (signal.aborted || !passing(problem(err))) return;
+      unreachable();
+    } finally { asking.current = false; }
+  }
+
   const copies = useCopies({
-    access, items, allowed, controller: lease.controller, expired, denied, checking: syncing,
+    access, items, allowed, controller: lease.controller, expired, denied, doubt: () => void doubt(), checking: syncing,
     changed: next => {
       setItems(next);
       if (!offline) return;
@@ -178,11 +207,13 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       setSelection(item => item && live.get(keyOf(item)));
       setPreviews(items => new Map([...items].filter(([key]) => live.has(key))));
       setData(next);
-      const pending = refreshQueue(saved, allowed);
+      const vault = initial.vault.id, { checked } = session;
+      const pending = checked && !checked.has(vault) ? saved : refreshQueue(saved, allowed, next);
       if (pending.length) await recheckSaved({ data: next, client, scope, offline }, pending, signal, undefined, async () => {
         const updated = await savedItems(scope);
         if (!signal.aborted) setItems(updated);
       });
+      checked?.add(vault);
     } catch (err) {
       if (signal.aborted) return;
       const reason = problem(err);
@@ -198,6 +229,15 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     }
   }
   const checkOnReturn = useEffectEvent(() => recheck());
+  const tryAgain = useEffectEvent(async () => reconnect?.());
+  const fallBack = useEffectEvent(async (signal: AbortSignal) => {
+    if (!unreachable) return false;
+    const kept = await savedItems(scope).catch(() => []);
+    if (signal.aborted) return true;
+    if (!kept.some(item => !item.pending)) return false;
+    unreachable();
+    return true;
+  });
   // Let a running download or check finish first. Both end on their own.
   const free = !syncing && !copies.working;
   useEffect(() => {
@@ -206,6 +246,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     const timer = setTimeout(() => {
       handled.current = returns;
       if (!offline) void checkOnReturn();
+      else void tryAgain();
     }, 0);
     return () => clearTimeout(timer);
   }, [returns, ready, free, offline]);
@@ -224,12 +265,10 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
         }
         setSyncing(false);
         if (!offline && transition) {
-          await markAccountPending(scope);
           const server = await client.probe(signal);
           check(server.features.includes('bootstrap-only'), 'incompatible');
           check(await client.account(signal) === credentials.account, 'session');
         }
-        else if (!offline && generation) await markPending(scope);
         if (signal.aborted) return;
         if (resuming.current && (Platform.OS !== 'android' || !pendingPlace.current)) {
           pendingPlace.current = takePlace(credentials, initial.vault.id).catch(() => undefined);
@@ -250,14 +289,20 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
           rememberVault(scope, remote.vault.name), rememberVaultHome(credentials, initial.vault.id, remote.home?.id),
         ]);
         if (signal.aborted) return;
-        const pending = offline ? [] : refreshQueue(saved, permission);
+        // Every copy is checked once, and again after a reconnect. Until the
+        // server refuses one, it stays readable even if this check is cut short.
+        const { checked } = session, vault = initial.vault.id;
+        const every = generation || transition || (checked && !checked.has(vault));
+        const pending = offline ? [] : every ? saved : refreshQueue(saved, permission, next);
         setAllowed(permission);
         setItems(saved);
         setSyncing(pending.length > 0);
         const current = new Map(next.entries.map(item => [keyOf(item), item]));
         setSelection(item => item && current.get(keyOf(item)));
         const open: Trail = [];
-        for (const [key, position] of place?.docs ?? []) {
+        const again = reopen.current.filter(([key]) => current.has(key));
+        reopen.current = [];
+        for (const [key, position] of place?.docs ?? again) {
           const entry = current.get(key);
           if (!entry) break;
           open.push({ entry, position });
@@ -275,6 +320,12 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
             if (tab !== 'home' || open[0].entry !== homeEntry(next, id)) setSelection(open[0].entry);
           }
         }
+        else if (open[0]) {
+          const [{ entry }] = open;
+          setStart(open);
+          // Home shows its own document. Anything else opens over the tabs.
+          setSelection(item => item || entry !== homeEntry(next, id) ? entry : undefined);
+        }
         resuming.current = false;
         pendingPlace.current = undefined;
         setData(next);
@@ -291,11 +342,12 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
           });
           if (!signal.aborted) setSyncing(false);
         }
+        if (!offline) checked?.add(vault);
       } catch (err) {
         if (signal.aborted) return;
         setSyncing(false);
         if (problem(err).kind === 'session') { expire(); return; }
-        if (opened && passing(problem(err))) return;
+        if (passing(problem(err)) && (opened || await fallBack(signal))) return;
         controller.abort();
         opening.current = null;
         setItems([]);
@@ -366,7 +418,10 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   const choose = () => setOverlay('chooseHome');
   const close = () => setOverlay(undefined);
   const browse = () => go('browse');
-  const retry = offline && retryConnection ? retryConnection : reload;
+  const retry = offline && retryConnection ? () => {
+    setRetrying(true);
+    void retryConnection().finally(() => setRetrying(false));
+  } : reload;
   const setDownloads = (value: boolean) => {
     void allowDownloads(credentials, data.vault.id, value).then(() => setAllowed(value))
       .catch(() => Alert.alert('Could not save settings', 'Unlock your device and try again.'));
@@ -400,7 +455,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     <Reader key={home.id} {...reader} initial={home} close={browse} home={{ fullScreen: setFull, bottomInset: TAB_BAR }} /> :
     <LibraryStatus vault={data.vault.name} offline={offline} browse={browse} choose={choose} />);
   const savedPane = normal && <Saved vault={data.vault.name} items={items} offline={offline} allowed={allowed}
-    busy={syncing || !!copies.working} browse={browse} back={() => go('settings')} settings={() => go('settings')}
+    busy={syncing || retrying || !!copies.working} browse={browse} back={() => go('settings')} settings={() => go('settings')}
     retry={retry} manage={copies.manage} open={item => {
       const live = data.entries.find(entry => keyOf(entry) === keyOf(item));
       if (live) setSelection(live);

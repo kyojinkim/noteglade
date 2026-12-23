@@ -11,6 +11,7 @@ import { putItem, readSaved } from '../storage/library';
 import { mediaKind } from '../reader/files';
 import { parent, type Catalog, type Entry } from '../server/catalog';
 import { passing, problem, ReaderError, type Client } from '../server/client';
+import { PATIENCE } from '../server/session';
 import { dayOrTime, keyOf, leaf, titleOf } from '../screens/library/model';
 import { Notice, useUI } from '../screens/ui';
 import { ReaderHeader, ReaderViewport, useReaderInsets, facts, type DocumentInfo } from '../screens/ReaderHeader';
@@ -125,6 +126,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
   const unavailable = useEffectEvent(() => onUnavailable?.(current));
   const sessionExpired = useEffectEvent(() => expired());
   const hold = useEffectEvent((error: unknown) => copies?.failed(current, error));
+  const waiting = useEffectEvent(() => copies?.waiting(current));
   // Changes elsewhere in the vault must not read an open note again.
   const latest = useEffectEvent(() => ({ access, data }));
   const reading = useEffectEvent(() => !loading && !!note);
@@ -137,6 +139,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     const update = reading();
     const opening = !access?.offline && !retry ? access?.takeOpening?.(current) : undefined;
     const guard = beginEntryCheck(access?.lease, current);
+    const slow = setTimeout(() => waiting(), PATIENCE);
     const source = access?.offline ? readSaved(access.scope, current) : opening ?? readNote(client, data, current, signal);
     source.then(value => {
       if (signal.aborted || access?.lease?.aborted) return;
@@ -156,7 +159,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
         if (!opening) sessionExpired();
       } else {
         // The shared recheck already holds this pin and handles access failures.
-        if (!opening) hold(reason);
+        if (!opening || passing(reason)) hold(reason);
         if (['missing', 'denied', 'deviceKey', 'version'].includes(reason.kind)) {
           setNote(undefined);
           unavailable();
@@ -169,8 +172,14 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
       if (signal.aborted || access?.lease?.aborted) return;
       setNote(undefined);
       setError(problem(e).message);
-    }).finally(() => { if (!signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    }).finally(() => {
+      clearTimeout(slow);
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => {
+      clearTimeout(slow);
+      controller.abort();
+    };
   }, [client, current, retry, lease, offline]);
 
   function prepare() {

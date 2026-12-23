@@ -5,7 +5,7 @@ import {
   authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
 import {
-  clearVault, hasAsset, openSaved, openVerified, putItem, readAsset, revokeAsset, savedItems, savedVaults, setPending,
+  clearVault, hasAsset, knownVaultIds, markPending, openSaved, openVerified, putItem, readAsset, revokeAsset, savedItems, savedVaults, setPending,
   type SavedItem,
 } from '../src/storage/library';
 import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
@@ -14,7 +14,7 @@ jest.mock('../src/platform/io', () => ({ discard: jest.fn() }));
 jest.mock('../src/storage/library', () => ({
   clearVault: jest.fn(), hasAsset: jest.fn(), openSaved: jest.fn(), openVerified: jest.fn(), putItem: jest.fn(),
   readAsset: jest.fn(), rememberVault: jest.fn(), revokeAsset: jest.fn(), savedItems: jest.fn(),
-  savedVaults: jest.fn(), setPending: jest.fn(),
+  savedVaults: jest.fn(), setPending: jest.fn(), markPending: jest.fn(), knownVaultIds: jest.fn(async () => []),
 }));
 
 const credentials = { base, account: 'one', email: 'reader@example.org', token: 'secret' };
@@ -267,7 +267,30 @@ test.each([
 test('legacy repairs respect download preferences and unresolved images stay partial after retry', () => {
   const repair = { ...first, entry: { ...entry, longNoteAssets: false }, partial: true };
   const pending = { ...first, pending: true };
-  expect(refreshQueue([first, pending, repair], false)).toEqual([pending]);
-  expect(refreshQueue([first, pending, repair], true)).toEqual([pending, repair]);
+  expect(refreshQueue([first, pending, repair], false, data)).toEqual([pending]);
+  expect(refreshQueue([first, pending, repair], true, data)).toEqual([pending, repair]);
+  const edited = { ...data, entries: [{ ...entry, updatedAt: 9 }] };
+  expect(refreshQueue([first], false, edited)).toEqual([first]);
   expect(embedded('a.md', '- [ ] task\n'.repeat(1100) + '\n![[missing.png]]').partial).toBe(true);
+});
+
+test('a lost connection keeps the last complete copy, and only a refusal suspends it', async () => {
+  const old = { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
+  const copy = { ...first, assets: [old] };
+  const lost = mockServer(response({ blobs: [image] }), response({}, 502));
+  await expect(saveCopy(access(lost), entry, lost.signal, copy, note)).rejects.toMatchObject({ kind: 'network' });
+  const gone = mockServer(response({}, 502));
+  await expect(recheckSaved(access(gone), [copy], gone.signal)).rejects.toMatchObject({ kind: 'network' });
+  expect(putItem).not.toHaveBeenCalled();
+  expect(setPending).not.toHaveBeenCalled();
+  const refusal = mockServer(response({ ...snapshot, docs: 0 }));
+  await recheckSaved(access(refusal), [copy], refusal.signal);
+  expect(setPending).toHaveBeenCalledWith(scope, entry);
+});
+
+test('copies from a vault that the server no longer lists are suspended', async () => {
+  jest.mocked(knownVaultIds).mockResolvedValue([data.vault.id, 'removed']);
+  const server = mockServer(response({ vaults: [data.vault] }));
+  await listVaults({ credentials, client: server.client, server: { base, features: [] } }, server.signal);
+  expect(jest.mocked(markPending).mock.calls).toEqual([[{ base, account: 'one', vault: 'removed' }]]);
 });

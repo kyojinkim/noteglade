@@ -3,7 +3,7 @@ import { Alert, Platform } from 'react-native';
 import type { Note } from '../reader/documents';
 import { keyOf, titleOf } from '../screens/library/model';
 import type { Entry } from '../server/catalog';
-import { active, problem } from '../server/client';
+import { active, passing, problem } from '../server/client';
 import { denyVault, holdAccess, holdNotes } from './access';
 import { saveCopy, type Access } from './downloads';
 import { removeItem, savedItems, unpin, type SavedItem, type StoredAsset } from './library';
@@ -17,6 +17,8 @@ interface Copies {
   manage: (item: SavedItem) => void;
   save: (entry: Entry, current?: Source) => void;
   failed: (entry: Entry | undefined, reason: unknown) => void;
+  // An open document is still waiting for the server.
+  waiting: (entry: Entry) => void;
   holdNotes: (entries: readonly Entry[]) => void;
 }
 export const CopyContext = createContext<Copies | undefined>(undefined);
@@ -44,10 +46,12 @@ interface Actions {
   changed: (items: SavedItem[]) => void;
   expired: () => void;
   denied: () => void;
+  // A document with a saved copy got no answer from the server.
+  doubt: () => void;
   checking: boolean;
 }
 
-export function useCopies({ access, items, allowed, controller, changed, expired, denied, checking }: Actions): Copies {
+export function useCopies({ access, items, allowed, controller, changed, expired, denied, doubt, checking }: Actions): Copies {
   const [working, setWorking] = useState<{ key: string; signal: AbortSignal }>();
   const { scope, offline, data } = access;
   const { signal } = controller;
@@ -69,6 +73,7 @@ export function useCopies({ access, items, allowed, controller, changed, expired
   async function failed(entry: Entry | undefined, error: unknown) {
     if (signal.aborted || offline) return;
     const reason = problem(error);
+    if (passing(reason)) return entry && waiting(entry);
     try {
       if (reason.confirmed) {
         const cleanup = denyVault(scope, signal);
@@ -79,6 +84,10 @@ export function useCopies({ access, items, allowed, controller, changed, expired
         if (!signal.aborted) await update();
       }
     } catch { if (!signal.aborted) denied(); }
+  }
+  function waiting(entry: Entry) {
+    const copy = find(entry);
+    if (!signal.aborted && !offline && copy && !copy.pending) doubt();
   }
   async function perform(entry: Entry, task: () => Promise<void>) {
     if (signal.aborted) return;
@@ -137,5 +146,5 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       { text: 'Cancel', style: 'cancel' },
     ]);
   }
-  return { access, items, allowed, working: running, manage, save, failed, holdNotes: holdDashboardNotes };
+  return { access, items, allowed, working: running, manage, save, failed, waiting, holdNotes: holdDashboardNotes };
 }

@@ -3,9 +3,10 @@ import * as Network from 'expo-network';
 import * as SplashScreen from 'expo-splash-screen';
 import App from '../App';
 import { ReaderError } from '../src/server/client';
-import { restore } from '../src/server/session';
+import { restore, within } from '../src/server/session';
 import { listVaults, loadCatalog } from '../src/storage/downloads';
-import { lastVault, rememberLastVault, savedSession } from '../src/storage/secrets';
+import { markAccountPending, savedVaults } from '../src/storage/library';
+import { forget, lastVault, rememberLastVault, savedSession } from '../src/storage/secrets';
 import { base, data, mockServer } from './fixtures';
 import { screenPage, send } from './native';
 
@@ -18,7 +19,7 @@ jest.mock('expo-network', () => ({
   addNetworkStateListener: () => ({ remove: jest.fn() }), getNetworkStateAsync: jest.fn(),
 }));
 jest.mock('../src/platform/io', () => ({ clearMedia: jest.fn(), transfer: jest.fn() }));
-jest.mock('../src/storage/library', () => ({ markAccountPending: jest.fn() }));
+jest.mock('../src/storage/library', () => ({ markAccountPending: jest.fn(), savedVaults: jest.fn() }));
 jest.mock('../src/storage/downloads', () => ({ listVaults: jest.fn(), loadCatalog: jest.fn() }));
 jest.mock('../src/storage/secrets', () => ({
   savedSession: jest.fn(), lastVault: jest.fn(), rememberLastVault: jest.fn(), forget: jest.fn(),
@@ -41,6 +42,7 @@ beforeEach(() => {
   jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
   jest.mocked(savedSession).mockResolvedValue(credentials);
   jest.mocked(restore).mockResolvedValue(session);
+  jest.mocked(savedVaults).mockResolvedValue([]);
   jest.mocked(lastVault).mockResolvedValue(undefined);
   jest.mocked(rememberLastVault).mockResolvedValue();
   jest.mocked(listVaults).mockResolvedValue([data.vault, other]);
@@ -99,6 +101,47 @@ test('an expired session cannot resume a previous vault', async () => {
   await waitFor(() => expect(screenPage('connect')).toMatchObject({ busy: false, initial: base }));
   expect(listVaults).not.toHaveBeenCalled();
   expect(loadCatalog).not.toHaveBeenCalled();
+  expect(markAccountPending).toHaveBeenCalledWith(credentials);
+  expect(forget).toHaveBeenCalledWith(credentials);
+});
+
+test.each(['network', 'timeout', 'busy'] as const)('a launch without an answer (%s) opens the saved copies and blocks none', async kind => {
+  jest.mocked(restore).mockRejectedValue(new ReaderError(kind));
+  jest.mocked(savedVaults).mockResolvedValue([other]);
+  jest.mocked(listVaults).mockResolvedValue([other]);
+  await render(<App />);
+  await screen.findByText('Opened Shared');
+  expect(listVaults).toHaveBeenCalledWith(expect.objectContaining({ offline: true }), expect.anything());
+  // The app looks for the server once more behind the open document.
+  await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
+  expect(markAccountPending).not.toHaveBeenCalled();
+  expect(forget).not.toHaveBeenCalled();
+});
+
+test('a launch without an answer or a saved copy asks for a connection', async () => {
+  jest.mocked(restore).mockRejectedValue(new ReaderError('network'));
+  await render(<App />);
+  await waitFor(() => expect(screenPage('status')).toMatchObject({ title: 'Connection needed', busy: false }));
+  expect(listVaults).not.toHaveBeenCalled();
+});
+
+test('an answer other than a lost connection does not open the saved copies', async () => {
+  jest.mocked(savedVaults).mockResolvedValue([other]);
+  jest.mocked(restore).mockRejectedValue(new ReaderError('denied'));
+  await render(<App />);
+  await waitFor(() => expect(screenPage('status')).toMatchObject({ title: 'Connection needed', busy: false }));
+  expect(listVaults).not.toHaveBeenCalled();
+});
+
+test('a silent request ends at its limit, and an abort stays an abort', async () => {
+  const silent = (signal: AbortSignal) => new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(new ReaderError('cancelled')));
+  });
+  await expect(within(5, new AbortController().signal, silent)).rejects.toMatchObject({ kind: 'timeout' });
+  const owner = new AbortController();
+  const result = within(1000, owner.signal, silent);
+  owner.abort();
+  await expect(result).rejects.toMatchObject({ kind: 'cancelled' });
 });
 
 test('the splash screen stays until the first screen is ready', async () => {

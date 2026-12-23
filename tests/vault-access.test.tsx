@@ -25,9 +25,10 @@ beforeEach(() => {
   // Preserve state across unmounts and reconnects, like ReaderIO.
   mockOffline.mockReset().mockImplementation(async input => {
     const cmd = JSON.parse(input);
-    if (cmd.vault !== data.vault.id) throw new Error('Unexpected vault');
+    if (cmd.op !== 'vaultIds' && cmd.vault !== data.vault.id) throw new Error('Unexpected vault');
     switch (cmd.op) {
       case 'items': return JSON.stringify(saved);
+      case 'vaultIds': return JSON.stringify([data.vault.id]);
       case 'clearVault': saved = []; break;
       case 'pending':
       case 'pendingNotes':

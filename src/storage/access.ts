@@ -100,7 +100,7 @@ export async function reconcileSaved(scope: Scope, data: Catalog, items: SavedIt
     if (item.pending) return item;
     const entry = item.entry;
     const current = live.get(key(entry));
-    if (current?.path === entry.path && current.updatedAt === entry.updatedAt) return item;
+    if (current?.path === entry.path) return item;
     if (entry.kind === 'note') notes.push(entry.id);
     else files.push(entry);
     return { ...item, pending: true };

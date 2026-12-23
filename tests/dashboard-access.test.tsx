@@ -33,7 +33,7 @@ test('a lost note clears its preview and blocks its own offline copy without blo
   const expected = [items[0], { ...items[1], pending: true }, items[2]];
   mockOffline.mockImplementation(async request => JSON.parse(request).op === 'items' ? JSON.stringify(expected) : 'null');
   function Screen() {
-    const copies = useCopies({ access, allowed: true, items, checking: false, controller, changed, denied, expired: jest.fn() });
+    const copies = useCopies({ access, allowed: true, items, checking: false, controller, changed, denied, doubt: jest.fn(), expired: jest.fn() });
     return <CopyContext.Provider value={copies}>
       <Reader client={server.client} data={catalog} initial={home} close={jest.fn()} expired={jest.fn()}
         onUnavailable={unavailable} />
@@ -72,7 +72,7 @@ test('a fresh read after a hold cannot let a pre-hold download overwrite the new
   await holdNotes(scope, [entry.id], controller.signal);
   function Screen() {
     const copies = useCopies({ access, allowed: true, items: [], checking: false, controller,
-      changed: jest.fn(), denied: jest.fn(), expired: jest.fn() });
+      changed: jest.fn(), denied: jest.fn(), doubt: jest.fn(), expired: jest.fn() });
     return <CopyContext.Provider value={copies}>
       <Reader client={server.client} data={data} initial={entry} close={jest.fn()} expired={jest.fn()} />
     </CopyContext.Provider>;

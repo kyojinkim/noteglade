@@ -4,7 +4,7 @@ import { Documents } from '../src/screens/Documents';
 import * as reader from '../src/viewers/Reader';
 import { Client, type Reply } from '../src/server/client';
 import { selectedHome, chooseHome } from '../src/storage/secrets';
-import { markAccountPending, putItem, readSaved, savedItems, searchSaved, type SavedItem } from '../src/storage/library';
+import { putItem, readSaved, savedItems, searchSaved, type SavedItem } from '../src/storage/library';
 import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import {
   choose, go, has, list, names, note, noteText, saved, screenPage, screens, send, tabs, tapNote, vault,
@@ -17,8 +17,8 @@ jest.mock('../src/storage/secrets', () => ({
   takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}),
 }));
 jest.mock('../src/storage/library', () => ({
-  savedItems: jest.fn().mockResolvedValue([]), markPending: jest.fn(), putItem: jest.fn().mockResolvedValue(undefined),
-  readSaved: jest.fn(), searchSaved: jest.fn(), markAccountPending: jest.fn(), rememberVault: jest.fn(), approvedDashboards: jest.fn(async () => []),
+  savedItems: jest.fn().mockResolvedValue([]), setNotesPending: jest.fn(), putItem: jest.fn().mockResolvedValue(undefined),
+  readSaved: jest.fn(), searchSaved: jest.fn(), rememberVault: jest.fn(), approvedDashboards: jest.fn(async () => []),
 }));
 
 const credentials = { account: 'sample', email: 'example@example.org', token: 'synthetic', base };
@@ -202,10 +202,11 @@ test('reconnect covers the active offline page before verifying identity and hid
   jest.mocked(savedItems).mockResolvedValueOnce([pin]).mockResolvedValueOnce([{ ...pin, pending: true }]);
   jest.mocked(readSaved).mockResolvedValueOnce({ content: 'Offline previously authorized', path: entry.path, checkedAt: 90 });
   let done!: () => void;
-  jest.mocked(markAccountPending).mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+  const held = new Promise<void>(resolve => { done = resolve; });
+  const client = new Client(base, async (options, signal) => { await held; return live.send(options, signal); }, 'test-token');
   const root = await render(<Documents {...common} session={{ ...session(offline), offline: true }} />);
   await shown('Offline previously authorized');
-  await root.rerender(<Documents {...common} session={session(live)} />);
+  await root.rerender(<Documents {...common} session={{ ...session(live), client }} />);
   await waitFor(() => expect(screenPage('status').title).toBe('Checking access…'));
   expect(has('ReaderNoteView')).toBe(false);
   expect(live.requests).toHaveLength(0);

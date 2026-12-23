@@ -3,12 +3,12 @@ import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
-import { active, check, problem, ReaderError, type Client } from '../server/client';
+import { active, check, passing, problem, ReaderError, type Client } from '../server/client';
 import type { Session } from '../server/session';
 import { beginEntryCheck, denyAsset, denyVault } from './access';
 import {
-  hasAsset, openSaved, openVerified, putItem, readAsset, rememberVault,
-  savedItems, savedVaults,
+  hasAsset, knownVaultIds, markPending, openSaved, openVerified, putItem, readAsset, rememberVault,
+  savedItems, savedVaults, setPending,
   type Account, type SavedItem, type Scope, type StoredAsset,
 } from './library';
 
@@ -18,8 +18,18 @@ export function scopeFor({ base, account }: Account, vault: Vault): Scope {
   return { base, account, vault: vault.id };
 }
 
-export function listVaults(session: Session, signal: AbortSignal) {
-  return session.offline ? savedVaults(session.credentials) : vaults(session.client, signal);
+// The server answered, but not with permission to read.
+const refused = ['denied', 'missing', 'deviceKey', 'version'];
+
+export async function listVaults(session: Session, signal: AbortSignal) {
+  const { credentials } = session;
+  if (session.offline) return savedVaults(credentials);
+  const items = await vaults(session.client, signal);
+  // Copies from a vault that is no longer listed wait until it is.
+  const gone = (await knownVaultIds(credentials)).filter(id => !items.some(item => item.id === id));
+  active(signal);
+  await Promise.all(gone.map(vault => markPending({ base: credentials.base, account: credentials.account, vault })));
+  return items;
 }
 
 export function localCatalog(vault: Vault, items: SavedItem[], home?: string): Catalog {
@@ -32,7 +42,11 @@ export async function loadCatalog(session: Session, vault: Vault, signal: AbortS
   if (session.offline) return localCatalog(vault, await savedItems(scope));
   try { return await catalog(session.client, vault, signal); }
   catch (error) {
-    if (!signal.aborted && problem(error).confirmed) await denyVault(scope, signal);
+    if (!signal.aborted) {
+      const reason = problem(error);
+      if (reason.confirmed) await denyVault(scope, signal);
+      else if (refused.includes(reason.kind)) await markPending(scope);
+    }
     throw error;
   }
 }
@@ -218,6 +232,8 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
       } catch (error) {
         const reason = problem(error);
         if (reason.confirmed || ['session', 'cancelled', 'storage', 'version', 'deviceKey'].includes(reason.kind)) throw error;
+        // A lost connection must not replace a readable copy with a partial one.
+        if (previous && !previous.pending && passing(reason)) throw error;
         partial = true;
         const old = previous?.assets.find(a => a.path === path);
         if (reason.revokedBlob) {
@@ -238,10 +254,13 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
   }
 }
 
+// An edited document keeps its last copy until the new one is stored.
 // An unchanged legacy copy can need new attachments without losing access
 // to its saved text. Respect the vault's download preference for this repair.
-export function refreshQueue(items: SavedItem[], allowed: boolean) {
-  return items.filter(item => item.pending || (allowed && item.entry.longNoteAssets === false));
+export function refreshQueue(items: SavedItem[], allowed: boolean, data: Catalog) {
+  const edits = new Map(data.entries.map(entry => [entry.kind + ':' + entry.id, entry.updatedAt]));
+  return items.filter(({ pending, entry }) => pending || (allowed && entry.longNoteAssets === false) ||
+    edits.get(entry.kind + ':' + entry.id) !== entry.updatedAt);
 }
 
 export async function recheckSaved(access: Access, items: SavedItem[], signal: AbortSignal, priority?: Entry,
@@ -283,6 +302,10 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       if (reason.kind === 'missing' && entry?.kind === 'file' && item.assets[0] &&
           await checkMissing(access, item.assets[0], signal)) await changed?.();
       if (reason.confirmed || ['session', 'storage', 'network', 'timeout', 'busy'].includes(reason.kind)) throw error;
+      if (!reason.revokedBlob && refused.includes(reason.kind)) {
+        await setPending(access.scope, item.entry);
+        await changed?.();
+      }
       continue;
     }
     active(signal);

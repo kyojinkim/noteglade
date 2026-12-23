@@ -1,12 +1,15 @@
-import { AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import * as Network from 'expo-network';
 import App from '../App';
 import { transfer } from '../src/platform/io';
-import { savedItems, savedVaults } from '../src/storage/library';
+import { ReaderError } from '../src/server/client';
+import {
+  markAccountPending, markPending, readSaved, savedItems, savedVaults, setNotesPending, setPending,
+} from '../src/storage/library';
 import { savedSession, takePlace } from '../src/storage/secrets';
-import { base, data, entry, response } from './fixtures';
-import { go, saved, screenPage, tabs, tapSaved } from './native';
+import { base, data, entry, page, response, snapshot, update } from './fixtures';
+import { follow, go, note, noteText, saved, screenPage, tabs, tapSaved, vault } from './native';
 
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -20,11 +23,12 @@ jest.mock('../src/platform/io', () => ({ clearMedia: jest.fn(), transfer: jest.f
 jest.mock('../src/storage/secrets', () => ({
   savedSession: jest.fn(), lastVault: jest.fn(), rememberLastVault: async () => {},
   selectedHome: jest.fn(), lastVaultHome: jest.fn(), rememberVaultHome: jest.fn(),
-  takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}), downloadsAllowed: async () => true,
+  takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}), downloadsAllowed: async () => true, forget: jest.fn(async () => {}),
 }));
 jest.mock('../src/storage/library', () => ({
   savedVaults: jest.fn(), savedItems: jest.fn(), rememberVault: jest.fn(),
-  markAccountPending: jest.fn(), markPending: jest.fn(), setNotesPending: jest.fn(),
+  markAccountPending: jest.fn(), markPending: jest.fn(), setPending: jest.fn(), setNotesPending: jest.fn(),
+  knownVaultIds: jest.fn(async () => []), readSaved: jest.fn(), putItem: jest.fn(async () => {}),
 }));
 
 const credentials = { base, email: 'reader@example.org', token: 'test-only', account: 'reader' };
@@ -76,7 +80,6 @@ test('an initial connectivity lookup cannot override a newer connection notifica
   await notify(true);
   await act(async () => { finish({ isConnected: false }); });
   await expectOnlineVault();
-  expect(savedVaults).not.toHaveBeenCalled();
 });
 
 test('a reconnect during the initial offline vault lookup wins over its delayed result', async () => {
@@ -187,4 +190,130 @@ test('Android keeps the one-shot reading position when reconnect interrupts rest
   } finally {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
   }
+});
+
+describe('a network without a way to the server', () => {
+  let down: boolean;
+  beforeEach(() => {
+    down = false;
+    jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
+    jest.mocked(savedItems).mockResolvedValue([copy]);
+    jest.mocked(readSaved).mockResolvedValue({ content: 'Saved text', path: entry.path, checkedAt: 1 });
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (down) throw new ReaderError('network');
+      if (request.url.includes('/api/notes')) return response({ notes: [{ id: entry.id, rel_path: entry.path }] });
+      if (request.url.includes('/bootstrap')) throw new ReaderError('network');
+      return answer(request, signal);
+    });
+  });
+  const untouched = () => {
+    for (const mark of [markAccountPending, markPending, setPending, setNotesPending]) expect(mark).not.toHaveBeenCalled();
+  };
+
+  test('an app start reads the saved copies until the server answers again', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    down = true;
+    await render(<App />);
+    await screen.findByText(offline);
+    await go('saved');
+    expect(saved()).toMatchObject({ offline: true, hidden: 0, total: 1 });
+    await notify(true);
+    expect(screen.getByText(offline)).toBeTruthy();
+    expect(alert).not.toHaveBeenCalled();
+    await tapSaved('retry');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Couldn’t reconnect', expect.any(String)));
+    expect(saved()).toMatchObject({ offline: true, total: 1 });
+    untouched();
+    down = false;
+    await tapSaved('retry');
+    await expectOnlineVault();
+  });
+
+  test('an open vault shows the saved copy when the server stops answering', async () => {
+    await render(<App />);
+    await expectOnlineVault();
+    down = true;
+    await go('browse');
+    await vault('browse', 'folder', 'Journée');
+    await vault('browse', 'open', 'note:' + entry.id);
+    await waitFor(() => expect(noteText()).toBe('Saved text'));
+    expect(readSaved).toHaveBeenCalledTimes(1);
+    untouched();
+  });
+
+  test('the document that failed opens again even when the note before it is not saved', async () => {
+    const second = data.entries[1]!;
+    jest.mocked(savedItems).mockResolvedValue([{ ...copy, entry: second }]);
+    jest.mocked(readSaved).mockResolvedValue({ content: 'Saved pass', path: second.path, checkedAt: 1 });
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (down) throw new ReaderError('network');
+      if (request.url.includes('/api/notes')) return response({ notes: [entry, second].map(item => ({ id: item.id, rel_path: item.path })) });
+      if (request.url.endsWith('/bootstrap?clientVersion=0.0.1')) return response(snapshot);
+      if (request.url.includes('/bootstrap/')) return response(page(update('Show the [pass](../' + second.path + ')')));
+      return answer(request, signal);
+    });
+    await render(<App />);
+    await expectOnlineVault();
+    await go('browse');
+    await vault('browse', 'folder', 'Journée');
+    await vault('browse', 'open', 'note:' + entry.id);
+    await waitFor(() => expect(noteText()).toBe('Show the pass'));
+    down = true;
+    await follow('pass');
+    await waitFor(() => expect(noteText()).toBe('Saved pass'));
+    expect(tabs().selected).toBe('browse');
+    untouched();
+  });
+
+  test('a reconnect keeps the document that was opened from a link', async () => {
+    const second = data.entries[1]!;
+    jest.mocked(savedItems).mockResolvedValue([copy, { ...copy, entry: second }]);
+    jest.mocked(readSaved).mockImplementation(async (_scope, item) => ({
+      content: item.id === entry.id ? 'Show the [pass](../' + second.path + ')' : 'Saved pass', path: item.path, checkedAt: 1,
+    }));
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => !down && request.url.includes('/api/notes')
+      ? response({ notes: [entry, second].map(item => ({ id: item.id, rel_path: item.path })) }) : answer(request, signal));
+    down = true;
+    await render(<App />);
+    await screen.findByText(offline);
+    await go('browse');
+    await vault('browse', 'folder', 'Journée');
+    await vault('browse', 'open', 'note:' + entry.id);
+    await waitFor(() => expect(noteText()).toBe('Show the pass'));
+    await follow('pass');
+    await waitFor(() => expect(noteText()).toBe('Saved pass'));
+    down = false;
+    await notify(true);
+    await waitFor(() => expect(note().info).toMatchObject({ offline: false }));
+    expect(note().info).toMatchObject({ path: second.path });
+  });
+
+  test('one document that fails does not leave a vault whose server still answers', async () => {
+    await render(<App />);
+    await expectOnlineVault();
+    await go('browse');
+    await vault('browse', 'folder', 'Journée');
+    await vault('browse', 'open', 'note:' + entry.id);
+    await waitFor(() => expect(note().error).toBeTruthy());
+    await waitFor(() => expect(jest.mocked(transfer).mock.calls.at(-1)![0].url).toBe(base + '/health'));
+    expect(screen.queryByText(offline)).toBeNull();
+    expect(readSaved).not.toHaveBeenCalled();
+    untouched();
+  });
+
+  test('a session that ended is still refused after the saved copies were open', async () => {
+    down = true;
+    await render(<App />);
+    await screen.findByText(offline);
+    down = false;
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) =>
+      request.url.endsWith('/get-session') ? response({}, 401) : answer(request, signal));
+    await notify(true);
+    await waitFor(() => expect(screenPage('connect')).toMatchObject({ initial: base }));
+    expect(markAccountPending).toHaveBeenCalled();
+  });
 });

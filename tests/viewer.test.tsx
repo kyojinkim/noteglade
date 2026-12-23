@@ -165,7 +165,7 @@ test.each([
   function Page() {
     const copies = useCopies({
       access: { client: s.client, data, scope, offline: false }, items: [], controller, allowed: true, checking: false,
-      expired: jest.fn(), denied: jest.fn(), changed: jest.fn(),
+      expired: jest.fn(), denied: jest.fn(), doubt: jest.fn(), changed: jest.fn(),
     });
     return <CopyContext.Provider value={copies}>
       <Reader client={s.client} data={data} initial={entry} expired={jest.fn()} close={jest.fn()} />

@@ -6,6 +6,7 @@ import { discard, thumbnail } from '../platform/io';
 import { mediaKind, openMedia } from '../reader/files';
 import { parent, type Catalog, type Entry } from '../server/catalog';
 import { check, problem, type Client, type ReaderError } from '../server/client';
+import { PATIENCE } from '../server/session';
 import { AttachmentOwner, CopyContext, useCopy } from '../storage/Copies';
 import { authorizedAsset, cacheFile, localFile } from '../storage/downloads';
 import type { StoredAsset } from '../storage/library';
@@ -49,6 +50,7 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
     if (entry) copies?.failed(entry, reason);
     else if (owner && (reason.revokedBlob || reason.confirmed)) copies?.failed(owner, reason);
   });
+  const waiting = useEffectEvent(() => { if (entry) copies?.waiting(entry); });
   // Changes elsewhere in the vault must not reload a file that is already open.
   const latest = useEffectEvent(() => ({ access, data }));
   const lease = access?.lease, local = !!access?.offline;
@@ -78,6 +80,7 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
       }
       return fresh.handle;
     }
+    const slow = setTimeout(() => waiting(), PATIENCE);
     load().then(value => {
       if (signal.aborted) { void discard(value); return; }
       current = value;
@@ -91,8 +94,9 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
         if (['missing', 'denied', 'version', 'deviceKey'].includes(reason.kind)) unavailable();
         setError(reason.message);
       }
-    });
+    }).finally(() => clearTimeout(slow));
     return () => {
+      clearTimeout(slow);
       controller.abort();
       if (current) void discard(current);
     };
