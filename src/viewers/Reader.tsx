@@ -304,10 +304,12 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     <View collapsable={false} style={s.flex} accessibilityElementsHidden={!!media}
       onAccessibilityEscape={full ? () => expand(false) : back}>
       {!html ? <AttachmentOwner.Provider value={current}>
-        <NativeNote key={current.id} client={client} data={data} expired={expired} path={note?.path ?? current.path}
+        <NativeNote key={current.id} client={client} data={data} expired={expired} onUnavailable={onUnavailable} path={note?.path ?? current.path}
           title={title} detail={heading} info={info} home={!!atHome} full={full} loading={loading} fontSize={size}
           content={note?.content} raw={raw} error={error} linkError={linkError} topInset={insets.statusInset} open={open} retry={again}
           unsaved={() => setLinkError('This item isn’t saved offline. Reconnect to try again.')}
+          // An enlarged image borrows the file of its note.
+          lost={path => setMedia(item => item?.handle && item.path === path ? undefined : item)}
           closeLinkError={() => setLinkError(undefined)} back={back}
           start={places[keyOf(current)]} moved={block => { if (!raw) moved(current)(block); }}
           expand={() => expand(true)} options={() => show('options')} />

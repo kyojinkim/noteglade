@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { requireNativeView } from 'expo';
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ViewProps } from 'react-native';
-import type { Catalog } from '../server/catalog';
+import type { Catalog, Entry } from '../server/catalog';
 import type { Client } from '../server/client';
 import type { DocumentInfo } from '../screens/ReaderHeader';
 import { keyOf } from '../screens/library/model';
@@ -24,11 +24,13 @@ const AndroidNote = requireNativeView<ViewProps & {
 // What a link can say about the copy of its document on this phone. Empty when there is nothing to say.
 type LinkState = 'saved' | 'partial' | 'unsaved' | '';
 
-interface Access { client: Client; data: Catalog; expired: () => void }
+interface Access { client: Client; data: Catalog; expired: () => void; onUnavailable?: (entry: Entry) => void }
 interface Props extends Access {
   title: string; detail: string; info: DocumentInfo; home: boolean; full: boolean; loading: boolean; fontSize: number;
   path: string; content?: string; raw: boolean; error?: string; linkError?: string; topInset: number;
   open: (path: string, handle?: string, caption?: string) => void;
+  // An image that was opened from this note can no longer be shown.
+  lost?: (path: string) => void;
   // A link to a document that is not on this phone was tapped without a connection.
   unsaved?: () => void;
   retry: () => void; closeLinkError: () => void;
@@ -47,7 +49,7 @@ function InlineFile({ report, ...props }: Access & { path: string; report: (path
   return null;
 }
 
-export function NativeNote({ client, data, expired, path, content, raw, open, ...props }: Props) {
+export function NativeNote({ client, data, expired, onUnavailable, path, content, raw, open, ...props }: Props) {
   const owner = useContext(AttachmentOwner);
   const copies = useContext(CopyContext);
   // Without a connection the images saved with this note are not in the list of files. One string, so the note
@@ -124,8 +126,12 @@ export function NativeNote({ client, data, expired, path, content, raw, open, ..
   });
   return <>
     {Object.entries(wanted).map(([path, attempt]) => note?.images.includes(path) &&
-      <InlineFile key={path + '\n' + attempt} client={client} data={data} expired={expired} path={path}
-        report={(path, file) => setFiles(items => ({ ...items, [path]: file }))} />)}
+      <InlineFile key={path + '\n' + attempt} client={client} data={data} expired={expired} onUnavailable={onUnavailable} path={path}
+        report={(path, file) => {
+          setFiles(items => ({ ...items, [path]: file }));
+          // The image left the note, or the server refused it. After any other failure its file stays open.
+          if (!file || (file.error && !file.handle)) props.lost?.(path);
+        }} />)}
     {Platform.OS === 'android' ? <AndroidNote style={layout.flex} page={page} blocks={blocks} onScreenAction={act} /> : <Note style={[layout.flex, { marginTop: -topInset }]} page={page} blocks={blocks} onNoteAction={act} />}
   </>;
 }

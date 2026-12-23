@@ -290,6 +290,70 @@ test('a saved page that stands in works as it does without a connection', async 
   expect(load).not.toHaveBeenCalled();
 });
 
+describe('an enlarged image borrows the file of its note', () => {
+  const photo = { kind: 'file' as const, id: 'photo', path: 'Journée/Photo.png', name: 'Photo.png' };
+  const listed = { ...data, entries: [...data.entries, photo] };
+  const blobs = response({ blobs: [{ id: 'img', docId: photo.id, sha256: 'a'.repeat(64), size: 12 }] });
+  const text = response(page(update('![x](Photo.png)')));
+  let copy = true;
+  async function open(...replies: Parameters<typeof mockServer>) {
+    jest.mocked(discard).mockClear();
+    mockOffline.mockImplementation(async input => {
+      const { op } = JSON.parse(input);
+      if (op === 'open' && !copy) throw Object.assign(new Error(), { code: 'MISSING' });
+      return op === 'read' ? JSON.stringify({ content: '![x](Photo.png)', path: entry.path, checkedAt: 1 }) :
+        op === 'open' ? '"kept"' : op === 'hasAsset' ? 'false' : 'null';
+    });
+    const { client } = mockServer(...replies), lease = new AbortController().signal, onUnavailable = jest.fn();
+    const ui = (data: Catalog) => <CopyContext.Provider value={{ items: [], failed: jest.fn(), waiting: jest.fn(),
+      access: { client, data, scope: { base, account: 'r', vault: data.vault.id }, offline: false, lease } } as never}>
+      <Reader client={client} data={data} initial={entry} expired={jest.fn()} close={jest.fn()} onUnavailable={onUnavailable} />
+    </CopyContext.Provider>;
+    const root = await render(ui(listed));
+    const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+    await pass(5000);
+    await tapNote('load', '0');
+    await pass(5000);
+    await tapNote('image', '0');
+    return { onUnavailable, pass, change: (data: Catalog) => root.rerender(ui(data)) };
+  }
+  beforeEach(() => { copy = true; jest.useFakeTimers(); });
+  afterEach(() => jest.useRealTimers());
+
+  test.each(['image', 'note'])('and closes when the server refuses the %s', async kind => {
+    let finish = (_: Reply) => {};
+    const late = new Promise<Reply>(resolve => { finish = resolve; });
+    const { onUnavailable, pass } = await (kind === 'image' ? open(response(snapshot), text, blobs, late) : open(late, blobs, new Promise(() => {})));
+    expect(view('ReaderIO').props.handle).toBe('kept');
+    finish(response({ error: 'Blob not found' }, 404));
+    await pass(0);
+    expect(has('ReaderIO')).toBe(false);
+    expect(jest.mocked(discard).mock.calls).toEqual([['kept']]);
+    expect(onUnavailable).toHaveBeenCalledWith(kind === 'image' ? photo : entry);
+    if (kind === 'image') expect(note().images[0]).toMatchObject({ error: expect.any(String) });
+    else expect(note().error).toBeTruthy();
+  });
+
+  test('and closes when the image leaves the note', async () => {
+    const { change } = await open(response(snapshot), response(page(update('![[Photo.png]]'))), blobs, new Promise(() => {}));
+    expect(view('ReaderIO').props.handle).toBe('kept');
+    await change({ ...listed, entries: listed.entries.filter(item => item !== photo) });
+    expect(has('ReaderIO')).toBe(false);
+  });
+
+  test('and stays open when a later request only fails', async () => {
+    copy = false;
+    const failure = response({ error: 'Internal error' }, 500);
+    const { pass, change } = await open(response(snapshot), text, blobs, response({ direct: false }),
+      { ...response(new Uint8Array()), handle: 'fresh' }, failure, failure);
+    expect(view('ReaderIO').props.handle).toBe('fresh');
+    await change({ ...listed, entries: listed.entries.map(item => item === photo ? { ...photo, updatedAt: 5 } : item) });
+    await pass(0);
+    expect(note().images[0].error).toBeTruthy();
+    expect(view('ReaderIO').props.handle).toBe('fresh');
+  });
+});
+
 test('an edit of the note does not load the PDF opened from it again', async () => {
   jest.mocked(discard).mockClear();
   const file = data.entries[2]!, text = '[report](Données.pdf)';

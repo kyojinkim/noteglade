@@ -144,6 +144,9 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
           if (refusing(reason)) {
             refused = true;
             setKept(false);
+            setHandle(undefined);
+            if (current) void discard(current);
+            current = undefined;
             unavailable();
           } else if (await keep() || signal.aborted) {
             if (!signal.aborted && !unusable(reason)) again = setTimeout(read, RETRY);
