@@ -35,11 +35,12 @@ struct VaultCard: View {
   let send: VaultAction
 
   private var spoken: String {
-    [doc.name, doc.type, inPlace ? nil : place, date?.formatted(date: .abbreviated, time: .omitted)]
+    [doc.name, doc.type, inPlace ? nil : place, date?.formatted(date: .abbreviated, time: .omitted), mark?.label]
       .compactMap { $0 }.joined(separator: ", ")
   }
   private var place: String { doc.folder.isEmpty ? "Vault root" : doc.folder }
   private var date: Date? { doc.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+  private var mark: SavedMark? { doc.saved.flatMap { SavedMark(rawValue: $0) } }
 
   var body: some View {
     if grid {
@@ -75,6 +76,7 @@ struct VaultCard: View {
         }
       }
       Spacer(minLength: 8)
+      if let mark { mark.font(.footnote) }
       if let date {
         Text(date.shortAge).font(.subheadline).foregroundStyle(.secondary).fixedSize()
       }
@@ -90,12 +92,21 @@ struct VaultCard: View {
     VStack(alignment: .leading, spacing: 0) {
       if let image {
         Color.clear.frame(height: 64).overlay(alignment: doc.type == "PDF" ? .top : .center) { Image(uiImage: image).resizable().scaledToFill() }
-          .clipShape(.rect(cornerRadius: 9)).accessibilityHidden(true)
+          .clipShape(.rect(cornerRadius: 9))
+          // A thumbnail replaces the line that carries the mark on the other cards.
+          .overlay(alignment: .topTrailing) {
+            if let mark {
+              mark.onPhoto.font(.caption2.weight(.bold)).frame(width: 20, height: 20)
+                .background(.black.opacity(0.45), in: .circle).padding(5)
+            }
+          }
+          .accessibilityHidden(true)
       } else {
         HStack(spacing: 8) {
           FileTile(symbol: doc.symbol)
           Text(doc.type).font(.footnote).foregroundStyle(.secondary)
           Spacer(minLength: 0)
+          if let mark { mark.font(.caption) }
           if let date { Text(date.shortAge).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
         }
         if doc.type == "Note", let preview = doc.preview {
@@ -122,6 +133,26 @@ struct VaultCard: View {
     guard doc.type == "Image" || doc.type == "PDF", let preview = doc.preview,
           let bytes = Data(base64Encoded: preview) else { return nil }
     return UIImage(data: bytes)
+  }
+}
+
+// Marks a document that has a copy on this phone.
+enum SavedMark: String, View {
+  case saved, partial
+
+  var label: String { self == .saved ? "Saved offline" : "Partially saved" }
+
+  var body: some View {
+    switch self {
+    case .saved: Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary)
+    case .partial: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+    }
+  }
+
+  // On a thumbnail the dark disc is the background, so the symbol has no fill of its own.
+  var onPhoto: some View {
+    Image(systemName: self == .saved ? "arrow.down" : "exclamationmark.triangle.fill")
+      .foregroundStyle(self == .saved ? Color.white : Color.orange)
   }
 }
 

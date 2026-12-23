@@ -4,6 +4,7 @@ package io.github.noteglade.reader
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,11 +54,19 @@ internal fun GalleryCard(doc: JSONObject, modifier: Modifier, open: () -> Unit) 
   val type = doc.optString("type")
   val preview = doc.optString("preview")
   val thumbnail = if (type == "Image" || type == "PDF") previewBitmap(preview) else null
+  val saved = doc.optString("saved")
   Surface(onClick = open, modifier = modifier, shape = RoundedCornerShape(16.dp), color = colors.surfaceContainer) {
     Column(Modifier.heightIn(min = 112.dp).padding(12.dp)) {
       if (thumbnail != null) {
-        Image(thumbnail, null, Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(9.dp)),
-          alignment = if (type == "PDF") Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
+        Box {
+          Image(thumbnail, null, Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(9.dp)),
+            alignment = if (type == "PDF") Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
+          // A thumbnail replaces the line that carries the mark on the other cards.
+          if (saved.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp)
+            .background(Color.Black.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+            SavedMark(saved, 13, onPhoto = true)
+          }
+        }
       } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           val (icon, tint) = when (type) {
@@ -70,7 +79,9 @@ internal fun GalleryCard(doc: JSONObject, modifier: Modifier, open: () -> Unit) 
             contentAlignment = Alignment.Center) { Glyph(icon, tint, 16) }
           Text(type, Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          SavedMark(saved, 16)
           if (!doc.isNull("updatedAt")) {
+            if (saved.isNotEmpty()) Spacer(Modifier.width(6.dp))
             val locale = LocalConfiguration.current.locales[0]
             val timestamp = doc.getLong("updatedAt")
             Text(remember(timestamp, locale) { shortAge(timestamp, locale) },
