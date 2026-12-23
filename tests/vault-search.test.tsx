@@ -50,7 +50,7 @@ test('names survive a failed search inside documents, which can be retried on it
 });
 
 test('an expired session and lost vault access are not search failures', async () => {
-  const server = mockServer(response({}, 401));
+  const server = mockServer(response({ error: 'Authentication required' }, 401));
   const props = options(server, 'Réunion');
   await renderHook(() => useSearch(props));
   await waitFor(() => expect(props.expired).toHaveBeenCalled());

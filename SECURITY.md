@@ -34,11 +34,11 @@ One person maintains this project in spare time, so there is no fixed response t
 - A session token or saved copy that another app, a backup or another account can read.
 - An attachment that the app shows although its size or SHA-256 does not match.
 - A connection that accepts plain HTTP or follows a redirect.
-- Access to a document after the server removed it, while the phone is online.
+- Access to a document after the server refused it to the app.
 
 ## Out of scope
 
 - Problems in Baalda itself. Report them to the [Baalda project](https://github.com/naveedharri/baalda).
 - A phone that is rooted, jailbroken or unlocked in the hands of the attacker.
-- Saved copies that stay readable while the phone is offline. The README describes this limit.
+- Saved copies that stay readable while the server gives no answer about them. The README describes this limit.
 - Problems in a library without a way to use them through NoteGlade. Report those to the library.

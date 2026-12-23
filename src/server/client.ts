@@ -25,9 +25,11 @@ const messages = {
 };
 
 export class ReaderError extends Error {
+  // Foreign: the answer came from a proxy or a file host, not from Baalda. An
+  // older server also answers this way to a request that it does not know.
   constructor(readonly kind: keyof typeof messages, readonly retryMs = 1000, readonly confirmed = false,
-    readonly revokedBlob?: string) {
-    super(messages[kind]);
+    readonly revokedBlob?: string, readonly foreign = false) {
+    super(messages[foreign ? 'network' : kind]);
   }
 }
 
@@ -35,9 +37,15 @@ export function problem(error: unknown) {
   return error instanceof ReaderError ? error : new ReaderError('invalid');
 }
 
-// Says nothing about access. The same request may work later.
+// Baalda did not give an answer that says something about access. The same request may work later.
 export function passing(error: ReaderError) {
-  return !error.confirmed && ['network', 'timeout', 'busy'].includes(error.kind);
+  return !error.confirmed && (error.foreign ||
+    ['network', 'timeout', 'busy', 'redirect', 'invalid', 'incompatible'].includes(error.kind));
+}
+
+// Baalda answered, but not with permission to read. Nothing else may block a saved copy.
+export function refusing(error: ReaderError) {
+  return error.confirmed || (!error.foreign && ['denied', 'missing', 'deviceKey', 'version'].includes(error.kind));
 }
 
 export function check(condition: unknown, kind: ReaderError['kind'] = 'invalid'): asserts condition {
@@ -169,16 +177,20 @@ export class Client {
       return reply;
     }
     if (status >= 300 && status < 400) throw new ReaderError('redirect');
-    if (opts.signedUrl !== undefined) throw new ReaderError('missing');
+    // A file host knows nothing about access.
+    if (opts.signedUrl !== undefined) throw new ReaderError('missing', 1000, false, undefined, true);
     let code: unknown, detail: unknown;
     try {
       const body = record(json(reply));
       code = body.code;
       detail = body.error;
     } catch { /* A proxy can return HTML. */ }
-    const restriction = vaultRestriction(status, code);
+    // Every refusal of Baalda names its reason, or its code at sign-in. The answer of a proxy must
+    // neither end the session nor take a document away.
+    const foreign = typeof detail !== 'string' && !(publicRoute && typeof code === 'string');
+    const restriction = !foreign && vaultRestriction(status, code);
     if (restriction) throw new ReaderError(restriction);
-    if (status === 401) throw new ReaderError(publicRoute ? 'credentials' : 'session');
+    if (status === 401) throw new ReaderError(publicRoute ? 'credentials' : foreign ? 'network' : 'session');
     const asset = /^\/api\/blobs\/([^/]+)(?:\/url)?$/.exec(route)?.[1];
     if (asset && ((status === 403 && detail === 'You do not have access to this attachment') ||
         (status === 404 && detail === 'Blob not found'))) {
@@ -191,9 +203,9 @@ export class Client {
         || (!!opts.query?.vaultId && /^\/api\/(folders|notes|files)$/.test(route));
       const confirmed = scoped && detail === 'Not a member of this vault' &&
         (code === undefined || code === 'not_a_member');
-      throw new ReaderError('denied', 1000, confirmed);
+      throw new ReaderError('denied', 1000, confirmed, undefined, foreign);
     }
-    if (status === 404) throw new ReaderError('missing');
+    if (status === 404) throw new ReaderError('missing', 1000, false, undefined, foreign);
     if (status === 410) throw new ReaderError('expired');
     if (status === 503 || status === 429) {
       throw new ReaderError('busy', status === 503 ? retryDelay(headers['retry-after']) : Infinity);
@@ -206,7 +218,7 @@ export class Client {
     try {
       reply = await this.request('/health', signal, { limit: 65536 });
     } catch (error) {
-      if (['missing', 'credentials', 'denied'].includes(problem(error).kind)) throw new ReaderError('network');
+      if (['missing', 'credentials', 'denied', 'limit'].includes(problem(error).kind)) throw new ReaderError('network');
       throw error;
     }
     const body = record(json(reply));

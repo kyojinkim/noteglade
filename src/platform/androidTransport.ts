@@ -29,7 +29,8 @@ export const androidTransport: Transport = async (options, signal) => {
       length += part.value.length;
       if (length > options.limit) {
         controller.abort();
-        throw new ReaderError('limit');
+        // Only a proxy sends an error page of this size.
+        throw new ReaderError(response.status === 200 ? 'limit' : 'network');
       }
       chunks.push(part.value);
     }

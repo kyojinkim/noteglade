@@ -4,7 +4,7 @@ import { Documents } from '../src/screens/Documents';
 import * as reader from '../src/viewers/Reader';
 import { Client, type Reply } from '../src/server/client';
 import { selectedHome, chooseHome } from '../src/storage/secrets';
-import { putItem, readSaved, savedItems, searchSaved, type SavedItem } from '../src/storage/library';
+import { putItem, readSaved, savedItems, searchSaved, setNotesPending, type SavedItem } from '../src/storage/library';
 import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import {
   choose, go, has, list, names, note, noteText, saved, screenPage, screens, send, tabs, tapNote, vault,
@@ -114,12 +114,13 @@ test('leaving Home before the reader mounts discards its unused opening snapshot
 
 test('a failed opening recheck is not replayed on retry', async () => {
   jest.mocked(savedItems).mockResolvedValueOnce([pendingHome]);
-  const api = mockServer(response({}, 500), response(snapshot), response(page(update('Retried live'))));
+  const api = mockServer(response({}, 500), response({}, 500), response(snapshot), response(page(update('Retried live'))));
   await render(<Documents {...common} initial={{ ...data, home: entry }} session={session(api)} />);
   await waitFor(() => expect(note().error).toBeTruthy());
   await tapNote('retry');
   await shown('Retried live');
-  expect(api.requests).toHaveLength(3);
+  // The failed read, the question whether the server is there, and the retry.
+  expect(api.requests).toHaveLength(4);
 });
 
 test('switching offline cancels the shared read and rejects its late snapshot', async () => {
@@ -193,29 +194,21 @@ test('offline tabs show only verified items, and one search finds their text wit
   expect(server.requests).toHaveLength(0);
 });
 
-test('reconnect covers the active offline page before verifying identity and hides an unavailable entry', async () => {
-  const offline = mockServer();
-  const live = mockServer(response({ ok: true, version: '0.1.0', features: ['bootstrap-only'] }),
-    response({ user: { id: credentials.account } }), response({ folders: [] }), response({ notes: [] }), response({ files: [] }));
+test('a reconnect hides an open entry that the new list no longer holds', async () => {
+  const offline = mockServer(), live = mockServer();
   jest.mocked(selectedHome).mockResolvedValue(entry.id);
   const pin = { entry, assets: [], checkedAt: 90, pending: false, partial: false, bytes: 99 };
-  jest.mocked(savedItems).mockResolvedValueOnce([pin]).mockResolvedValueOnce([{ ...pin, pending: true }]);
+  jest.mocked(savedItems).mockResolvedValueOnce([pin]).mockResolvedValueOnce([pin]);
   jest.mocked(readSaved).mockResolvedValueOnce({ content: 'Offline previously authorized', path: entry.path, checkedAt: 90 });
-  let done!: () => void;
-  const held = new Promise<void>(resolve => { done = resolve; });
-  const client = new Client(base, async (options, signal) => { await held; return live.send(options, signal); }, 'test-token');
   const root = await render(<Documents {...common} session={{ ...session(offline), offline: true }} />);
   await shown('Offline previously authorized');
-  await root.rerender(<Documents {...common} session={{ ...session(live), client }} />);
-  await waitFor(() => expect(screenPage('status').title).toBe('Checking access…'));
-  expect(has('ReaderNoteView')).toBe(false);
-  expect(live.requests).toHaveLength(0);
-  done();
+  await root.rerender(<Documents {...common} session={session(live)} initial={{ ...data, entries: [] }} />);
   await unavailable();
+  expect(has('ReaderNoteView')).toBe(false);
+  expect(setNotesPending).toHaveBeenCalledWith(expect.anything(), [entry.id]);
   await go('saved');
   expect(saved()).toMatchObject({ hidden: 1, rows: [] });
-  expect(offline.requests).toHaveLength(0);
-  expect(live.requests).toHaveLength(5);
+  expect([...offline.requests, ...live.requests]).toHaveLength(0);
 });
 
 test.each(['browse', 'gallery'] as const)('%s pull keeps rows until the replacement catalog is ready', async tab => {

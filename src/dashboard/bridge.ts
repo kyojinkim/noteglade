@@ -226,7 +226,7 @@ export class Bridge {
       throw new Error('Unsupported: ' + error.message);
     }
     const reason = problem(error);
-    const { kind } = reason;
+    const kind = reason.foreign ? 'network' : reason.kind;
     if (kind === 'session' || kind === 'denied' || kind === 'network') {
       this.close();
       if (reason instanceof AccessChanged) this.host.onAccessError?.(reason, reason.entries);

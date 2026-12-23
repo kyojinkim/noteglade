@@ -3,11 +3,11 @@ import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
-import { active, check, passing, problem, ReaderError, type Client } from '../server/client';
-import type { Session } from '../server/session';
+import { active, check, problem, ReaderError, refusing, type Client } from '../server/client';
+import { answers, type Session } from '../server/session';
 import { beginEntryCheck, denyAsset, denyVault } from './access';
 import {
-  hasAsset, knownVaultIds, markPending, openSaved, openVerified, putItem, readAsset, rememberVault,
+  hasAsset, knownVaultIds, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, rememberVault,
   savedItems, savedVaults, setPending,
   type Account, type SavedItem, type Scope, type StoredAsset,
 } from './library';
@@ -18,13 +18,13 @@ export function scopeFor({ base, account }: Account, vault: Vault): Scope {
   return { base, account, vault: vault.id };
 }
 
-// The server answered, but not with permission to read.
-const refused = ['denied', 'missing', 'deviceKey', 'version'];
-
 export async function listVaults(session: Session, signal: AbortSignal) {
   const { credentials } = session;
   if (session.offline) return savedVaults(credentials);
-  const items = await vaults(session.client, signal);
+  const items = await vaults(session.client, signal).catch(async error => {
+    if (!signal.aborted && refusing(problem(error))) await markAccountPending(credentials);
+    throw error;
+  });
   // Copies from a vault that is no longer listed wait until it is.
   const gone = (await knownVaultIds(credentials)).filter(id => !items.some(item => item.id === id));
   active(signal);
@@ -45,7 +45,7 @@ export async function loadCatalog(session: Session, vault: Vault, signal: AbortS
     if (!signal.aborted) {
       const reason = problem(error);
       if (reason.confirmed) await denyVault(scope, signal);
-      else if (refused.includes(reason.kind)) await markPending(scope);
+      else if (refusing(reason)) await markPending(scope);
     }
     throw error;
   }
@@ -178,6 +178,12 @@ export function pageAssets(access: Access, entry: Entry) {
   };
 }
 
+// A failure of one request leaves open whether the server is there at all.
+async function present({ client }: Access, reason: ReaderError, signal: AbortSignal) {
+  if (['network', 'timeout'].includes(reason.kind) && !await answers(client, signal)) throw reason;
+  active(signal);
+}
+
 // Keep temporary handles until the transaction has verified the complete selection.
 export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
   current?: Note | StoredAsset, publishText?: () => Promise<void>) {
@@ -217,25 +223,32 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
     let partial = false;
     const assets: StoredAsset[] = [];
     let manifest: Promise<Rows> | undefined;
+    async function add(asset: Asset) {
+      owned.push(asset);
+      remaining -= asset.size;
+      if (/\.css$/i.test(asset.path)) {
+        const bytes = Uint8Array.from(atob(await readAsset(asset.handle)), c => c.charCodeAt(0));
+        deps.addStylesheet(asset.path, new TextDecoder().decode(bytes));
+      }
+      assets.push(asset);
+    }
     for (const path of deps.paths) {
       guard.require();
       try {
         manifest ??= listing(client, 'blobs', scope.vault, signal);
-        const asset = await authorizedAsset(access, path, signal, deps.html, manifest, remaining);
-        owned.push(asset);
-        remaining -= asset.size;
-        if (/\.css$/i.test(path)) {
-          const bytes = Uint8Array.from(atob(await readAsset(asset.handle)), c => c.charCodeAt(0));
-          deps.addStylesheet(path, new TextDecoder().decode(bytes));
-        }
-        assets.push(asset);
+        await add(await authorizedAsset(access, path, signal, deps.html, manifest, remaining));
       } catch (error) {
         const reason = problem(error);
         if (reason.confirmed || ['session', 'cancelled', 'storage', 'version', 'deviceKey'].includes(reason.kind)) throw error;
-        // A lost connection must not replace a readable copy with a partial one.
-        if (previous && !previous.pending && passing(reason)) throw error;
-        partial = true;
         const old = previous?.assets.find(a => a.path === path);
+        if (previous && !previous.pending && !refusing(reason)) {
+          // Without a server the last copy stays whole. Otherwise the new text
+          // is stored, with the attachment as it was saved before.
+          await present(access, reason, signal);
+          const handle = old && !old.pending && old.size <= remaining ? await openSaved(scope, entry, path).catch(() => undefined) : undefined;
+          if (old && handle) { await add({ ...old, handle }); continue; }
+        }
+        partial = true;
         if (reason.revokedBlob) {
           await denyAsset(scope, reason.revokedBlob, signal);
           continue;
@@ -301,8 +314,11 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       }
       if (reason.kind === 'missing' && entry?.kind === 'file' && item.assets[0] &&
           await checkMissing(access, item.assets[0], signal)) await changed?.();
-      if (reason.confirmed || ['session', 'storage', 'network', 'timeout', 'busy'].includes(reason.kind)) throw error;
-      if (!reason.revokedBlob && refused.includes(reason.kind)) {
+      // A busy file host concerns one file. A busy server concerns every document.
+      if (reason.confirmed || reason.kind === 'session' || (reason.kind === 'busy' && entry?.kind !== 'file')) throw error;
+      // One document that fails must not keep the others from their check, unless the server is gone.
+      await present(access, reason, signal);
+      if (!reason.revokedBlob && refusing(reason)) {
         await setPending(access.scope, item.entry);
         await changed?.();
       }

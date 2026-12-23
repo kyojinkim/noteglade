@@ -1,4 +1,4 @@
-import { active, check, Client, ReaderError, type Server, type Transport } from './client';
+import { active, check, Client, passing, problem, ReaderError, type Server, type Transport } from './client';
 import { forget, remember, type Credentials } from '../storage/secrets';
 
 export interface Session {
@@ -9,6 +9,8 @@ export interface Session {
 
 // A network without a way to the server can leave a request open for much longer.
 export const PATIENCE = 5000;
+// While the server is away, or a document gets no answer from it, ask again this often.
+export const RETRY = 30_000;
 
 export async function signIn(server: Server, email: string, password: string, send: Transport, signal: AbortSignal): Promise<Session> {
   check(server.features.includes('bootstrap-only'), 'incompatible');
@@ -42,6 +44,18 @@ export async function within<T>(ms: number, signal: AbortSignal, task: (signal: 
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }
+}
+
+// Whether Baalda is there to say who may read what. Its probe alone also
+// succeeds when the server cannot read its data. An abort settles nothing.
+export async function answers(client: Client, signal: AbortSignal) {
+  try {
+    await within(PATIENCE, signal, async limit => {
+      await client.probe(limit);
+      await client.account(limit);
+    });
+  } catch (error) { return signal.aborted || !passing(problem(error)); }
+  return true;
 }
 
 export class Scope {

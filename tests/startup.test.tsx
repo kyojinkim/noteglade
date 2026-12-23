@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
 import * as Network from 'expo-network';
 import * as SplashScreen from 'expo-splash-screen';
 import App from '../App';
@@ -116,6 +116,38 @@ test.each(['network', 'timeout', 'busy'] as const)('a launch without an answer (
   await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
   expect(markAccountPending).not.toHaveBeenCalled();
   expect(forget).not.toHaveBeenCalled();
+});
+
+test('without an answer another vault does not take the place of the last one', async () => {
+  let answer!: () => void;
+  jest.mocked(restore).mockRejectedValueOnce(new ReaderError('network'))
+    .mockImplementationOnce(() => new Promise(resolve => { answer = () => resolve(session); }));
+  jest.mocked(lastVault).mockResolvedValue(data.vault.id);
+  jest.mocked(savedVaults).mockResolvedValue([other]);
+  jest.mocked(listVaults).mockImplementation(async owner => owner.offline ? [other] : [data.vault, other]);
+  await render(<App />);
+  await chooser();
+  expect(screenPage('vaults').vaults.map((vault: typeof other) => vault.name)).toEqual([other.name]);
+  expect(rememberLastVault).not.toHaveBeenCalled();
+  await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
+  await act(async () => { answer(); });
+  await screen.findByText('Opened Personal');
+});
+
+test('a launch opens the saved copies when the server stops after its first answer', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(savedVaults).mockResolvedValue([data.vault]);
+    jest.mocked(listVaults).mockResolvedValue([data.vault]);
+    jest.mocked(loadCatalog).mockImplementation((owner, vault, signal) => owner.offline ? Promise.resolve({ ...data, vault }) :
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new ReaderError('cancelled')))));
+    await render(<App />);
+    await act(async () => { await jest.advanceTimersByTimeAsync(9000); });
+    expect(screen.queryByText('Opened Personal')).toBeNull();
+    await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByText('Opened Personal')).toBeTruthy();
+    expect(loadCatalog).toHaveBeenCalledWith(expect.objectContaining({ offline: true }), data.vault, expect.anything());
+  } finally { jest.useRealTimers(); }
 });
 
 test('a launch without an answer or a saved copy asks for a connection', async () => {

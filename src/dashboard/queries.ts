@@ -310,7 +310,7 @@ export class Queries {
       if (request.kind === 'notes.read') {
         this.tracked.add(target.id);
         const note = await readNote(this.client, this.data, target, signal).catch(error => {
-          if (error instanceof ReaderError && !error.confirmed && (error.kind === 'denied' || error.kind === 'missing')) {
+          if (error instanceof ReaderError && !error.confirmed && !error.foreign && (error.kind === 'denied' || error.kind === 'missing')) {
             throw new AccessChanged([target]);
           }
           throw error;
@@ -324,9 +324,15 @@ export class Queries {
     if (current.unknownPaths.length) throw new Unsupported(changed);
     const vault = this.data.vault.id;
     for (const key of before.keys()) this.tracked.add(key);
-    const rows = request.kind === 'notes.search'
-      ? await this.client.search(vault, request.query, signal)
-      : await this.client.graph(vault, signal);
+    const rows = await (request.kind === 'notes.search'
+      ? this.client.search(vault, request.query, signal)
+      : this.client.graph(vault, signal)).catch(error => {
+      // An older server does not know the request. The page can go on without it.
+      if (error instanceof ReaderError && error.foreign && error.kind === 'missing') {
+        throw new Unsupported('This server doesn’t offer this to dashboards.');
+      }
+      throw error;
+    });
     const { allowed: after, unknownPaths } = await this.readable(signal, true);
     active(signal);
     // Counts and results computed across an access change must not survive.

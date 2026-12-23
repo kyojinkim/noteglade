@@ -6,7 +6,7 @@ import { openMedia, relativePath, resolveBlob } from '../src/reader/files';
 import { searchBodies } from '../src/search/bodies';
 import { matchNames } from '../src/search/words';
 import { catalog, listing } from '../src/server/catalog';
-import { Client, normalizeServer, PAGE_LIMIT } from '../src/server/client';
+import { Client, normalizeServer, PAGE_LIMIT, ReaderError } from '../src/server/client';
 import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import { expo } from '../app.json';
 
@@ -38,11 +38,24 @@ describe('server selection and read-only access', () => {
     expect(s.requests).toEqual([{ url: base + '/health', limit: 65536 }]);
   });
 
+  test('a page too large for the probe is no answer from the server', async () => {
+    const { signal } = new AbortController();
+    const client = new Client(base, async () => { throw new ReaderError('limit'); });
+    await expect(client.probe(signal)).rejects.toMatchObject({ kind: 'network' });
+  });
+
   test('does not follow a redirect or reinterpret proxy HTML as a session', async () => {
     const s = mockServer(response({}, 302), response(new TextEncoder().encode('<html>Login</html>')));
     await expect(s.client.login('user@test.invalid', 'fixture', s.signal)).rejects.toMatchObject({ kind: 'redirect' });
     await expect(s.client.account(s.signal)).rejects.toMatchObject({ kind: 'invalid' });
     expect(s.requests.map(r => r.url)).toEqual([base + '/api/auth/sign-in/email', base + '/api/auth/get-session']);
+  });
+
+  test('a sign-in that Baalda refuses with a code is not a connection problem', async () => {
+    const { client, signal } = mockServer(response({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }, 403),
+      response('<html>Sign in</html>', 403));
+    await expect(client.login('user@test.invalid', 'fixture', signal)).rejects.toMatchObject({ kind: 'denied', foreign: false });
+    await expect(client.login('user@test.invalid', 'fixture', signal)).rejects.toMatchObject({ foreign: true });
   });
 
   test('recognizes membership loss on vault reads even when the server omits the error code', async () => {
@@ -68,7 +81,7 @@ describe('server selection and read-only access', () => {
 
   test.each([[409, 'key_required', 'deviceKey'], [426, '', 'version'], [403, '', 'denied'], [401, '', 'session'],
     [404, '', 'missing']] as const)('stops on HTTP %s without fetching keys or another note', async (status, code, kind) => {
-    const s = mockServer(response(snapshot), response({ code }, status));
+    const s = mockServer(response(snapshot), response({ error: 'Refused', code }, status));
     await expect(read(s)).rejects.toMatchObject({ kind });
     expect(s.requests).toHaveLength(2);
     expect(s.requests.filter(r => r.body).map(r => r.body)).toEqual(['{"only":["doc-1"]}']);

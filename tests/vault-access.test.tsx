@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { Documents } from '../src/screens/Documents';
 import { VaultSwitch } from '../src/screens/VaultSwitch';
 import type { Catalog } from '../src/server/catalog';
-import type { Reply } from '../src/server/client';
+import { ReaderError, type Reply } from '../src/server/client';
+import { useCopies } from '../src/storage/Copies';
 import type { SavedItem } from '../src/storage/library';
 import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import { choose, go, list, note, noteText, offline as mockOffline, saved as savedPage, screenPage, send, tabs, tapNote, vault } from './native';
@@ -43,6 +44,27 @@ beforeEach(() => {
   });
 });
 afterEach(() => { jest.restoreAllMocks(); });
+
+test.each([
+  ['redirect', false], ['invalid', false], ['integrity', false], ['limit', false], ['expired', false], ['storage', false],
+  ['denied', true], ['missing', true], ['deviceKey', true], ['version', true],
+] as const)('a failed read (%s) blocks its copy only when the server refused it', async (kind, blocked) => {
+  const access = { scope: { base, account: 'reader', vault: data.vault.id }, data, client: mockServer().client, offline: false };
+  const { result } = await renderHook(() => useCopies({ access, items: saved, allowed: true, controller: new AbortController(),
+    checking: false, changed: jest.fn(), denied: jest.fn(), doubt: jest.fn(), expired: jest.fn() }));
+  await act(async () => { result.current.failed(entry, new ReaderError(kind)); });
+  expect(saved.map(item => item.pending)).toEqual([blocked]);
+});
+
+test('a phone without space for the name of the vault still opens it', async () => {
+  const store = mockOffline.getMockImplementation()!;
+  mockOffline.mockImplementation(async input => {
+    if (JSON.parse(input).op === 'remember') throw new Error('Full');
+    return store(input);
+  });
+  await render(<Documents {...common} session={session(mockServer())} />);
+  await homeless();
+});
 
 test('a successful online retry can show and cache a previously unavailable saved note', async () => {
   const api = mockServer(response({ ...snapshot, docs: 0 }), response(snapshot), response(page(update('Restored permitted text'))));
@@ -85,7 +107,7 @@ test('a proxy 403 while searching never erases downloads', async () => {
   await homeless();
   await go('search');
   await vault('search', 'query', 'meeting');
-  await waitFor(() => expect(list('results').error).toBe('You no longer have access to this item.'));
+  await waitFor(() => expect(list('results').error).toMatch('Could not reach the server'));
   expect(saved.map(item => item.entry)).toEqual([entry]);
 });
 

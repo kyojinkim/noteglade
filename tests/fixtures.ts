@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import type { Catalog, Entry } from '../src/server/catalog';
-import { Client, type Reply, type RequestOptions, type Transport } from '../src/server/client';
+import { Client, ReaderError, type Reply, type RequestOptions, type Transport } from '../src/server/client';
 
 export const base = 'https://notes.example.org:9443/Personal';
 export const entry: Entry = { kind: 'note', id: 'doc-1', path: 'Journée/Réunion.md', name: 'Réunion.md' };
@@ -41,12 +41,13 @@ export function response(value: unknown, status = 200, headers: Reply['headers']
   return { status, headers, bytes: value instanceof Uint8Array ? value : encoder.encode(JSON.stringify(value)) };
 }
 
-export function mockServer(...queue: Reply[]) {
+export function mockServer(...queue: (Reply | Promise<Reply> | ReaderError)[]) {
   const requests: RequestOptions[] = [];
   const send: Transport = async options => {
     requests.push(options);
     const reply = queue.shift();
     if (!reply) throw new Error('Unexpected network call');
+    if (reply instanceof ReaderError) throw reply;
     return reply;
   };
   return { client: new Client(base, send, 'test-token'), send, requests, signal: new AbortController().signal };

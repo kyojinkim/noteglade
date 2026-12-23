@@ -1,5 +1,5 @@
 import type { Catalog, Entry } from '../server/catalog';
-import { active, check, type ReaderError } from '../server/client';
+import { active, check, refusing, type ReaderError } from '../server/client';
 import {
   clearVault, revokeAsset, setNotesPending, setPending, type SavedItem, type Scope,
 } from './library';
@@ -80,10 +80,8 @@ export function holdNotes(scope: Scope, ids: string[], signal: AbortSignal) {
 export async function holdAccess(scope: Scope, entry: Entry, error: ReaderError, signal: AbortSignal) {
   if (error.confirmed) return denyVault(scope, signal);
   if (error.revokedBlob) return denyAsset(scope, error.revokedBlob, signal);
-  const held = holdsFor(signal);
-  if (['denied', 'missing', 'deviceKey', 'version'].includes(error.kind)) {
-    block(held, key(entry));
-  }
+  if (!refusing(error)) return;
+  block(holdsFor(signal), key(entry));
   await setPending(scope, entry);
 }
 

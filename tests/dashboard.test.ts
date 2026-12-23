@@ -154,12 +154,30 @@ test('losing a previously displayed note invalidates the page before another req
 });
 
 test.each([403, 404])('a targeted snapshot failure (%i) holds only the requested note', async status => {
-  const { host, bridge } = setup(false, notes, response({}, status));
+  const { host, bridge } = setup(false, notes, response({ error: 'Refused' }, status));
   const result = bridge.request('notes.read', entry.path);
   bridge.decide(true);
   await expect(result).rejects.toThrow();
   expect(host.onAccessError).toHaveBeenCalledWith(expect.objectContaining({ confirmed: false }), [entry]);
   expect(host.invalidate).toHaveBeenCalledWith('access');
+});
+
+test.each([['notes.search', { q: 'plan' }], ['graph.edges', undefined]])('a dashboard goes on when an older server does not know %s', async (method, params) => {
+  const { host, bridge } = setup(false, notes, response('404 Not Found', 404));
+  const result = bridge.request(method, params);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow('Unsupported');
+  expect(host.notice).toHaveBeenCalledTimes(1);
+  expect(host.invalidate).not.toHaveBeenCalled();
+});
+
+test.each([403, 404])('a page of a proxy (%i) holds no note', async status => {
+  const { host, bridge } = setup(false, notes, response('<html>Sign in</html>', status));
+  const result = bridge.request('notes.read', entry.path);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow();
+  expect(host.onAccessError).not.toHaveBeenCalled();
+  expect(host.invalidate).toHaveBeenCalledWith('network');
 });
 
 test('a confirmed vault denial still reaches the vault cleanup path', async () => {

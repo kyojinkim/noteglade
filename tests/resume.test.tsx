@@ -134,7 +134,7 @@ test('losing the vault closes every page', async () => {
 
 test('an expired session signs out on return', async () => {
   const expired = await openLinked();
-  fail = response({}, 401);
+  fail = response({ error: 'Authentication required' }, 401);
   await leave();
   await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
 });

@@ -5,7 +5,7 @@ import {
   authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
 import {
-  clearVault, hasAsset, knownVaultIds, markPending, openSaved, openVerified, putItem, readAsset, revokeAsset, savedItems, savedVaults, setPending,
+  clearVault, hasAsset, knownVaultIds, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, revokeAsset, savedItems, savedVaults, setPending,
   type SavedItem,
 } from '../src/storage/library';
 import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
@@ -14,7 +14,7 @@ jest.mock('../src/platform/io', () => ({ discard: jest.fn() }));
 jest.mock('../src/storage/library', () => ({
   clearVault: jest.fn(), hasAsset: jest.fn(), openSaved: jest.fn(), openVerified: jest.fn(), putItem: jest.fn(),
   readAsset: jest.fn(), rememberVault: jest.fn(), revokeAsset: jest.fn(), savedItems: jest.fn(),
-  savedVaults: jest.fn(), setPending: jest.fn(), markPending: jest.fn(), knownVaultIds: jest.fn(async () => []),
+  savedVaults: jest.fn(), setPending: jest.fn(), markPending: jest.fn(), markAccountPending: jest.fn(), knownVaultIds: jest.fn(async () => []),
 }));
 
 const credentials = { base, account: 'one', email: 'reader@example.org', token: 'secret' };
@@ -136,6 +136,7 @@ test('a page retries a failed listing, reuses a successful listing and never sha
   const session = access(server);
   const load = pageAssets(session, entry);
   jest.mocked(readAsset).mockResolvedValue('AA==');
+  jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
   await expect(load(image.relPath, server.signal)).rejects.toMatchObject({ kind: 'busy' });
   await expect(load(image.relPath, server.signal)).resolves.toMatchObject({ mime: 'image/png' });
   await expect(load(image.relPath, server.signal)).resolves.toMatchObject({ mime: 'image/png' });
@@ -218,7 +219,7 @@ test('reconnect prioritizes the open document, preserves a missing ID and reject
 });
 
 test('session failures and interrupted downloads cannot commit or purge a saved selection', async () => {
-  const server = mockServer(response({}, 401));
+  const server = mockServer(response({ error: 'Authentication required' }, 401));
   await expect(saveCopy(access(server), entry, server.signal, first, note)).rejects.toMatchObject({ kind: 'session' });
   const controller = new AbortController();
   controller.abort();
@@ -277,15 +278,76 @@ test('legacy repairs respect download preferences and unresolved images stay par
 test('a lost connection keeps the last complete copy, and only a refusal suspends it', async () => {
   const old = { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
   const copy = { ...first, assets: [old] };
-  const lost = mockServer(response({ blobs: [image] }), response({}, 502));
+  const lost = mockServer(response({ blobs: [image] }), response({}, 502), response({}, 502));
   await expect(saveCopy(access(lost), entry, lost.signal, copy, note)).rejects.toMatchObject({ kind: 'network' });
-  const gone = mockServer(response({}, 502));
+  const gone = mockServer(response({}, 502), response({}, 502));
   await expect(recheckSaved(access(gone), [copy], gone.signal)).rejects.toMatchObject({ kind: 'network' });
   expect(putItem).not.toHaveBeenCalled();
   expect(setPending).not.toHaveBeenCalled();
   const refusal = mockServer(response({ ...snapshot, docs: 0 }));
   await recheckSaved(access(refusal), [copy], refusal.signal);
   expect(setPending).toHaveBeenCalledWith(scope, entry);
+});
+
+const healthy = [response({ ok: true, features: ['bootstrap-only'] }), response({ user: { id: 'reader' } })];
+
+test('a document that fails does not keep the others from their check while the server answers', async () => {
+  const file = { ...first, entry: data.entries[2]! };
+  const blobs = response({ blobs: [{ ...image, docId: file.entry.id, relPath: file.entry.path }] });
+  const server = mockServer(response({}, 500), ...healthy, blobs, response({ direct: false }), response({ error: 'Storage is away' }, 503),
+    response(snapshot), response(page(update('second'), second.entry)));
+  await recheckSaved(access(server), [first, file, second], server.signal);
+  expect(jest.mocked(putItem).mock.calls.map(([, item, body]) => [item.id, body])).toEqual([[second.entry.id, 'second']]);
+  expect(setPending).not.toHaveBeenCalled();
+});
+
+test('a full phone ends neither the check of the other copies nor the use of the old ones', async () => {
+  jest.mocked(putItem).mockRejectedValueOnce(new ReaderError('storage'));
+  const server = mockServer(response(snapshot), response(page(update('one'))), response(snapshot), response(page(update('two'), second.entry)));
+  await recheckSaved(access(server), [first, second], server.signal);
+  expect(putItem).toHaveBeenCalledTimes(2);
+  expect(setPending).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['a vault without the plan', [response({ error: 'Needs a plan' }, 402)]],
+  ['a file host that lost it', [response({ direct: true, url: 'https://files.example.org/x' }), response('', 404)]],
+  ['a server error', [response({}, 500), ...healthy]],
+  ['a page in place of the file', [response({ direct: true, url: 'https://files.example.org/x' }), new ReaderError('integrity')]],
+])('new text is saved with the last copy of an attachment that fails (%s)', async (_, replies) => {
+  const old = { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
+  jest.mocked(openSaved).mockResolvedValue('last');
+  const server = mockServer(response({ blobs: [image] }), ...replies);
+  expect(await saveCopy(access(server), entry, server.signal, { ...first, assets: [old] }, note)).toBe(false);
+  expect(openSaved).toHaveBeenCalledWith(scope, entry, old.path);
+  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [{ ...old, handle: 'last' }], 100, false, true);
+  expect(discard).toHaveBeenCalledWith('last');
+  // Without a last copy of the file, the text is still saved.
+  const none = mockServer(response({ blobs: [image] }), ...replies);
+  expect(await saveCopy(access(none), entry, none.signal, first, note)).toBe(true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [], 100, true, true);
+});
+
+test('a file host that does not deliver blocks no copy', async () => {
+  const file = data.entries[2]!;
+  const server = mockServer(response({ blobs: [{ ...image, docId: file.id, relPath: file.path }] }),
+    response({ direct: true, url: 'https://files.example.org/x' }), response({}, 503));
+  await recheckSaved(access(server), [{ ...first, entry: file }], server.signal);
+  expect(server.requests).toHaveLength(3);
+  expect(setPending).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['<html>Sign in</html>', 403, false], ['<html>Upgrade</html>', 426, false], ['<html>Not here</html>', 404, false], [{}, 502, false], ['', 302, false],
+  [{ error: 'Unknown vault' }, 404, true], [{ error: 'No access' }, 403, true], [{ error: 'Update' }, 426, true],
+])('only Baalda itself can suspend the copies of a vault or an account (%j, HTTP %d)', async (body, status, blocks) => {
+  const session = (server: ReturnType<typeof mockServer>) => ({ credentials, client: server.client, server: { base, features: [] } });
+  const vault = mockServer(...Array.from({ length: 3 }, () => response(body, status)));
+  await expect(loadCatalog(session(vault), data.vault, vault.signal)).rejects.toThrow();
+  expect(markPending).toHaveBeenCalledTimes(Number(blocks));
+  const account = mockServer(response(body, status));
+  await expect(listVaults(session(account), account.signal)).rejects.toThrow();
+  expect(markAccountPending).toHaveBeenCalledTimes(Number(blocks));
 });
 
 test('copies from a vault that the server no longer lists are suspended', async () => {
