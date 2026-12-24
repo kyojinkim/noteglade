@@ -7,7 +7,8 @@ import { clearMedia, transfer } from './src/platform/io';
 import { active, Client, passing, problem, ReaderError, refusing, type Server } from './src/server/client';
 import type { Catalog, Vault } from './src/server/catalog';
 import { listVaults, loadCatalog } from './src/storage/downloads';
-import { clearAccount, knownVaultIds, markAccountPending, savedVaults } from './src/storage/library';
+import { suspendAccount } from './src/storage/access';
+import { clearAccount, knownVaultIds, savedVaults } from './src/storage/library';
 import { answers, PATIENCE, restore, RETRY, Scope, signIn, within, type Session } from './src/server/session';
 import { clearPreferences, forget, lastVault, rememberLastVault, savedSession, type Credentials } from './src/storage/secrets';
 import { Connect, SignIn, VaultChooser } from './src/screens/Connect';
@@ -85,8 +86,10 @@ function ReaderApp() {
       if (session && reason.kind === 'session') {
         expire(session);
       } else {
-        if (session && passing(reason)) await stranded(session, job.signal, vault);
+        const kept = session && passing(reason) ? await stranded(session, job.signal, vault) : [];
         if (!job.current()) return;
+        const { current } = destination;
+        if (kept.length && current.page === 'vaults' && !current.items.length) setRoute({ ...current, items: kept });
         setError(reason.message);
         setBusy(false);
       }
@@ -94,16 +97,23 @@ function ReaderApp() {
   }
 
   // A request for the vaults, or for the documents of one, is slow or got no
-  // answer. What is on this phone stays readable.
-  async function stranded(session: Session, signal: AbortSignal, vault?: Vault) {
-    if (session.offline) return;
+  // answer. What is on this phone stays readable. Gives the saved vaults to choose from when the server is
+  // there and only this answer is missing.
+  async function stranded(session: Session, signal: AbortSignal, vault?: Vault): Promise<Vault[]> {
+    if (session.offline) return [];
     const kept = await savedVaults(session.credentials).catch(() => []);
-    if (signal.aborted) return;
+    if (signal.aborted) return [];
     if (vault && kept.some(item => item.id === vault.id)) {
       const local = offlineSession(session.credentials);
       await run(async signal => ({ page: 'documents', session: local, data: await loadCatalog(local, vault, signal) }));
       void reconnectIfOnline();
-    } else if (kept.length && !await answers(session.client, signal) && !signal.aborted) unreachable();
+    } else if (kept.length) {
+      try {
+        if (await answers(session.client, signal)) return kept;
+        if (!signal.aborted) unreachable();
+      } catch { if (!signal.aborted) expire(session); }
+    }
+    return [];
   }
 
   function unreachable() {
@@ -112,10 +122,11 @@ function ReaderApp() {
   }
 
   function expire(session: Session) {
+    attempt.cancel();
     navigate(session.server.features.includes('bootstrap-only')
       ? { page: 'login', server: session.server, email: session.credentials.email }
       : { page: 'connect', initial: session.credentials.base });
-    void Promise.all([markAccountPending(session.credentials), forget(session.credentials)])
+    void Promise.all([suspendAccount(session.credentials), forget(session.credentials)])
       .catch(() => setError('Could not secure the old session. Please sign in again.'));
   }
 
@@ -171,7 +182,7 @@ function ReaderApp() {
       }
     } catch (failure) {
       if (problem(failure).kind !== 'session' || signal.aborted) throw failure;
-      await Promise.all([markAccountPending(credentials), forget(credentials)]);
+      await Promise.all([suspendAccount(credentials), forget(credentials)]);
       return { page: 'connect', initial: credentials.base };
     }
   }
@@ -216,7 +227,8 @@ function ReaderApp() {
         try { data = await loadCatalog(session, vault, job.signal); }
         catch (failure) {
           const next = current();
-          if (!next) throw failure;
+          // The end of the session concerns every vault.
+          if (!next || problem(failure).kind === 'session') throw failure;
           // The answer concerns a vault that is no longer open.
           if (next.page === 'documents' && next.data.vault.id !== id) { await reconnect(manual); return; }
           if (!refusing(problem(failure))) {
@@ -240,10 +252,15 @@ function ReaderApp() {
       }
     } catch (failure) {
       if (manual && from.page === 'vaults' && destination.current === from) setBusy(false);
-      if (!current()) return;
       const reason = problem(failure);
-      if (reason.kind === 'session') expire(from.session);
-      else if (refusing(reason)) navigate({ page: 'boot', credentials: from.session.credentials }, reason.message);
+      if (reason.kind === 'session') {
+        // It is over for every vault of this account, also for one that was opened from the server in the meantime.
+        const owner = destination.current;
+        if (job.current() && 'session' in owner && owner.session.credentials === from.session.credentials) expire(owner.session);
+        return;
+      }
+      if (!current()) return;
+      if (refusing(reason)) navigate({ page: 'boot', credentials: from.session.credentials }, reason.message);
       else if (manual) Alert.alert('Couldn’t reconnect', reason.message);
     } finally { attempts.current--; }
   }
@@ -359,6 +376,8 @@ function ReaderApp() {
       {
         text: 'Sign out', style: 'destructive',
         onPress: () => {
+          // A late refusal of this session must not reach the next one.
+          attempt.cancel();
           setRoute({ page: 'boot', credentials });
           void run(async () => {
             await clearPreferences(credentials, await knownVaultIds(credentials));

@@ -1,6 +1,7 @@
 import { requireNativeView } from 'expo';
 import { useLayoutEffect, useRef, type Ref } from 'react';
 import type { ViewProps } from 'react-native';
+import type { PageAsset } from '../storage/downloads';
 
 interface DocumentProps {
   path: string;
@@ -15,7 +16,7 @@ interface DocumentProps {
 }
 
 interface Props extends DocumentProps {
-  onAsset: (path: string, signal: AbortSignal) => Promise<{ mime: string; base64: string }>;
+  onAsset: (path: string, signal: AbortSignal) => Promise<PageAsset>;
   onRequest: (method: string, params: unknown) => Promise<unknown>;
   onError: (message: string) => void;
   onMove?: (position: number) => void;
@@ -40,12 +41,13 @@ const Native = requireNativeView<ViewProps & DocumentProps & {
 // change. Only the native lease knows how to route a reply to the original frame.
 export function Surface({ onAsset, onRequest, onError, onMove, ...document }: Props) {
   const view = useRef<Controls>(null);
-  const pending = useRef(new Map<string, AbortController>());
+  // A saved file can stand in while its request goes on. The request ends with the page.
+  const requests = useRef(new Map<string, AbortController>());
   useLayoutEffect(() => {
-    const requests = pending.current;
+    const { current } = requests;
     return () => {
-      for (const controller of requests.values()) controller.abort();
-      requests.clear();
+      for (const controller of current.values()) controller.abort();
+      current.clear();
     };
   }, [document.html, document.path]);
 
@@ -71,16 +73,17 @@ export function Surface({ onAsset, onRequest, onError, onMove, ...document }: Pr
     const target = view.current;
     if (!target) return;
     const controller = new AbortController();
-    pending.current.set(id, controller);
-    let asset;
+    requests.current.set(id, controller);
+    let asset: PageAsset;
     try {
       asset = await onAsset(path, controller.signal);
     } catch {
       // Fail only the missing or unauthorized subresource, never the entire page.
       asset = { mime: '', base64: '' };
-    } finally {
-      pending.current.delete(id);
     }
+    const done = () => { if (requests.current.get(id) === controller) requests.current.delete(id); };
+    if (asset.rest) void asset.rest.finally(done);
+    else done();
     if (!controller.signal.aborted && view.current === target) {
       await target.supply(id, asset.mime, asset.base64).catch(() => {
         if (view.current === target) onError('Dashboard disconnected.');
@@ -91,7 +94,7 @@ export function Surface({ onAsset, onRequest, onError, onMove, ...document }: Pr
   return <Native {...document} ref={view} style={{ flex: 1 }}
     onCommand={({ nativeEvent: e }) => void command(e.id, e.request)}
     onResource={({ nativeEvent: e }) => void resource(e.id, e.path)}
-    onCancel={({ nativeEvent }) => pending.current.get(nativeEvent.id)?.abort()}
+    onCancel={({ nativeEvent }) => requests.current.get(nativeEvent.id)?.abort()}
     onPosition={({ nativeEvent }) => onMove?.(nativeEvent.y)}
     onFailure={({ nativeEvent }) => onError(nativeEvent.message)} />;
 }

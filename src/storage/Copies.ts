@@ -3,8 +3,8 @@ import { Alert, Platform } from 'react-native';
 import type { Note } from '../reader/documents';
 import { keyOf, titleOf } from '../screens/library/model';
 import type { Entry } from '../server/catalog';
-import { active, passing, problem } from '../server/client';
-import { denyVault, holdAccess, holdNotes } from './access';
+import { active, closing, passing, problem } from '../server/client';
+import { denyVault, holdAccess, holdNotes, reconcileSaved, suspendVault } from './access';
 import { saveCopy, type Access } from './downloads';
 import { removeItem, savedItems, unpin, type SavedItem, type StoredAsset } from './library';
 
@@ -20,9 +20,17 @@ interface Copies {
   // An open document is still waiting for the server.
   waiting: (entry: Entry) => void;
   holdNotes: (entries: readonly Entry[]) => void;
+  // A dashboard got the whole list of notes. It counts like the one that the app loads.
+  listed: (notes: string[]) => void;
 }
 export const CopyContext = createContext<Copies | undefined>(undefined);
 export const AttachmentOwner = createContext<Entry | undefined>(undefined);
+
+// A copy keeps the path that it was saved with until the next check, also when its document has moved.
+export function copyOf(items: readonly SavedItem[] | undefined, entry: Entry): Entry {
+  const path = items?.find(item => keyOf(item.entry) === keyOf(entry))?.entry.path;
+  return path === undefined || path === entry.path ? entry : { ...entry, path };
+}
 
 export function useCopy(entry?: Entry, current?: Source) {
   const copies = useContext(CopyContext);
@@ -70,6 +78,11 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       if (!signal.aborted) await update();
     } catch { if (!signal.aborted) denied(); }
   }
+  function listed(notes: string[]) {
+    // The open documents and the marks follow the holds.
+    reconcileSaved(scope, 'note', notes.map(id => ({ kind: 'note', id })), signal)
+      .catch(() => { if (!signal.aborted) denied(); });
+  }
   async function failed(entry: Entry | undefined, error: unknown) {
     if (signal.aborted || offline) return;
     const reason = problem(error);
@@ -79,7 +92,10 @@ export function useCopies({ access, items, allowed, controller, changed, expired
         const cleanup = denyVault(scope, signal);
         denied();
         await cleanup;
-      } else if (entry && (reason.revokedBlob || find(entry) || running === keyOf(entry))) {
+      } else if (closing(reason)) {
+        await suspendVault(scope, reason.message);
+      } else if (entry) {
+        // Also without a copy, because its preview and its words for the search are on this phone.
         await holdAccess(scope, entry, reason, signal);
         if (!signal.aborted) await update();
       }
@@ -146,5 +162,5 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       { text: 'Cancel', style: 'cancel' },
     ]);
   }
-  return { access, items, allowed, working: running, manage, save, failed, waiting, holdNotes: holdDashboardNotes };
+  return { access, items, allowed, working: running, manage, save, failed, waiting, holdNotes: holdDashboardNotes, listed };
 }

@@ -9,6 +9,7 @@ import { directory, filters, folderOrders, galleryOrders, keyOf, leaf, titleOf, 
 import { rowKey } from './library/results';
 import { useLibrary, type LibraryProps } from './library/useLibrary';
 import { NativeScreen } from './Native';
+import type { SavedItem } from '../storage/library';
 
 export type Destination = 'home' | 'browse' | 'gallery' | 'saved' | 'settings' | 'search';
 type SearchScope = 'vault' | 'folder' | 'saved';
@@ -124,9 +125,21 @@ function usePage(props: LibraryProps, tree: ReturnType<typeof directory>, visibl
   return { snapshot, handle, folder: model.page.folder, history, goBack: () => missing ? model.showRoot() : model.ancestor(parent(model.page.folder)) };
 }
 
-export function HomeChooser({ library, active, close }: { library: LibraryProps; active: boolean; close: () => void }) {
+function useMarks(items: SavedItem[]) {
+  return useMemo(() => {
+    const marks = new Map<string, 'saved' | 'partial'>();
+    for (const { entry, pending, partial } of items) {
+      if (!pending) marks.set(keyOf(entry), partial ? 'partial' : 'saved');
+    }
+    return marks;
+  }, [items]);
+}
+
+export function HomeChooser({ library, items, active, close }: {
+  library: LibraryProps; items: SavedItem[]; active: boolean; close: () => void;
+}) {
   const tree = useMemo(() => directory(library.data.entries), [library.data.entries]);
-  const page = usePage(library, tree, true);
+  const page = usePage(library, tree, true, undefined, undefined, useMarks(items));
   const value = useMemo(() => ({ ...JSON.parse(page.snapshot) as object, kind: 'home' }), [page.snapshot]);
   return <NativeScreen page={value} act={(action, value) => {
     if (!active) return;
@@ -139,13 +152,7 @@ export function HomeChooser({ library, active, close }: { library: LibraryProps;
 export function VaultTabs({ library, downloads, selected, select, visited, active, visible, fullScreen, home, settings }: Props) {
   const { data } = library;
   const tree = useMemo(() => directory(data.entries), [data.entries]);
-  const marks = useMemo(() => {
-    const marks = new Map<string, 'saved' | 'partial'>();
-    for (const { entry, pending, partial } of downloads.items) {
-      if (!pending) marks.set(keyOf(entry), partial ? 'partial' : 'saved');
-    }
-    return marks;
-  }, [downloads.items]);
+  const marks = useMarks(downloads.items);
   const browse = usePage({ ...library, mode: 'browse', reset: visited.browse ?? 0, active: active && selected === 'browse' },
     tree, visible && visited.browse !== undefined, undefined, undefined, marks);
   const gallery = usePage({ ...library, mode: 'gallery', reset: visited.gallery ?? 0, active: active && selected === 'gallery' },
@@ -158,13 +165,13 @@ export function VaultTabs({ library, downloads, selected, select, visited, activ
   const savedSearch = searchScope === 'saved' || library.local ? downloads : undefined;
   const items = savedSearch?.items;
   // Use live catalog entries for both recent suggestions and hits, and drop
-  // moved, removed or unverified pins even while an old search is in flight.
+  // removed or unverified pins even while an old search is in flight.
   const searchTree = useMemo(() => {
     if (!items) return tree;
     const docs = new Map<string, Entry>();
     for (const { entry, pending } of items) {
       const current = tree.docs.get(keyOf(entry));
-      if (!pending && current?.path === entry.path) docs.set(keyOf(entry), current);
+      if (!pending && current) docs.set(keyOf(entry), current);
     }
     return { ...tree, docs };
   }, [items, tree]);

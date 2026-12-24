@@ -28,12 +28,13 @@ export function resolveBlob(data: Catalog, path: string, rows: Record<string, un
   const kind = presentation ? 'asset' : mediaKind(path);
   check(kind, 'media');
   const tree = data.entries.filter(item => item.path === path);
-  check(tree.length <= 1 && (!tree.length || tree[0]?.kind === 'file'), 'missing');
+  check(tree.length <= 1 && (!tree.length || tree[0]?.kind === 'file'), 'unlisted');
   const file = tree[0];
   const matches = rows.filter(blob => file ? blob.docId === file.id :
     path.startsWith('attachments/') && blob.docId === null && blob.relPath === path);
   const blob = matches[0];
-  check(blob && matches.length === 1 && (blob.status == null || blob.status === 'ready'), 'missing');
+  // During an upload the list can have no row for a file, or two. This is not a refusal.
+  check(blob && matches.length === 1 && (blob.status == null || blob.status === 'ready'), 'unlisted');
   const digest = field(blob.sha256).toLowerCase();
   check(/^[\da-f]{64}$/.test(digest), 'integrity');
   check(typeof blob.size === 'number' && Number.isSafeInteger(blob.size) && blob.size > 0, 'media');

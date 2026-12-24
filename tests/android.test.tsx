@@ -1,6 +1,6 @@
 import { BackHandler, Platform } from 'react-native';
 import { act as perform, render, waitFor } from '@testing-library/react-native';
-import { screenPage, send as act } from './native';
+import { note, screenPage, send as act } from './native';
 import { Connect } from '../src/screens/Connect';
 import { NativeNote } from '../src/viewers/NativeNote';
 import { data, entry, mockServer } from './fixtures';
@@ -40,16 +40,22 @@ test('Android Back closes the sample and releases its listener', async () => {
   }
 });
 
-test('Android identifies a replacement image before either file has loaded', async () => {
+test.each(['ios', 'android'] as const)('%s identifies a replacement image before either file has loaded', async os => {
   const original = Platform.OS;
   const props = { client: mockServer().client, data, path: entry.path, raw: false } as Parameters<typeof NativeNote>[0];
   try {
-    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
-    const page = (name: string) => <NativeNote {...props} content={`![photo](../attachments/${name}.png)`} />;
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
+    const page = (name: string) => <NativeNote {...props} text={{ content: `![photo](../attachments/${name}.png)`, checkedAt: 1, path: entry.path }} />;
+    const images = () => (os === 'ios' ? note() : screenPage('reader')).images;
     const shown = await render(page('first'));
-    expect(screenPage('reader').images).toEqual([{ path: 'attachments/first.png' }]);
+    expect(images()).toEqual([{ key: 'attachments/first.png' }]);
     await shown.rerender(page('second'));
-    expect(screenPage('reader').images).toEqual([{ path: 'attachments/second.png' }]);
+    expect(images()).toEqual([{ key: 'attachments/second.png' }]);
+    // The same path, from a copy without an ID and then from the list.
+    const photo = { kind: 'file' as const, id: 'photo', name: 'second.png', path: 'attachments/second.png' };
+    props.data = { ...data, entries: [...data.entries, photo] };
+    await shown.rerender(page('second'));
+    expect(images()).toEqual([{ key: 'file:photo' }]);
   } finally {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
   }

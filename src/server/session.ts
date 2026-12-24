@@ -48,13 +48,19 @@ export async function within<T>(ms: number, signal: AbortSignal, task: (signal: 
 
 // Whether Baalda is there to say who may read what. Its probe alone also
 // succeeds when the server cannot read its data. An abort settles nothing.
+// Throws when Baalda says that the session is over.
 export async function answers(client: Client, signal: AbortSignal) {
   try {
     await within(PATIENCE, signal, async limit => {
       await client.probe(limit);
       await client.account(limit);
     });
-  } catch (error) { return signal.aborted || !passing(problem(error)); }
+  } catch (error) {
+    if (signal.aborted) return true;
+    const reason = problem(error);
+    if (reason.kind === 'session') throw reason;
+    return !passing(reason);
+  }
   return true;
 }
 

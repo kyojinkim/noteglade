@@ -1,4 +1,4 @@
-import { active, check, field, id, problem, record, type Client, type Listing } from './client';
+import { active, check, field, id, problem, record, refusing, type Client, type Listing } from './client';
 
 export interface Vault { id: string; name: string; org?: string }
 export interface Entry {
@@ -7,9 +7,24 @@ export interface Entry {
 }
 export interface Catalog { vault: Vault; entries: Entry[]; home?: Entry }
 
-export async function listing(client: Client, name: Listing, vault: string | undefined, signal: AbortSignal) {
+// The IDs of the documents that the caller knows. One of them that is not in a list is taken for removed.
+type Known = () => Iterable<string> | Promise<Iterable<string>>;
+
+// A list in several pages is no snapshot: a document that moves between two requests can be in none of them.
+// So when it lacks a known document, a second reading decides. A document counts as listed if either one holds it.
+export async function listing(client: Client, name: Listing, vault: string | undefined, signal: AbortSignal, known?: Known) {
+  const first = await read(client, name, vault, signal);
+  if (!first.paged || !known) return first.rows;
+  // Without the known documents, for example on a phone that cannot read its storage, ask again.
+  const expected = await Promise.resolve().then(known).catch(() => undefined);
+  if (expected && [...expected].every(id => first.ids.has(id))) return first.rows;
+  const again = await read(client, name, vault, signal);
+  return [...again.rows, ...first.rows.filter(row => !again.ids.has(row.id as string))];
+}
+
+async function read(client: Client, name: Listing, vault: string | undefined, signal: AbortSignal) {
   const rows: Record<string, unknown>[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(), ids = new Set<string>();
   let after: string | undefined;
   for (let i = 0; i < 1000; i++) {
     active(signal);
@@ -20,9 +35,13 @@ export async function listing(client: Client, name: Listing, vault: string | und
       const row = record(item);
       const scope = row.vaultId ?? row.vault_id;
       check(!vault || scope == null || scope === vault);
+      // A list that changed while it was read can name an item twice, and lack another one.
+      const key = id(row.id);
+      check(!ids.has(key));
+      ids.add(key);
       rows.push(row);
     }
-    if (page.nextAfter == null) return rows;
+    if (page.nextAfter == null) return { rows, ids, paged: i > 0 };
     after = field(page.nextAfter);
     check(!seen.has(after));
     seen.add(after);
@@ -54,7 +73,7 @@ export function entryTime(row: Record<string, unknown>) {
   return Number.isFinite(time) ? time : undefined;
 }
 
-function entry(kind: Entry['kind'], row: Record<string, unknown>): Entry {
+export function entry(kind: Entry['kind'], row: Record<string, unknown>): Entry {
   const path = vaultPath(kind === 'note' ? row.relPath ?? row.rel_path : row.path);
   const entry: Entry = { kind, id: id(row.id), path, name: path.slice(path.lastIndexOf('/') + 1) };
   if (kind === 'note' && typeof row.title === 'string' && row.title.trim()) entry.title = row.title.trim();
@@ -76,22 +95,38 @@ export function mergeCatalog(old: Catalog, next: Catalog): Catalog {
   return { ...next, entries, home };
 }
 
-export async function catalog(client: Client, vault: Vault, signal: AbortSignal): Promise<Catalog> {
-  const [folders, notes, files, home] = await Promise.all([
-    listing(client, 'folders', vault.id, signal),
-    listing(client, 'notes', vault.id, signal),
-    listing(client, 'files', vault.id, signal),
+// One list can fail while another still brings the refusal of the vault. The refusal counts.
+async function together<T extends unknown[]>(...lists: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
+  try { return await Promise.all(lists); }
+  catch (error) {
+    const decides = (failure: unknown) => refusing(problem(failure)) || problem(failure).kind === 'session';
+    if (decides(error)) throw error;
+    throw await new Promise(resolve => {
+      for (const list of lists) list.catch(failure => { if (decides(failure)) resolve(failure); });
+      void Promise.allSettled(lists).then(() => resolve(error));
+    });
+  }
+}
+
+// Each complete list says which documents this reader may see, also when another list fails.
+type Listed = (kind: Entry['kind'], entries: Entry[]) => Promise<void>;
+
+export async function catalog(client: Client, vault: Vault, signal: AbortSignal, listed?: Listed,
+  known?: (kind: Entry['kind']) => ReturnType<Known>): Promise<Catalog> {
+  async function list(kind: Entry['kind'], name: Listing) {
+    const entries = (await listing(client, name, vault.id, signal, known && (() => known(kind)))).map(row => entry(kind, row));
+    await listed?.(kind, entries);
+    return entries;
+  }
+  const [folders, notes, files, home] = await together(
+    list('folder', 'folders'),
+    list('note', 'notes'),
+    list('file', 'files'),
     vault.org ? client.home(vault.org, signal).catch(error => {
       if (['missing', 'denied'].includes(problem(error).kind)) return undefined;
       throw error;
-    }) : undefined,
-  ]);
-  const entries = [
-    ...folders.map(row => entry('folder', row)),
-    ...notes.map(row => entry('note', row)),
-    ...files.map(row => entry('file', row)),
-  ];
-  const keys = new Set(entries.map(row => row.kind + ':' + row.id));
-  check(keys.size === entries.length);
+    }) : Promise.resolve(undefined),
+  );
+  const entries = [...folders, ...notes, ...files];
   return { vault, entries, home: entries.find(e => e.kind === 'note' && e.id === home) };
 }

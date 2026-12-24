@@ -2,15 +2,19 @@ import { discard } from '../src/platform/io';
 import { embedded, presentationMime } from '../src/reader/assets';
 import { ReaderError, type Reply } from '../src/server/client';
 import {
-  authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
+  authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, localFile, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
+import { beginEntryCheck, reconcileSaved, watchHolds, watchVault } from '../src/storage/access';
 import {
-  clearVault, hasAsset, knownVaultIds, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, revokeAsset, savedItems, savedVaults, setPending,
-  type SavedItem,
+  clearVault, hasAsset, knownVaultIds, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, rememberVault, revokeAsset, savedItems, savedVaults, setPending,
+  type SavedItem, type StoredAsset,
 } from '../src/storage/library';
-import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+import { lastVaultHome } from '../src/storage/secrets';
+import { documentAt, targetOf } from '../src/viewers/links';
+import { base, content, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 
 jest.mock('../src/platform/io', () => ({ discard: jest.fn() }));
+jest.mock('../src/storage/secrets', () => ({ lastVaultHome: jest.fn() }));
 jest.mock('../src/storage/library', () => ({
   clearVault: jest.fn(), hasAsset: jest.fn(), openSaved: jest.fn(), openVerified: jest.fn(), putItem: jest.fn(),
   readAsset: jest.fn(), rememberVault: jest.fn(), revokeAsset: jest.fn(), savedItems: jest.fn(),
@@ -24,7 +28,10 @@ const second = { ...first, entry: data.entries[1]! };
 const image = { id: 'image', sha256: 'a'.repeat(64), size: 32, relPath: 'attachments/test.png', docId: null };
 const note = { content, path: entry.path, checkedAt: 100 };
 const access = (server: ReturnType<typeof mockServer>) => ({ data, scope, client: server.client, offline: false });
-beforeEach(() => { jest.resetAllMocks(); });
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.mocked(lastVaultHome).mockResolvedValue(undefined);
+});
 
 test('a download only follows render assets including local stylesheets, never a linked file, API or SDK', () => {
   expect([...embedded(entry.path, content).paths]).toEqual(['attachments/test.png']);
@@ -39,15 +46,53 @@ test('a download only follows render assets including local stylesheets, never a
   }
 });
 
-test('a missing embedded image saves a searchable partial body and holds any old reference', async () => {
+test.each([true, false])('an unlisted image leaves its old reference as it was (held: %s) unless the server refuses the file', async pending => {
   const old = { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
+  const previous = { ...first, pending, assets: [old] };
+  jest.mocked(savedItems).mockResolvedValue([previous]);
+  jest.mocked(openSaved).mockResolvedValue(opened('last', old.blob, old.digest));
   const server = mockServer(response({ blobs: [] }), response('<html>Gateway login</html>', 403));
-  expect(await saveCopy(access(server), entry, server.signal, { ...first, assets: [old] }, note)).toBe(true);
-  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [{ ...old, pending: true }], 100, true, true);
+  expect(await saveCopy(access(server), entry, server.signal, previous, note)).toBe(pending);
+  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [pending ? { ...old, pending } : { ...old, handle: 'last' }], 100, pending, true);
   expect(server.requests.map(r => new URL(r.url).pathname)).toEqual([
     '/Personal/api/vaults/personal/blobs', '/Personal/api/blobs/image/url',
   ]);
   expect(revokeAsset).not.toHaveBeenCalled();
+  const gone = mockServer(response({ blobs: [] }), response({ error: 'Blob not found' }, 404));
+  expect(await saveCopy(access(gone), entry, gone.signal, previous, note)).toBe(true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [], 100, true, true);
+  expect(revokeAsset).toHaveBeenCalledWith(scope, old.blob);
+});
+
+test('a file that is briefly missing or twice in the list keeps its copy', async () => {
+  const file = data.entries[2]!, listed = { ...image, docId: file.id, relPath: file.path };
+  const copy: SavedItem = { ...first, entry: file, assets: [{ path: file.path, blob: 'pdf', digest: image.sha256, size: 32, kind: 'pdf' }] };
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  for (const blobs of [[], [listed, { ...listed, id: 'replaced' }], [{ ...listed, status: 'pending' }]]) {
+    const server = mockServer(response({ blobs }), response({ direct: false }));
+    await recheckSaved(access(server), [copy], server.signal);
+    expect(new URL(server.requests[1]!.url).pathname).toBe('/Personal/api/blobs/pdf/url');
+  }
+  expect(setPending).not.toHaveBeenCalled();
+  expect(revokeAsset).not.toHaveBeenCalled();
+});
+
+test('a refused version is deleted once', async () => {
+  const file = data.entries[2]!;
+  const copy: SavedItem = { ...first, entry: file, assets: [{ path: file.path, blob: 'pdf', digest: image.sha256, size: 32, kind: 'pdf' }] };
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  const server = mockServer(response({ blobs: [] }), response({ error: 'Blob not found' }, 404));
+  await recheckSaved(access(server), [copy], server.signal);
+  expect(jest.mocked(revokeAsset).mock.calls).toEqual([[scope, 'pdf']]);
+});
+
+test('a file that is opened from the phone after its reader closed is discarded', async () => {
+  const reader = new AbortController();
+  jest.mocked(hasAsset).mockResolvedValue(true);
+  jest.mocked(openVerified).mockImplementation(async () => { reader.abort(); return 'temporary'; });
+  const server = mockServer(response({ blobs: [image] }), response({ direct: false }));
+  await expect(authorizedAsset(access(server), { path: image.relPath }, reader.signal)).rejects.toMatchObject({ kind: 'cancelled' });
+  expect(discard).toHaveBeenCalledWith('temporary');
 });
 
 test('an authorized disk hit must match current blob, digest, scope, path and media kind', async () => {
@@ -60,7 +105,7 @@ test('an authorized disk hit must match current blob, digest, scope, path and me
   expect(server.requests[1]!.url).toContain('/blobs/image/url');
   expect(discard).toHaveBeenCalledWith('temporary');
   const rejected = mockServer(response({ blobs: [image] }), response({}, 403));
-  await expect(authorizedAsset(access(rejected), image.relPath, rejected.signal)).rejects.toMatchObject({ kind: 'denied' });
+  await expect(authorizedAsset(access(rejected), { path: image.relPath }, rejected.signal)).rejects.toMatchObject({ kind: 'denied' });
   expect(openVerified).toHaveBeenCalledTimes(1);
 });
 
@@ -99,8 +144,9 @@ test.each(['file', 'blob'])('a verified new PDF download can be saved again afte
   const current = { ...access(server), lease: server.signal };
   const reason = kind === 'file' ? new ReaderError('missing') : new ReaderError('denied', 1000, false, pdf.id);
   await holdAccess(scope, file, reason, server.signal);
+  expect(jest.mocked(setPending).mock.calls).toEqual(kind === 'file' ? [[scope, 'file', [file.id]]] : []);
   jest.spyOn(server.client, 'download').mockResolvedValue('new-pdf');
-  const verified = await authorizedAsset(current, file.path, server.signal);
+  const verified = await authorizedAsset(current, targetOf(file), server.signal);
   await saveCopy(current, file, server.signal, undefined, verified);
   expect(putItem).toHaveBeenCalledWith(scope, file, null, [verified], expect.any(Number), false, true);
 });
@@ -117,10 +163,10 @@ test('an earlier file transfer cannot be opened or cached after revocation and r
       resolve();
     })).mockResolvedValueOnce('new-pdf');
   });
-  const late = authorizedAsset(current, file.path, server.signal);
+  const late = authorizedAsset(current, targetOf(file), server.signal);
   await started;
   await holdAccess(scope, file, new ReaderError('denied', 1000, false, pdf.id), server.signal);
-  const fresh = await authorizedAsset(current, file.path, server.signal);
+  const fresh = await authorizedAsset(current, targetOf(file), server.signal);
   await cacheFile(current, fresh);
   finish('stale-pdf');
   await expect(late).rejects.toMatchObject({ kind: 'pending' });
@@ -137,31 +183,66 @@ test('a page retries a failed listing, reuses a successful listing and never sha
   const load = pageAssets(session, entry);
   jest.mocked(readAsset).mockResolvedValue('AA==');
   jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+  jest.mocked(savedItems).mockResolvedValue([]);
   await expect(load(image.relPath, server.signal)).rejects.toMatchObject({ kind: 'busy' });
   await expect(load(image.relPath, server.signal)).resolves.toMatchObject({ mime: 'image/png' });
   await expect(load(image.relPath, server.signal)).resolves.toMatchObject({ mime: 'image/png' });
-  await expect(pageAssets(session, entry)(image.relPath, server.signal)).rejects.toMatchObject({ kind: 'missing' });
+  await expect(pageAssets(session, entry)(image.relPath, server.signal)).rejects.toMatchObject({ kind: 'unlisted' });
   expect(server.requests.filter(r => new URL(r.url).pathname.endsWith('/blobs'))).toHaveLength(3);
   expect(discard).toHaveBeenCalledTimes(2);
 });
 
-test('a page keeps the file saved with it unless the server refuses it', async () => {
+test.each(['the same', 'another'])('a page keeps the file saved with it unless the server refuses %s version', async version => {
   jest.mocked(readAsset).mockResolvedValue('AA==');
-  jest.mocked(openSaved).mockResolvedValue('kept');
+  jest.mocked(openSaved).mockResolvedValue(opened('kept', version === 'the same' ? image.id : 'last'));
   const away = mockServer(response({}, 503));
   await expect(pageAssets(access(away), entry)(image.relPath, away.signal)).resolves.toMatchObject({ base64: 'AA==' });
   expect(openSaved).toHaveBeenCalledWith(scope, entry, image.relPath);
-  jest.mocked(openSaved).mockClear();
   const refused = mockServer(response({ blobs: [image] }), response({ error: 'Blob not found' }, 404));
-  await expect(pageAssets(access(refused), entry)(image.relPath, refused.signal)).rejects.toMatchObject({ kind: 'denied' });
+  const page = { failed: jest.fn(), given: jest.fn(), saved: jest.fn(), confirmed: jest.fn() };
+  const load = pageAssets(access(refused), entry)(image.relPath, refused.signal, page);
+  if (version === 'the same') {
+    await expect(load).rejects.toMatchObject({ kind: 'denied', revokedBlob: image.id });
+    expect(page.given).not.toHaveBeenCalled();
+    return;
+  }
+  await (await load).rest;
+  expect(page.given.mock.calls).toEqual([[['blob:last']]]);
+  expect(page.saved).toHaveBeenCalledWith(image.relPath);
+  // The refusal still counts for the version that it is about.
+  expect([...new Set(page.failed.mock.calls.flat())]).toEqual([expect.objectContaining({ revokedBlob: image.id })]);
+});
+
+test('a page that closes while its saved file is read still tells what the server refused', async () => {
+  const leave = new AbortController();
+  jest.mocked(openSaved).mockImplementation(async () => { leave.abort(); return opened('kept', image.id); });
+  const { client } = mockServer(response({ blobs: [image] }), response({ error: 'Blob not found' }, 404));
+  const page = { failed: jest.fn(), given: jest.fn(), saved: jest.fn(), confirmed: jest.fn() };
+  await expect(pageAssets({ ...access({ client } as never), client }, entry)(image.relPath, leave.signal, page)).rejects.toBeTruthy();
+  expect(page.failed).toHaveBeenCalledWith(expect.objectContaining({ revokedBlob: image.id }));
+});
+
+test('a refusal of the page itself does not bring its saved file', async () => {
+  jest.mocked(readAsset).mockResolvedValue('AA==');
+  jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+  const refused = mockServer(response({ error: 'Unknown vault' }, 404));
+  await expect(pageAssets(access(refused), entry)(image.relPath, refused.signal)).rejects.toMatchObject({ kind: 'vault' });
   expect(openSaved).not.toHaveBeenCalled();
+});
+
+test('a full disk leaves the copy of a note as it is', async () => {
+  const saved = { ...first, assets: [{ path: image.relPath, blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const }] };
+  jest.mocked(openSaved).mockRejectedValue(new ReaderError('storage'));
+  const server = mockServer(response({ blobs: [image] }), response({ direct: false }), new ReaderError('media'));
+  await expect(saveCopy(access(server), entry, server.signal, saved, note)).rejects.toMatchObject({ kind: 'storage' });
+  expect(putItem).not.toHaveBeenCalled();
 });
 
 test('a page uses the file saved with it while the server is slow', async () => {
   jest.useFakeTimers();
   try {
     jest.mocked(readAsset).mockResolvedValue('AA==');
-    jest.mocked(openSaved).mockResolvedValue('kept');
+    jest.mocked(openSaved).mockResolvedValue(opened('kept'));
     let finish = (_: Reply) => {};
     const server = mockServer(response({ blobs: [image] }), response({ direct: false }), new Promise<Reply>(resolve => { finish = resolve; }));
     const load = pageAssets(access(server), entry)(image.relPath, server.signal);
@@ -182,20 +263,71 @@ test.each([
   jest.useFakeTimers();
   try {
     jest.mocked(readAsset).mockImplementation(async handle => handle === 'newer' ? 'BB==' : 'AA==');
-    jest.mocked(openSaved).mockResolvedValue('kept');
+    jest.mocked(openSaved).mockResolvedValue(opened('kept'));
     let finish = (_: Reply) => {};
     const server = mockServer(response({ blobs: [image] }), new Promise<Reply>(resolve => { finish = resolve; }),
       { ...response(new Uint8Array()), handle });
-    const page = { failed: jest.fn(), old: jest.fn() };
+    const page = { failed: jest.fn(), given: jest.fn(), saved: jest.fn(), confirmed: jest.fn() };
     const load = pageAssets(access(server), entry)(image.relPath, server.signal, page);
     await jest.advanceTimersByTimeAsync(5000);
     await expect(load).resolves.toMatchObject({ base64: 'AA==' });
-    expect(page.old.mock.calls).toEqual([[image.relPath, true]]);
+    expect(page.saved.mock.calls).toEqual([[image.relPath]]);
+    expect(page.given.mock.calls).toEqual([[['blob:last']]]);
     finish(reply);
     await jest.advanceTimersByTimeAsync(0);
-    expect(page.old.mock.lastCall).toEqual([image.relPath, old]);
+    expect(page.confirmed.mock.calls).toEqual(old ? [] : [[image.relPath]]);
     expect(page.failed.mock.calls).toEqual(handle === 'none' ? [[expect.objectContaining({ kind: 'denied', revokedBlob: image.id })]] : []);
   } finally { jest.useRealTimers(); }
+});
+
+test('a page waits for the server when its saved file cannot be read', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(readAsset).mockImplementation(async handle => {
+      if (handle === 'kept') throw new ReaderError('storage');
+      return 'BB==';
+    });
+    jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+    let finish = (_: Reply) => {};
+    const server = mockServer(response({ blobs: [image] }), response({ direct: false }), new Promise<Reply>(resolve => { finish = resolve; }));
+    const page = { failed: jest.fn(), given: jest.fn(), saved: jest.fn(), confirmed: jest.fn() }, done = jest.fn();
+    const load = pageAssets(access(server), entry)(image.relPath, server.signal, page).finally(done);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(discard).toHaveBeenCalledWith('kept');
+    expect(done).not.toHaveBeenCalled();
+    finish({ ...response(new Uint8Array()), handle: 'late' });
+    await expect(load).resolves.toEqual({ mime: 'image/png', base64: 'BB==' });
+    expect(page.saved).not.toHaveBeenCalled();
+    expect(page.given.mock.calls).toEqual([[['blob:' + image.id]]]);
+  } finally { jest.useRealTimers(); }
+});
+
+test('a page does not get a saved file that the server refuses while it is read', async () => {
+  const lease = new AbortController();
+  jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+  jest.mocked(readAsset).mockImplementation(async () => {
+    await holdAccess(scope, entry, new ReaderError('denied', 1000, false, 'last'), lease.signal);
+    return 'AA==';
+  });
+  const server = mockServer(response({}, 503));
+  await expect(pageAssets({ ...access(server), lease: lease.signal }, entry)(image.relPath, server.signal)).rejects.toThrow();
+  expect(discard).toHaveBeenCalledWith('kept');
+});
+
+test.each([new ReaderError('denied', 1000, false, image.id), new ReaderError('missing')])('a page does not get a file from the server that another request finds refused while it is read (%s)', async reason => {
+  const file = { ...data.entries[2]!, id: 'photo', path: image.relPath };
+  const lease = new AbortController();
+  jest.mocked(readAsset).mockImplementation(async () => {
+    await holdAccess(scope, file, reason, lease.signal);
+    return 'AA==';
+  });
+  const server = mockServer(response({ blobs: [{ ...image, docId: file.id }] }), response({ direct: false }), { ...response(new Uint8Array()), handle: 'fresh' });
+  const page = { failed: jest.fn(), given: jest.fn(), saved: jest.fn(), confirmed: jest.fn() };
+  await expect(pageAssets({ ...access(server), data: { ...data, entries: [entry, file] }, lease: lease.signal }, entry)(image.relPath, server.signal, page))
+    // Only the request that brought the refusal deletes the version.
+    .rejects.toMatchObject({ kind: 'pending', revokedBlob: undefined });
+  expect(page.given).not.toHaveBeenCalled();
+  expect(discard).toHaveBeenCalledWith('fresh');
 });
 
 test('cancelling the first resource does not cancel the shared listing for another resource', async () => {
@@ -217,6 +349,8 @@ test('cancelling the first resource does not cancel the shared listing for anoth
 
 test('the last cancellation aborts a listing and its late failure cannot evict a replacement', async () => {
   const server = mockServer(response({ blobs: [] }));
+  jest.mocked(savedItems).mockResolvedValue([]);
+  jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
   let fail!: (error: Error) => void;
   const list = jest.spyOn(server.client, 'list').mockImplementationOnce(() =>
     new Promise((_, reject) => { fail = reject; }));
@@ -227,14 +361,14 @@ test('the last cancellation aborts a listing and its late failure cannot evict a
   a.abort();
   const stillRunning = !shared.aborted;
   b.abort();
-  const replacement = expect(load('c.css', server.signal)).rejects.toMatchObject({ kind: 'missing' });
+  const replacement = expect(load('c.css', server.signal)).rejects.toMatchObject({ kind: 'unlisted' });
   fail(new ReaderError('network'));
   await replacement;
   const cancelled = { status: 'rejected', reason: { kind: 'cancelled' } };
   await expect(earlier).resolves.toMatchObject([cancelled, cancelled]);
   expect(stillRunning).toBe(true);
   expect(shared.aborted).toBe(true);
-  await expect(load('d.css', server.signal)).rejects.toMatchObject({ kind: 'missing' });
+  await expect(load('d.css', server.signal)).rejects.toMatchObject({ kind: 'unlisted' });
   expect(list).toHaveBeenCalledTimes(2);
 });
 
@@ -245,7 +379,7 @@ test('offline relaunch filters pending copies and only opens assets attached to 
   jest.mocked(savedItems).mockResolvedValue([first, { ...second, pending: true }]);
   expect(await listVaults(session, server.signal)).toEqual([data.vault]);
   expect((await loadCatalog(session, data.vault, server.signal)).entries).toEqual([entry]);
-  jest.mocked(openSaved).mockResolvedValue('protected');
+  jest.mocked(openSaved).mockResolvedValue(opened('protected'));
   jest.mocked(readAsset).mockResolvedValue('AA==');
   const load = pageAssets(session, entry);
   await expect(load('theme.css', server.signal)).resolves.toEqual({ mime: 'text/css', base64: 'AA==' });
@@ -264,7 +398,7 @@ test('reconnect prioritizes the open document, preserves a missing ID and reject
   expect(putItem).toHaveBeenCalledTimes(1);
   expect(clearVault).not.toHaveBeenCalled();
   await holdAccess(scope, entry, new ReaderError('denied'), server.signal);
-  expect(setPending).toHaveBeenCalledWith(scope, entry);
+  expect(setPending).toHaveBeenCalledWith(scope, 'note', [entry.id]);
   expect(clearVault).not.toHaveBeenCalled();
   const denied = mockServer(response({ code: 'not_a_member', error: 'Not a member of this vault' }, 403));
   await expect(recheckSaved(access(denied), [first], denied.signal)).rejects.toMatchObject({ confirmed: true });
@@ -281,13 +415,31 @@ test('session failures and interrupted downloads cannot commit or purge a saved 
   expect(clearVault).not.toHaveBeenCalled();
 });
 
+test('the refusal of a newer version during the check of a file leaves the saved version readable', async () => {
+  const file = data.entries[2]!;
+  const pdf: SavedItem = { ...first, entry: file, assets: [{ path: file.path, blob: 'old', digest: 'b'.repeat(64), size: 32, kind: 'pdf' }] };
+  const server = mockServer(response({ blobs: [{ ...image, docId: file.id, relPath: file.path }] }));
+  // Another request brings it while the file is on its way.
+  jest.spyOn(server.client, 'download').mockImplementation(async () => {
+    await holdAccess(scope, file, new ReaderError('denied', 1000, false, image.id), server.signal);
+    return 'new-pdf';
+  });
+  const changed = jest.fn(async () => {});
+  await recheckSaved(access(server), [pdf], server.signal, undefined, changed);
+  expect(revokeAsset).toHaveBeenCalledTimes(1);
+  expect(revokeAsset).toHaveBeenCalledWith(scope, image.id);
+  expect(setPending).not.toHaveBeenCalled();
+  expect(putItem).not.toHaveBeenCalled();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
 test('a vault denial blocks new writes from that check, including a late ordinary cache write', async () => {
   const server = mockServer();
   const current = { ...access(server), lease: server.signal };
   await holdAccess(scope, entry, new ReaderError('denied', 1000, true), server.signal);
   await cacheFile(current, { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' });
   await expect(saveCopy(current, entry, server.signal, undefined, { ...note, content: 'late' }))
-    .rejects.toMatchObject({ kind: 'denied' });
+    .rejects.toMatchObject({ kind: 'pending' });
   expect(putItem).not.toHaveBeenCalled();
   expect(clearVault).toHaveBeenCalledTimes(1);
 });
@@ -296,6 +448,7 @@ test('a vault denial during the fallback check of a listed PDF invalidates the w
   const file = data.entries[2]!;
   const pdf: SavedItem = { ...first, entry: file, pending: true,
     assets: [{ path: file.path, blob: 'pdf', digest: image.sha256, size: 32, kind: 'pdf' }] };
+  jest.mocked(savedItems).mockResolvedValue([pdf]);
   const server = mockServer(response({ blobs: [] }), response({ error: 'Not a member of this vault' }, 403));
   await expect(recheckSaved(access(server), [pdf], server.signal)).rejects.toMatchObject({ confirmed: true });
   expect(clearVault).toHaveBeenCalledWith(scope);
@@ -339,7 +492,19 @@ test('a lost connection keeps the last complete copy, and only a refusal suspend
   expect(setPending).not.toHaveBeenCalled();
   const refusal = mockServer(response({ ...snapshot, docs: 0 }));
   await recheckSaved(access(refusal), [copy], refusal.signal);
-  expect(setPending).toHaveBeenCalledWith(scope, entry);
+  expect(setPending).toHaveBeenCalledWith(scope, 'note', [entry.id]);
+});
+
+test('a note that moved keeps the image saved with it when the server does not give the image', async () => {
+  const old = { blob: 'last', digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
+  const before = { ...entry, path: 'Before/Réunion.md' };
+  jest.mocked(openSaved).mockImplementation(async (_, holder) => {
+    if (holder.path !== before.path) throw new ReaderError('missing');
+    return opened('kept');
+  });
+  const server = mockServer(response({ blobs: [image] }), response({ error: 'Internal error' }, 500), ...healthy);
+  expect(await saveCopy(access(server), entry, server.signal, { ...first, entry: before, assets: [old] }, note)).toBe(false);
+  expect(jest.mocked(putItem).mock.calls[0]![3]).toMatchObject([{ blob: 'last', path: old.path }]);
 });
 
 const healthy = [response({ ok: true, features: ['bootstrap-only'] }), response({ user: { id: 'reader' } })];
@@ -369,11 +534,11 @@ test.each([
   ['a page in place of the file', [response({ direct: true, url: 'https://files.example.org/x' }), new ReaderError('integrity')]],
 ])('new text is saved with the last copy of an attachment that fails (%s)', async (_, replies) => {
   const old = { blob: image.id, digest: image.sha256, path: image.relPath, size: 32, kind: 'image' as const };
-  jest.mocked(openSaved).mockResolvedValue('last');
+  jest.mocked(openSaved).mockResolvedValue(opened('last', old.blob, old.digest));
   const server = mockServer(response({ blobs: [image] }), ...replies);
   expect(await saveCopy(access(server), entry, server.signal, { ...first, assets: [old] }, note)).toBe(false);
   expect(openSaved).toHaveBeenCalledWith(scope, entry, old.path);
-  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [{ ...old, handle: 'last' }], 100, false, true);
+  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [{ ...old, ...opened('last', old.blob, old.digest) }], 100, false, true);
   expect(discard).toHaveBeenCalledWith('last');
   // Without a last copy of the file, the text is still saved.
   const none = mockServer(response({ blobs: [image] }), ...replies);
@@ -392,15 +557,165 @@ test('a file host that does not deliver blocks no copy', async () => {
 
 test.each([
   ['<html>Sign in</html>', 403, false], ['<html>Upgrade</html>', 426, false], ['<html>Not here</html>', 404, false], [{}, 502, false], ['', 302, false],
-  [{ error: 'Unknown vault' }, 404, true], [{ error: 'No access' }, 403, true], [{ error: 'Update' }, 426, true],
+  [{ error: 'Unknown vault' }, 404, true], [{ error: 'not_member' }, 403, true], [{ error: 'Update', code: 'client_outdated' }, 426, true], [{ error: 'Upgrade required' }, 426, false],
+  [{ error: 'Sign in to gateway' }, 403, false], [{ error: 'Sign in to gateway' }, 404, false], [{ error: 'Sign in to gateway' }, 401, false],
 ])('only Baalda itself can suspend the copies of a vault or an account (%j, HTTP %d)', async (body, status, blocks) => {
   const session = (server: ReturnType<typeof mockServer>) => ({ credentials, client: server.client, server: { base, features: [] } });
-  const vault = mockServer(...Array.from({ length: 3 }, () => response(body, status)));
+  const vault = mockServer(...Array.from({ length: 6 }, () => response(body, status)));
+  const closed = jest.fn(), release = watchVault(scope, new AbortController().signal, closed);
   await expect(loadCatalog(session(vault), data.vault, vault.signal)).rejects.toThrow();
   expect(markPending).toHaveBeenCalledTimes(Number(blocks));
-  const account = mockServer(response(body, status));
+  // The vault can be open with another session.
+  expect(closed).toHaveBeenCalledTimes(Number(blocks));
+  release();
+  const account = mockServer(response(body, status), response(body, status));
   await expect(listVaults(session(account), account.signal)).rejects.toThrow();
   expect(markAccountPending).toHaveBeenCalledTimes(Number(blocks));
+});
+
+test.each([
+  ['a list without it', { vaults: [{ id: 'other', name: 'Other' }] }, 200, true, 0], ['a list with it', { vaults: [data.vault] }, 200, false, 0],
+  ['a refusal of the account', { error: 'Update', code: 'client_outdated' }, 426, true, 1], ['no answer', {}, 502, false, 0],
+])('%s ends the work of the open vault before its copies are suspended', async (_, body, status, ends, account) => {
+  const order: string[] = [];
+  jest.mocked(knownVaultIds).mockResolvedValue([data.vault.id]);
+  jest.mocked(markPending).mockImplementation(async () => { order.push('suspended'); return null as never; });
+  jest.mocked(markAccountPending).mockImplementation(async () => { order.push('suspended'); return null as never; });
+  const closed = jest.fn(() => { order.push('closed'); }), stranger = jest.fn();
+  const release = [watchVault(scope, new AbortController().signal, closed), watchVault({ ...scope, account: 'two' }, new AbortController().signal, stranger)];
+  const server = mockServer(response(body, status), response(body, status));
+  await listVaults({ credentials, client: server.client, server: { base, features: [] } }, server.signal).catch(() => {});
+  expect(order).toEqual(ends ? ['closed', 'suspended'] : []);
+  expect(markAccountPending).toHaveBeenCalledTimes(account);
+  expect(stranger).not.toHaveBeenCalled();
+  for (const end of release) end();
+});
+
+test('what the server said about a vault or a document counts also when nobody waits for the list any more', async () => {
+  const leave = new AbortController();
+  jest.mocked(knownVaultIds).mockImplementation(async () => { leave.abort(); return ['removed']; });
+  const list = mockServer(response({ vaults: [data.vault] }));
+  const session = (server: ReturnType<typeof mockServer>) => ({ credentials, client: server.client, server: { base, features: [] } });
+  await expect(listVaults(session(list), leave.signal)).rejects.toMatchObject({ kind: 'cancelled' });
+  expect(markPending).toHaveBeenCalledWith({ ...scope, vault: 'removed' });
+  const close = new AbortController();
+  jest.mocked(savedItems).mockImplementation(async () => { close.abort(); return [first, second]; });
+  const documents = mockServer(response({ folders: [] }), response({ notes: [{ id: second.entry.id, rel_path: second.entry.path }] }), response({ files: [] }));
+  await expect(loadCatalog(session(documents), data.vault, close.signal)).rejects.toMatchObject({ kind: 'cancelled' });
+  expect(setPending).toHaveBeenCalledWith(scope, 'note', [entry.id]);
+});
+
+test('a late answer cannot bring back the copy of a document that a newer list no longer holds', async () => {
+  jest.mocked(savedItems).mockResolvedValue([first, second]);
+  const server = mockServer(response({ folders: [] }), response({ notes: [{ id: second.entry.id, rel_path: second.entry.path }] }), response({ files: [] }));
+  const gone = beginEntryCheck(server.signal, entry), listed = beginEntryCheck(server.signal, second.entry);
+  await loadCatalog({ credentials, client: server.client, server: { base, features: [] } }, data.vault, server.signal);
+  expect([gone.available(), listed.available()]).toEqual([false, true]);
+});
+
+test.each(['notes', 'files'])('a complete list of %s counts although another one fails', async kind => {
+  const file = { ...first, entry: data.entries[2]! };
+  jest.mocked(savedItems).mockResolvedValue([first, file]);
+  const failure = response({ error: 'Internal error' }, 502);
+  const { client, signal } = mockServer(response({ folders: [] }), kind === 'notes' ? response({ notes: [] }) : failure,
+    kind === 'files' ? response({ files: [] }) : failure);
+  await expect(loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal)).rejects.toMatchObject({ kind: 'network' });
+  expect(jest.mocked(setPending).mock.calls).toEqual([kind === 'notes' ? [scope, 'note', [entry.id]] : [scope, 'file', [file.entry.id]]]);
+});
+
+test('the refusal of the organization is that of its vault, also when the lists fail', async () => {
+  const failure = response({ error: 'Internal error' }, 502);
+  const load = ({ client, signal }: ReturnType<typeof mockServer>) =>
+    loadCatalog({ credentials, client, server: { base, features: [] } }, { ...data.vault, org: 'org' }, signal);
+  await expect(load(mockServer(failure, failure, failure, response({ error: 'Not Found' }, 404)))).rejects.toMatchObject({ kind: 'network' });
+  expect(markPending).not.toHaveBeenCalled();
+  await expect(load(mockServer(failure, failure, failure, response({ error: 'not_member' }, 404)))).rejects.toMatchObject({ kind: 'vault' });
+  expect(markPending).toHaveBeenCalledWith(scope);
+});
+
+test('a list that names a vault twice suspends no other vault', async () => {
+  jest.mocked(knownVaultIds).mockResolvedValue(['removed']);
+  const closed = jest.fn(), end = watchVault({ ...scope, vault: 'removed' }, new AbortController().signal, closed, () => []);
+  const { client, signal } = mockServer(response({ vaults: [data.vault], nextAfter: 'next' }), response({ vaults: [data.vault] }));
+  await expect(listVaults({ credentials, client, server: { base, features: [] } }, signal)).rejects.toMatchObject({ kind: 'invalid' });
+  end();
+  expect(closed).not.toHaveBeenCalled();
+  expect(markPending).not.toHaveBeenCalled();
+});
+
+test('a list that names a document twice says nothing about the others', async () => {
+  jest.mocked(savedItems).mockResolvedValue([first]);
+  const twice = { id: second.entry.id, rel_path: second.entry.path };
+  const { client, signal } = mockServer(response({ folders: [] }), response({ notes: [twice, twice] }), response({ files: [] }));
+  await expect(loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal)).rejects.toMatchObject({ kind: 'invalid' });
+  expect(setPending).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['moved while the list was read', true, 0], ['is gone', false, 1], ['is there', true, 0],
+])('a list in several pages is read again before a saved document that %s counts as removed', async (how, found, held) => {
+  jest.mocked(savedItems).mockResolvedValue([first]);
+  const row = (id: string, path: string) => ({ id, rel_path: path }), kept = row(entry.id, 'A/Plan.md');
+  const pages = (start: object[]) => [response({ notes: [...start, row('a', 'M/0999.md')], nextAfter: 'M/0999.md' }), response({ notes: [row('z', 'Z/Last.md')] })];
+  const [one, two] = pages(how === 'is there' ? [kept] : []), again = how === 'is there' ? [] : pages(found ? [kept] : []);
+  const { client, signal, requests } = mockServer(response({ folders: [] }), one!, response({ files: [] }), two!, ...again);
+  const listed = await loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal);
+  expect(requests).toHaveLength(4 + again.length);
+  expect(jest.mocked(setPending).mock.calls).toHaveLength(held);
+  expect(listed.entries.map(item => item.id).sort()).toEqual(found ? ['a', entry.id, 'z'] : ['a', 'z']);
+  expect(listed.entries.find(item => item.id === entry.id)?.path).toBe(found ? 'A/Plan.md' : undefined);
+});
+
+test('a vault that was chosen from the saved ones keeps the Home that this phone knows', async () => {
+  jest.mocked(savedItems).mockResolvedValue([]);
+  jest.mocked(lastVaultHome).mockResolvedValue(entry.id);
+  const lists = () => [response({ folders: [] }), response({ notes: [{ id: entry.id, rel_path: entry.path }] }), response({ files: [] })];
+  const load = (vault: typeof data.vault & { org?: string }, ...more: Reply[]) => {
+    const { client, signal } = mockServer(...lists(), ...more);
+    return loadCatalog({ credentials, client, server: { base, features: [] } }, vault, signal);
+  };
+  expect((await load(data.vault)).home?.id).toBe(entry.id);
+  // The server says that there is none.
+  expect((await load({ ...data.vault, org: 'org' }, response({ settings: {} }))).home).toBeUndefined();
+});
+
+test('a file from the viewer is stored before anything else, because the viewer discards it when it closes', async () => {
+  const file = data.entries[2]!, order: string[] = [], server = mockServer();
+  jest.mocked(rememberVault).mockImplementationOnce(async () => { order.push('name'); });
+  jest.mocked(putItem).mockImplementationOnce(async () => { order.push('file'); });
+  const saving = saveCopy(access(server), file, server.signal, undefined, { path: file.path, blob: 'pdf', digest: image.sha256, size: 32, kind: 'pdf', handle: 'shown' } as StoredAsset);
+  // Both commands are on their way before this task waits for anything.
+  expect(order).toEqual(['file', 'name']);
+  expect(await saving).toBe(false);
+});
+
+test('a document that moved is checked again, and stays readable until then', async () => {
+  const moved = { ...entry, path: 'Moved.md', name: 'Moved.md' };
+  jest.mocked(savedItems).mockResolvedValue([first]);
+  const { client, signal } = mockServer(response({ folders: [] }), response({ notes: [{ id: moved.id, rel_path: moved.path }] }), response({ files: [] }));
+  const listed = await loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal);
+  expect(setPending).not.toHaveBeenCalled();
+  expect(beginEntryCheck(signal, moved).available()).toBe(true);
+  expect(refreshQueue([first], false, listed)).toEqual([first]);
+  expect(refreshQueue([{ ...first, entry: moved }], false, listed)).toEqual([]);
+});
+
+test('a refusal reaches every check of the same vault that is open', async () => {
+  const [own, open, ended, other] = Array.from({ length: 4 }, () => new AbortController());
+  const release = [watchVault(scope, open!.signal, jest.fn()), watchVault(scope, ended!.signal, jest.fn()),
+    watchVault({ ...scope, account: 'two' }, other!.signal, jest.fn())];
+  const checks = [own, open, other].map(item => beginEntryCheck(item!.signal, entry));
+  ended!.abort();
+  await holdAccess(scope, entry, new ReaderError('missing'), own!.signal);
+  expect(checks.map(check => check.available())).toEqual([false, false, true]);
+  for (const end of release) end();
+});
+
+test('the copy of a note keeps where its [[links]] lead', async () => {
+  const text = '[[' + second.entry.path.replace(/\.md$/, '') + '|There]] and [[Nowhere]]';
+  await saveCopy(access(mockServer()), entry, new AbortController().signal, undefined, { ...note, content: text });
+  expect(jest.mocked(putItem).mock.calls[0]![1]).toEqual({ ...entry, wiki: {
+    [second.entry.path.replace(/\.md$/, '')]: { path: second.entry.path, id: 'note:' + second.entry.id } } });
 });
 
 test('copies from a vault that the server no longer lists are suspended', async () => {
@@ -408,4 +723,222 @@ test('copies from a vault that the server no longer lists are suspended', async 
   const server = mockServer(response({ vaults: [data.vault] }));
   await listVaults({ credentials, client: server.client, server: { base, features: [] } }, server.signal);
   expect(jest.mocked(markPending).mock.calls).toEqual([[{ base, account: 'one', vault: 'removed' }]]);
+});
+
+test('a vault on the screen that is no longer listed is suspended also when the storage cannot be read', async () => {
+  jest.mocked(knownVaultIds).mockRejectedValueOnce(new ReaderError('storage'));
+  const list = () => mockServer(response({ vaults: [{ id: 'other', name: 'Other' }] }));
+  const session = ({ client }: ReturnType<typeof mockServer>) => ({ credentials, client, server: { base, features: [] } });
+  const end = watchVault(scope, new AbortController().signal, jest.fn());
+  await expect(listVaults(session(list()), new AbortController().signal)).rejects.toMatchObject({ kind: 'storage' });
+  expect(jest.mocked(markPending).mock.calls).toEqual([[scope]]);
+  jest.mocked(knownVaultIds).mockResolvedValueOnce([scope.vault, 'removed', 'other']);
+  await listVaults(session(list()), new AbortController().signal);
+  end();
+  expect(jest.mocked(markPending).mock.calls.slice(1)).toEqual([[scope], [{ ...scope, vault: 'removed' }]]);
+});
+
+test.each([entry, { ...entry, path: 'Journée/View.html' }])('another file that took the path of a saved one is not replaced by it ($path)', async holder => {
+  const now = { kind: 'file' as const, id: 'new', name: 'Photo.png', path: 'Journée/Photo.png' };
+  const old = { path: now.path, blob: 'old', digest: image.sha256, size: 32, kind: 'image' as const, file: 'old' };
+  const row = { ...image, docId: now.id, relPath: now.path }, text = { ...note, path: holder.path, content: holder === entry ? '![x](Photo.png)' : '<img src="Photo.png">' };
+  jest.mocked(openSaved).mockImplementation(async () => ({ ...opened('kept', 'old', image.sha256) }));
+  const copy = async (asset: StoredAsset) => {
+    const server = mockServer(response({ blobs: [row] }), response({}, 502), ...healthy);
+    const partial = await saveCopy({ ...access(server), data: { ...data, entries: [holder, now] } }, holder, server.signal, { ...first, entry: holder, assets: [asset] }, text);
+    return [partial, jest.mocked(putItem).mock.calls.at(-1)![3].map(asset => asset.blob)];
+  };
+  expect(await copy(old)).toEqual([true, []]);
+  expect(await copy({ ...old, file: now.id })).toEqual([false, ['old']]);
+  // An older version of the app did not store which file it was.
+  expect(await copy({ ...old, file: undefined })).toEqual([false, ['old']]);
+});
+
+describe('a refusal of the whole vault', () => {
+  const unknown = response({ error: 'Unknown vault' }, 404), attached = { ...first, assets: [{ path: image.relPath, blob: image.id, digest: image.sha256, size: 32, kind: 'image' as const }] };
+
+  test.each([
+    ['of a text', [first, second], [unknown]],
+    ['of an image in a note', [attached, second], [response(snapshot), response(page(update(content))), response({ blobs: [image] }), unknown]],
+    ['of a file that is not listed', [{ ...attached, entry: { ...data.entries[2]!, id: 'gone' } }, second], [unknown]],
+  ])('ends the check of the other copies (%s)', async (_, items, replies) => {
+    const server = mockServer(...replies);
+    await expect(recheckSaved(access(server), items, server.signal)).rejects.toMatchObject({ kind: 'vault' });
+    expect(server.requests).toHaveLength(replies.length);
+    expect(jest.mocked(putItem).mock.calls.filter(([, item]) => item.id === second.entry.id)).toEqual([]);
+  });
+
+  test.each(['vault', 'deviceKey', 'version'] as const)('suspends its copies, and not only the one that was asked for (%s)', async kind => {
+    const { signal } = mockServer();
+    await holdAccess(scope, entry, new ReaderError(kind), signal);
+    expect(markPending).toHaveBeenCalledWith(scope);
+    expect(setPending).not.toHaveBeenCalled();
+    expect(clearVault).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file that is saved with a note', () => {
+  const photo = { kind: 'file' as const, id: 'photo', name: 'Photo.png', path: 'Photo.png' }, listed = { ...data, entries: [entry, photo] };
+  const shown: StoredAsset = { path: photo.path, blob: 'image', digest: image.sha256, size: 32, kind: 'image', file: photo.id };
+  const holder: SavedItem = { ...first, assets: [shown, { ...shown, path: 'attachments/a.png', blob: 'free', file: undefined }] };
+  const row = { ...image, docId: photo.id, relPath: photo.path }, text = { ...note, content: '![[Photo.png]]' };
+  const catalogOf = (files: object[]) => {
+    const { client, signal } = mockServer(response({ folders: [] }), response({ notes: [{ id: entry.id, rel_path: entry.path }] }), response({ files }));
+    return loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal);
+  };
+
+  test('is suspended when the list of files misses it, once, and only that file', async () => {
+    jest.mocked(savedItems).mockResolvedValue([holder, { ...first, entry: photo, assets: [shown] }, { ...second, assets: [{ ...shown, pending: true }] }]);
+    await catalogOf([]);
+    expect(jest.mocked(setPending).mock.calls.filter(([, kind]) => kind === 'file')).toEqual([[scope, 'file', [photo.id]]]);
+    jest.mocked(setPending).mockClear();
+    jest.mocked(savedItems).mockResolvedValue([holder]);
+    await catalogOf([]);
+    expect(jest.mocked(setPending).mock.calls).toEqual([[scope, 'file', [photo.id]]]);
+    jest.mocked(setPending).mockClear();
+    await catalogOf([{ id: photo.id, path: 'Moved.png' }]);
+    expect(setPending).not.toHaveBeenCalled();
+  });
+
+  test('closes on the screen also when the storage cannot be read', async () => {
+    const lease = new AbortController().signal, held = jest.fn();
+    const end = watchVault(scope, lease, jest.fn(), () => [entry, photo]);
+    watchHolds(lease, held);
+    jest.mocked(savedItems).mockRejectedValue(new ReaderError('storage'));
+    await expect(reconcileSaved(scope, 'file', [], lease)).rejects.toMatchObject({ kind: 'storage' });
+    end();
+    expect(held.mock.calls).toEqual([[new Set(['file:photo'])]]);
+    expect(jest.mocked(setPending).mock.calls).toEqual([[scope, 'file', ['photo']]]);
+  });
+
+  test('is suspended together with all others that are gone', async () => {
+    const files = [photo, { ...photo, id: 'second' }];
+    jest.mocked(savedItems).mockResolvedValue(files.map(entry => ({ ...first, entry })));
+    await catalogOf([]);
+    // One command, because each one writes the whole library.
+    expect(jest.mocked(setPending).mock.calls).toEqual([[scope, 'file', ['photo', 'second']]]);
+  });
+
+  // An earlier request can store it again as readable, just before the list comes.
+  test.each(['saved', 'saved and open', 'pending', 'not saved yet'])('a note that is gone from the list stays suspended on the phone (%s before)', async before => {
+    const lease = new AbortController().signal, order: string[] = [];
+    const end = watchVault(scope, lease, jest.fn(), () => ['saved and open', 'not saved yet'].includes(before) ? [entry] : []);
+    const held = jest.fn(() => { order.push('hold'); });
+    watchHolds(lease, held);
+    jest.mocked(savedItems).mockResolvedValue(before === 'not saved yet' ? [] : [{ ...first, pending: before === 'pending' }]);
+    jest.mocked(setPending).mockImplementationOnce(async () => { order.push('store'); });
+    await reconcileSaved(scope, 'note', [], lease);
+    end();
+    expect(order).toEqual(['hold', 'store']);
+    expect(setPending).toHaveBeenCalledWith(scope, 'note', [entry.id]);
+  });
+
+  test('is checked again as soon as the server lists it again', () => {
+    const held = { ...holder, partial: true, assets: holder.assets.map(asset => ({ ...asset, pending: true })) };
+    expect(refreshQueue([held], false, listed)).toEqual([held]);
+    expect(refreshQueue([held], false, { ...data, entries: [entry] })).toEqual([]);
+    expect(refreshQueue([holder], false, listed)).toEqual([]);
+  });
+
+  test('is stored with its ID, and an earlier check cannot open it after a refusal', async () => {
+    const server = mockServer(response({ blobs: [row] }));
+    jest.spyOn(server.client, 'download').mockResolvedValue('fresh');
+    expect(await saveCopy({ ...access(server), data: listed }, entry, server.signal, undefined, text)).toBe(false);
+    expect(jest.mocked(putItem).mock.calls[0]![3]).toEqual([{ ...shown, handle: 'fresh' }]);
+    jest.mocked(openSaved).mockResolvedValue({ ...opened('kept', 'image'), file: photo.id });
+    const local = { ...access(server), lease: server.signal };
+    await expect(localFile(local, entry, photo.path)).resolves.toMatchObject({ handle: 'kept' });
+    await holdAccess(scope, photo, new ReaderError('missing'), server.signal);
+    await expect(localFile(local, entry, photo.path)).rejects.toMatchObject({ kind: 'offline' });
+  });
+
+  test('gives its path to another file that the text shows now', async () => {
+    const other = { ...photo, id: 'other' }, moved = { ...photo, path: 'Trip/Photo.png' };
+    const server = mockServer(response({ blobs: [{ ...row, id: 'new', docId: other.id }, row] }), response({}, 502), ...healthy);
+    jest.spyOn(server.client, 'download').mockResolvedValueOnce('new').mockRejectedValue(new ReaderError('integrity'));
+    const known = { ...holder, pending: true, assets: [shown] };
+    await saveCopy({ ...access(server), data: { ...data, entries: [entry, other, moved] } }, entry, server.signal, known,
+      { ...note, content: '![](../Photo.png)\n\n![](../Trip/Photo.png)' });
+    expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toEqual([expect.objectContaining({ blob: 'new', path: photo.path })]);
+  });
+
+  test('is found by its ID while two files have its path', () => {
+    const other = { ...photo, id: 'other' }, entries = [photo, other];
+    expect(documentAt(entries, { path: photo.path })).toBeUndefined();
+    expect(documentAt(entries, targetOf(other))).toBe(other);
+  });
+
+  test('stays with the note when it moved and the server does not deliver it', async () => {
+    const moved = { ...photo, path: 'Trip/Photo.png' };
+    jest.mocked(openSaved).mockResolvedValue({ ...opened('kept', 'image', image.sha256), file: photo.id });
+    const server = mockServer(response({ blobs: [{ ...row, relPath: moved.path }] }), response({}, 502), ...healthy);
+    expect(await saveCopy({ ...access(server), data: { ...data, entries: [entry, moved] } }, entry, server.signal, holder, text)).toBe(false);
+    expect(openSaved).toHaveBeenCalledWith(scope, entry, photo.path);
+    expect(jest.mocked(putItem).mock.calls[0]![3]).toEqual([{ ...shown, path: moved.path, handle: 'kept' }]);
+    // In a copy that waits for its check, the image stays hidden at the path that it was saved with.
+    const held = mockServer(response({ blobs: [{ ...row, relPath: moved.path }] }), response({}, 502), ...healthy);
+    expect(await saveCopy({ ...access(held), data: { ...data, entries: [entry, moved] } }, entry, held.signal, { ...holder, pending: true }, text)).toBe(true);
+    expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toEqual([{ ...shown, pending: true }]);
+  });
+
+  test.each([[false, true, false, { ...shown, handle: 'kept' }], [true, true, false, { ...shown, pending: true }], [false, false, false, undefined],
+    [true, true, true, { ...shown, pending: true }], [true, false, true, undefined]])(
+    'stays when the server refuses only a newer version (waits for its check: %s, still allowed: %s, was not listed before: %s)', async (pending, allowed, unlisted, left) => {
+      jest.mocked(openSaved).mockResolvedValue({ ...opened('kept', 'image', image.sha256), file: photo.id });
+      const refused = response({ error: 'Blob not found' }, 404);
+      const server = mockServer(response({ blobs: [{ ...row, id: 'newer' }] }), refused, allowed ? response({ direct: false }) : refused);
+      if (unlisted) await holdAccess(scope, photo, new ReaderError('missing'), server.signal);
+      expect(await saveCopy({ ...access(server), data: listed }, entry, server.signal, { ...holder, pending, assets: [shown] }, text)).toBe(pending || !allowed);
+      expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toEqual(left ? [left] : []);
+      expect(jest.mocked(revokeAsset).mock.calls.map(([, blob]) => blob)).toEqual(allowed ? ['newer'] : ['newer', 'image']);
+    });
+
+  test('stays the one that the text showed, not another image of that name', async () => {
+    const near = { ...shown, path: 'Journée/Photo.png', blob: 'near', file: 'near', pending: true };
+    const known = { ...holder, partial: true, entry: { ...entry, wiki: { 'Photo.png': { path: near.path, id: 'file:near' as const } } },
+      assets: [{ ...shown, pending: true }, near] };
+    const server = mockServer(response({ direct: false }));
+    expect(await saveCopy({ ...access(server), data: { ...data, entries: [entry] } }, entry, server.signal, known, text)).toBe(true);
+    expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toEqual([near]);
+  });
+
+  test.each([[undefined, true], ['image', false]])('stays hidden with the note when its file leaves the list during the check, unless its version is refused (%s)', async (version, stays) => {
+    const server = mockServer(response({ blobs: [row, { ...row, id: 'b', docId: null, relPath: 'attachments/b.png' }] }));
+    jest.spyOn(server.client, 'download').mockResolvedValueOnce('fresh').mockImplementationOnce(async () => {
+      await holdAccess(scope, photo, new ReaderError('missing', undefined, false, version), server.signal);
+      return 'second';
+    });
+    expect(await saveCopy({ ...access(server), data: listed }, entry, server.signal, undefined, { ...note, content: '![[Photo.png]] ![](../attachments/b.png)' })).toBe(true);
+    expect(jest.mocked(putItem).mock.calls[0]![3]).toEqual([...stays ? [{ ...shown, handle: 'fresh', pending: true }] : [], expect.objectContaining({ handle: 'second' })]);
+  });
+
+  test.each([true, false])('is asked about once when the text shows it several times (refused: %s)', async refused => {
+    const server = mockServer(refused ? response({ error: 'Blob not found' }, 404) : response({ direct: false }));
+    const known = { ...holder, partial: true, assets: [{ ...shown, pending: true }] };
+    await saveCopy({ ...access(server), data: { ...data, entries: [entry] } }, entry, server.signal, known, { ...note, content: '![[Photo.png]] ![[Photo.png|again]] ![[photo.png]]' });
+    expect(server.requests).toHaveLength(1);
+    expect(revokeAsset).toHaveBeenCalledTimes(Number(refused));
+    // Also when one use has the name and another one the path.
+    jest.mocked(savedItems).mockResolvedValue([known]);
+    jest.mocked(revokeAsset).mockClear();
+    const mixed = mockServer(response({ blobs: [] }), refused ? response({ error: 'Blob not found' }, 404) : response({ direct: false }));
+    await saveCopy({ ...access(mixed), data: { ...data, entries: [entry] } }, entry, mixed.signal, known, { ...note, content: '![[Photo.png]]\n\n![again](../Photo.png)' });
+    expect(mixed.requests).toHaveLength(2);
+    expect(revokeAsset).toHaveBeenCalledTimes(Number(refused));
+    expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toEqual(refused ? [] : [{ ...shown, pending: true }]);
+  });
+
+  test.each([
+    ['its name leads nowhere', [entry], undefined, true], ['the file has another name now', [entry, { ...photo, path: 'Other.png', name: 'Other.png' }], undefined, false],
+    ['the server deleted it', [entry], { error: 'Blob not found' }, false], ['an older copy', [entry], undefined, true, false],
+  ])('stays hidden with the note while the list misses it (%s)', async (_, entries, refusal, stays, linked = true) => {
+    const known = { ...holder, partial: true, entry: linked ? { ...entry, wiki: { 'Photo.png': targetOf(photo) } } : entry,
+      assets: [{ ...shown, pending: true }] };
+    const server = mockServer(refusal ? response(refusal, 404) : response({ direct: false }));
+    await holdAccess(scope, photo, new ReaderError('missing'), server.signal);
+    expect(await saveCopy({ ...access(server), data: { ...data, entries } }, entry, server.signal, known, text)).toBe(true);
+    const { assets } = { assets: jest.mocked(putItem).mock.calls.at(-1)![3] };
+    expect(assets).toEqual(stays ? [{ ...shown, pending: true }] : []);
+    expect(refreshQueue([{ ...known, assets }], false, listed)).toHaveLength(Number(stays));
+  });
 });

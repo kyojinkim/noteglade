@@ -52,3 +52,6 @@ export function mockServer(...queue: (Reply | Promise<Reply> | ReaderError)[]) {
   };
   return { client: new Client(base, send, 'test-token'), send, requests, signal: new AbortController().signal };
 }
+
+// A file opened from a saved copy, as the native library names it.
+export const opened = (handle: string, blob = 'last', digest = 'b'.repeat(64)) => ({ handle, blob, digest });

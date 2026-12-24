@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Platform } from 'react-native';
 import { Viewer } from '../src/dashboard/Viewer';
 import { ReaderError } from '../src/server/client';
+import { holdAccess } from '../src/storage/access';
+import { CopyContext } from '../src/storage/Copies';
 import type { PageFiles } from '../src/storage/downloads';
-import { data, entry, mockServer, response } from './fixtures';
-import { consent, decide } from './native';
+import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+import { consent, decide, offline } from './native';
 
 const mockMount = jest.fn();
 jest.mock('../src/dashboard/Surface', () => {
@@ -23,6 +25,7 @@ function props() {
   return { client, requests, entry: html, note, fit: true, offline: false, full: false, data: { ...data, entries: [entry, html] },
     open: jest.fn(), reopen: jest.fn(), expired: jest.fn(), loadAsset: jest.fn(), onNoteAccessChange: jest.fn() };
 }
+beforeEach(() => { offline.mockResolvedValue('null'); });
 const surface = () => screen.getByTestId('interactive').props;
 afterEach(() => {
   jest.useRealTimers();
@@ -142,7 +145,7 @@ test('a page tells that some of its files are saved copies until the server give
   let page!: PageFiles;
   p.loadAsset.mockImplementation(async (path, signal, files) => {
     page = files;
-    page.old(path, true);
+    page.saved(path);
     return { mime: 'text/css', base64: 'AA==' };
   });
   await render(<Viewer {...p} />);
@@ -150,20 +153,43 @@ test('a page tells that some of its files are saved copies until the server give
   await act(async () => { await surface().onAsset('a.css', signal); await surface().onAsset('b.css', signal); });
   await fireEvent.press(screen.getByText('Refresh'));
   expect(p.reopen).toHaveBeenCalledTimes(1);
-  await act(() => page.old('a.css', false));
+  await act(() => page.confirmed('a.css'));
   expect(screen.getByText(text)).toBeTruthy();
-  await act(() => page.old('b.css', false));
+  await act(() => page.confirmed('b.css'));
   expect(screen.queryByText(text)).toBeNull();
   expect(mockMount).toHaveBeenCalledTimes(1);
 });
 
-test.each([[new ReaderError('denied', 1000, false, 'blob'), true], [new ReaderError('missing'), true], [new ReaderError('network'), false]])(
-  'a page with a saved file closes only when the server refuses that file (%s)', async (reason, closed) => {
+test('a page that misses one file still tells that another one is a saved copy', async () => {
+  const p = props(), { signal } = new AbortController();
+  p.loadAsset.mockImplementation(async (path, _, files: PageFiles) => {
+    if (path === 'lost.css') throw new ReaderError('network');
+    files.saved(path);
+    return { mime: 'text/css', base64: 'AA==' };
+  });
+  await render(<Viewer {...p} />);
+  await act(async () => {
+    await surface().onAsset('a.css', signal);
+    await surface().onAsset('lost.css', signal).catch(() => {});
+  });
+  expect(screen.getByText('Some page files are unavailable. Some page files are saved copies and may be old.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Refresh'));
+  expect(p.reopen).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByLabelText('Dismiss notice'));
+  expect(screen.queryByText(/Some page files/)).toBeNull();
+});
+
+test.each([
+  ['its version', new ReaderError('denied', 1000, false, 'last'), true], ['a newer version', new ReaderError('denied', 1000, false, 'next'), false],
+  ['the path', new ReaderError('missing'), true], ['no answer', new ReaderError('network'), false],
+])(
+  'a page with a saved file closes only when the server refuses that file (%s)', async (_, reason, closed) => {
     const p = { ...props(), onAccessError: jest.fn() };
     let page!: PageFiles;
     p.loadAsset.mockImplementation(async (path, signal, files) => {
       page = files;
-      page.old(path, true);
+      page.given(['blob:last', 'file:photo']);
+      page.saved(path);
       return { mime: 'text/css', base64: 'AA==' };
     });
     await render(<Viewer {...p} />);
@@ -173,6 +199,38 @@ test.each([[new ReaderError('denied', 1000, false, 'blob'), true], [new ReaderEr
     expect(!!screen.queryByTestId('interactive')).toBe(!closed);
     expect(p.onAccessError).toHaveBeenCalledTimes(reason.revokedBlob ? 1 : 0);
   });
+
+test('a page closes when another request finds one of its files refused, also a file that came from the server', async () => {
+  const p = props(), scope = { base, account: 'r', vault: data.vault.id }, lease = new AbortController().signal;
+  p.loadAsset.mockImplementation(async (_path, _signal, files: PageFiles) => {
+    files.given(['blob:live']);
+    return { mime: 'text/css', base64: 'AA==' };
+  });
+  await render(<CopyContext.Provider value={{ access: { client: p.client, data: p.data, scope, offline: false, lease }, items: [] } as never}>
+    <Viewer {...p} /></CopyContext.Provider>);
+  await act(async () => { await surface().onAsset('a.css', new AbortController().signal); });
+  expect(screen.queryByText('Some page files are saved copies and may be old.')).toBeNull();
+  await act(() => holdAccess(scope, html, new ReaderError('denied', 1000, false, 'other'), lease));
+  expect(screen.queryByTestId('interactive')).toBeTruthy();
+  await act(() => holdAccess(scope, html, new ReaderError('denied', 1000, false, 'live'), lease));
+  expect(screen.queryByTestId('interactive')).toBeNull();
+});
+
+test('a page closes when another request finds a note refused that it has read', async () => {
+  const p = props(), scope = { base, account: 'r', vault: data.vault.id }, lease = new AbortController().signal;
+  const listed = () => response({ notes: [html, entry].map(e => ({ id: e.id, rel_path: e.path })) });
+  const { client } = mockServer(listed(), response(snapshot), response(page(update('Private text'))), listed());
+  await render(<CopyContext.Provider value={{ access: { client, data: p.data, scope, offline: false, lease }, items: [] } as never}>
+    <Viewer {...p} client={client} /></CopyContext.Provider>);
+  let read!: Promise<unknown>;
+  await act(() => { read = surface().onRequest('notes.read', { path: entry.path }); });
+  await decide('allow');
+  await act(async () => { expect(await read).toBe('Private text'); });
+  await act(() => holdAccess(scope, data.entries[1]!, new ReaderError('missing'), lease));
+  expect(screen.queryByTestId('interactive')).toBeTruthy();
+  await act(() => holdAccess(scope, entry, new ReaderError('missing'), lease));
+  expect(screen.queryByTestId('interactive')).toBeNull();
+});
 
 test.each(['ios', 'android'])('offline dashboard notices use the %s device name', async os => {
   const original = Platform.OS;

@@ -1,9 +1,14 @@
 import * as Y from 'yjs';
 import { active, check, id, PAGE_LIMIT, problem, ReaderError, SELECTION_LIMIT, type Client } from '../server/client';
 import type { Catalog, Entry } from '../server/catalog';
+import type { KeptAsset, Target } from '../viewers/links';
 import { decodeRecords, NOTE_LIMIT } from './codec';
 
-export interface Note { content: string; checkedAt: number; path: string }
+export interface Note {
+  content: string; checkedAt: number; path: string;
+  // What a copy on this phone was saved with. It belongs to this text, and a newer copy can have other files.
+  assets?: KeptAsset[]; wiki?: Record<string, Target>;
+}
 
 export function extractText(update: Uint8Array, signal: AbortSignal): string {
   active(signal);
@@ -84,7 +89,9 @@ export async function readSelection<T>(client: Client, data: Catalog, items: rea
       const session = id(snapshot.sessionId);
       const empty = snapshot.emptyDocs ?? [];
       check(Array.isArray(empty) && empty.length <= selected.size);
-      check(!snapshot.emptyTruncated && snapshot.docs === selected.size - empty.length, 'missing');
+      const { docs } = snapshot, wanted = selected.size - empty.length;
+      check(!snapshot.emptyTruncated && typeof docs === 'number' && Number.isSafeInteger(docs) && docs >= 0 && docs <= wanted);
+      check(docs === wanted, 'missing');
       if (selected.size > 1 && typeof snapshot.bytes === 'number') check(snapshot.bytes <= PAGE_LIMIT, 'limit');
       const remaining = new Set(known);
       const results = new Map<string, T>();
@@ -94,7 +101,7 @@ export async function readSelection<T>(client: Client, data: Catalog, items: rea
       }
       let cursor = 0;
       let budget = PAGE_LIMIT;
-      for (let page = 0; snapshot.docs !== 0; page++) {
+      for (let page = 0; docs !== 0; page++) {
         check(page < 32);
         const reply = await attempt(() => client.page(vault, session, cursor, signal));
         for (const record of decodeRecords(reply, remaining)) {

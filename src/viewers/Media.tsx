@@ -1,21 +1,22 @@
 import { useAndroidBack } from '../screens/androidBack';
 import { requireNativeView } from 'expo';
-import { useContext, useEffect, useEffectEvent, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useEffectEvent, useRef, useState, type Ref, type RefObject } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { discard, thumbnail } from '../platform/io';
 import { mediaKind, openMedia } from '../reader/files';
 import { parent, type Catalog, type Entry } from '../server/catalog';
-import { problem, ReaderError, refusing, unusable, type Client } from '../server/client';
+import { closing, problem, ReaderError, refusing, unusable, type Client } from '../server/client';
 import { PATIENCE, RETRY } from '../server/session';
-import { AttachmentOwner, CopyContext, useCopy } from '../storage/Copies';
-import { beginEntryCheck } from '../storage/access';
+import { AttachmentOwner, copyOf, CopyContext, useCopy } from '../storage/Copies';
+import { versionKeys, watchHolds } from '../storage/access';
 import { authorizedAsset, cacheFile, localFile, type Access } from '../storage/downloads';
 import type { StoredAsset } from '../storage/library';
-import { leaf } from '../screens/library/model';
+import { keyOf, leaf } from '../screens/library/model';
 import { Notice, useUI } from '../screens/ui';
 import { NativeSheet } from '../screens/Native';
 import { ReaderHeader, ReaderViewport, useReaderInsets, facts, type DocumentInfo } from '../screens/ReaderHeader';
 import { ExitBar, NativeBar, Options, type BarItem, type Choice } from './Controls';
+import { assetOf, documentAt, targetKey, targetOf, type Target } from './links';
 
 interface Viewport { page: number; pages: number; percent: number; metadata: string }
 interface Controls { setZoom: (scale: number) => Promise<void>; showPage: (page: number) => Promise<void> }
@@ -29,19 +30,29 @@ const Surface = requireNativeView<ViewProps & {
 interface Props {
   client: Client;
   data: Catalog;
-  path: string;
+  target: Target;
   expired: () => void;
-  onThumbnail?: (entry: Entry, jpeg: string) => void;
-  onUnavailable?: (entry: Entry) => void;
+  // The blob is the version of the file that the picture was made from.
+  onThumbnail?: (entry: Entry, jpeg: string, blob?: string) => void;
 }
 
-export function useFile({ client, data, path, expired, onUnavailable }: Props, existing?: string) {
+// The file on screen, and the saved document that it came from or the version in the list that it was read for.
+interface Shown { handle: string; blob?: string; file?: string; digest?: string; asset?: StoredAsset; holder?: Entry; version?: Entry; lease?: AbortSignal }
+function drop(screen: RefObject<Shown | undefined>) {
+  if (screen.current) void discard(screen.current.handle);
+  screen.current = undefined;
+}
+
+// An image inside a note belongs to that version of the note. Anything else is a document of its own.
+interface Inline { reloads: number }
+
+export function useFile({ client, data, target, expired }: Props, existing?: string, inline?: Inline) {
   const copies = useContext(CopyContext);
   const access = copies?.access;
   const owner = useContext(AttachmentOwner);
-  const entry = data.entries.find(item => item.kind === 'file' && item.path === path);
-  const [asset, setAsset] = useState<StoredAsset>();
-  const [handle, setHandle] = useState<string>();
+  const entry = documentAt(data.entries, target);
+  const [asset, setAsset] = useState<{ value: StoredAsset; entry?: Entry }>();
+  const [file, setFile] = useState<{ handle: string; blob?: string }>();
   const [error, setError] = useState<string>();
   const [kept, setKept] = useState(false);
   const [retry, change] = useState(0);
@@ -50,71 +61,86 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
     // Standalone Markdown images have no file entry. Forward an explicit
     // attachment denial through the parent so only that blob is revoked.
     if (entry) copies?.failed(entry, reason);
-    else if (owner && (reason.revokedBlob || reason.confirmed)) copies?.failed(owner, reason);
+    else if (owner && (reason.revokedBlob || closing(reason))) copies?.failed(owner, reason);
   });
   const waiting = useEffectEvent(() => { if (entry) copies?.waiting(entry); });
-  const digestIn = useEffectEvent((holder: Entry) => copies?.items
-    .find(item => item.entry.kind === holder.kind && item.entry.id === holder.id)?.assets.find(item => item.path === path)?.digest);
   // Changes elsewhere in the vault must not reload a file that is already open.
-  const latest = useEffectEvent(() => ({ access, data }));
+  const latest = useEffectEvent(() => ({ access, data, target, items: copies?.items, holders: inline ? [owner, entry] : [entry, owner] }));
   const lease = access?.lease, local = !!access?.offline;
-  const unavailable = useEffectEvent(() => {
-    const file = data.entries.find(item => item.kind === 'file' && item.path === path);
-    if (file) onUnavailable?.(file);
-  });
+
+  // The file on screen stays open while a newer version is on its way. The lease is that of the answer it came with.
+  const screen = useRef<Shown>(undefined);
+  const key = targetKey(entry ? targetOf(entry) : target);
+  useEffect(() => () => {
+    drop(screen);
+    setFile(undefined);
+  }, [key]);
 
   useEffect(() => {
     // An enlarged inline image borrows its existing protected file.
     if (existing) return;
     const controller = new AbortController();
     const { signal } = controller;
-    let current: string | undefined, digest: string | undefined, keptDigest: string | undefined, refused = false;
-    let latestAsset: StoredAsset | undefined;
-    // A listed file can have a copy of its own, or one with the note that shows it.
-    async function stored({ scope, lease }: Access) {
+    let refused = false;
+    // A note is saved with the version of a file that belongs to it. A listed file can also have a copy of
+    // its own. The copy of the note can hold another file at this path.
+    async function stored(access: Access): Promise<Shown> {
+      const { items, holders, target } = latest();
       let failure = new ReaderError('offline');
-      for (const holder of [entry, owner]) {
+      for (const holder of holders) {
         if (!holder) continue;
-        const guard = beginEntryCheck(lease, holder), digest = digestIn(holder);
+        const copy = copyOf(items, holder), assets = items?.find(item => keyOf(item.entry) === keyOf(holder))?.assets ?? [];
+        const path = holder === entry ? copy.path : assetOf(assets, target)?.path ?? target.path;
         try {
-          const handle = await localFile(scope, holder, path);
-          if (guard.available()) return { handle, digest };
-          void discard(handle);
+          const file = await localFile(access, copy, path);
+          if (!target.id || !file.file || target.id === 'file:' + file.file) return { ...file, holder };
+          void discard(file.handle);
         } catch (error) { failure = problem(error); }
       }
       throw failure;
     }
-    async function load() {
-      const { access, data } = latest();
-      if (!access) return openMedia(client, data, path, signal);
-      if (access.offline) {
-        return (await stored(access)).handle;
-      }
-      const fresh = await authorizedAsset(access, path, signal);
-      if (!signal.aborted) {
-        ({ digest } = fresh);
-        latestAsset = fresh;
-        void cacheFile(access, fresh).catch(() => {});
-      }
-      return fresh.handle;
+    async function load(): Promise<Shown> {
+      const { access, data, target } = latest();
+      if (!access) return { handle: await openMedia(client, data, target.path, signal) };
+      if (access.offline) return stored(access);
+      const fresh = await authorizedAsset(access, target, signal);
+      if (!signal.aborted) void cacheFile(access, fresh).catch(() => {});
+      return { ...fresh, asset: fresh, lease, version: entry };
     }
     // Until the server answers, the copy on this phone stands in for the file.
     async function keep() {
       const { access } = latest();
-      if (current || !access || access.offline) return !!current;
-      const copy = await stored(access).catch(() => undefined);
-      if (!copy) return !!current;
-      if (current || refused || signal.aborted) {
-        void discard(copy.handle);
-        return !!current;
+      if (!access || access.offline) return !!screen.current;
+      if (!screen.current) {
+        const copy = await stored(access).catch(() => undefined);
+        if (copy && (screen.current || refused || signal.aborted)) void discard(copy.handle);
+        else if (copy) {
+          screen.current = copy;
+          setFile(copy);
+          setError(undefined);
+        }
       }
-      current = copy.handle;
-      keptDigest = copy.digest;
-      setHandle(current);
-      setKept(true);
-      return true;
+      if (screen.current && !signal.aborted) setKept(!lease || screen.current.lease !== lease || screen.current.version !== entry);
+      return !!screen.current;
     }
     let slow: ReturnType<typeof setTimeout>, again: ReturnType<typeof setTimeout>;
+    function refuse(reason: ReaderError) {
+      refused = true;
+      clearTimeout(again);
+      setKept(false);
+      setFile(undefined);
+      setAsset(undefined);
+      drop(screen);
+      setError(reason.message);
+    }
+    // Another request can bring the refusal of the file that is open here.
+    const unwatch = watchHolds(lease, ids => {
+      const shown = screen.current;
+      if (!shown) return;
+      const keys = [entry, shown.holder].flatMap(item => item ? [keyOf(item)] : []);
+      if (shown.blob) keys.push(...versionKeys({ ...shown, blob: shown.blob }));
+      if (keys.some(key => ids.has(key))) refuse(new ReaderError('denied'));
+    });
     function read() {
       const since = Date.now();
       slow = setTimeout(() => {
@@ -123,33 +149,29 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
         void keep();
       }, PATIENCE);
       load().then(value => {
-        if (signal.aborted) { void discard(value); return; }
-        setKept(false);
+        if (signal.aborted) { void discard(value.handle); return; }
+        const last = screen.current;
         // The same file is already open. Do not send its reader back to the first page.
-        const same = current && digest === keptDigest;
-        const spare = same ? value : current;
-        if (!same) {
-          current = value;
-          setHandle(value);
-        }
-        setAsset(latestAsset && { ...latestAsset, handle: current });
-        if (spare) void discard(spare);
+        const same = last && value.digest && last.digest === value.digest;
+        const handle = same ? last.handle : value.handle;
+        screen.current = { ...value, handle };
+        setFile(screen.current);
+        setKept(false);
+        setError(undefined);
+        setAsset(local || !value.asset ? undefined : { value: { ...value.asset, handle }, entry });
+        if (last) void discard(same ? value.handle : last.handle);
       }).catch(async e => {
         if (signal.aborted) return;
         const reason = problem(e);
         if (reason.kind === 'session') sessionExpired();
         else {
           if (reason.kind !== 'pending') hold(reason);
-          // Only a refusal closes a saved copy.
-          if (refusing(reason)) {
-            refused = true;
-            setKept(false);
-            setHandle(undefined);
-            if (current) void discard(current);
-            current = undefined;
-            unavailable();
-          } else if (await keep() || signal.aborted) {
-            if (!signal.aborted && !unusable(reason)) again = setTimeout(read, RETRY);
+          // Only a refusal closes a saved copy. That of one version leaves another one readable. The hold has closed
+          // the file if it is that version.
+          if (refusing(reason) && !reason.revokedBlob) { refuse(reason); return; }
+          if (refused) return;
+          if (await keep() || signal.aborted) {
+            if (!signal.aborted && !local && !unusable(reason)) again = setTimeout(read, RETRY);
             return;
           }
           setError(reason.message);
@@ -158,27 +180,32 @@ export function useFile({ client, data, path, expired, onUnavailable }: Props, e
     }
     read();
     return () => {
+      unwatch();
       clearTimeout(slow);
       clearTimeout(again);
       controller.abort();
-      if (current) void discard(current);
     };
-  }, [client, path, existing, retry, lease, local, entry, owner]);
+  }, [client, key, existing, retry, lease, local, entry, owner, inline?.reloads]);
 
   function reload() {
+    drop(screen);
     setError(undefined);
-    setHandle(undefined);
+    setFile(undefined);
     setAsset(undefined);
     setKept(false);
     change(n => n + 1);
   }
-  return { error, handle: existing ?? handle, reload, asset, kept, offline: !!access?.offline };
+  // After an edit in the list, the file on screen is not the version to save.
+  return { error, handle: existing ?? file?.handle, blob: file?.blob, reload, asset: asset?.entry === entry ? asset?.value : undefined, kept, offline: !!access?.offline };
 }
 
 interface FullScreenProps extends Props {
   name: string;
   close: () => void;
+  // An enlarged image follows the file of its note.
   handle?: string;
+  blob?: string;
+  saved?: boolean;
   caption?: string;
   onRead?: (entry: Entry) => void;
   // The current page of a PDF.
@@ -186,9 +213,9 @@ interface FullScreenProps extends Props {
   moved?: (page: number) => void;
 }
 
-export function FullScreen({ name, close, handle: existing, caption, onRead, start, moved, ...props }: FullScreenProps) {
+export function FullScreen({ name, close, handle: existing, blob: existingBlob, saved, caption, onRead, start, moved, ...props }: FullScreenProps) {
   const { c, s } = useUI();
-  const { error, handle, reload, asset, kept, offline } = useFile(props, existing);
+  const { error, handle, blob = existingBlob, reload, asset, kept, offline } = useFile(props, existing);
   const [full, expand] = useState(false);
   const insets = useReaderInsets(full);
   const [sheet, show] = useState<'options' | 'pages'>();
@@ -204,8 +231,8 @@ export function FullScreen({ name, close, handle: existing, caption, onRead, sta
     if (full) expand(false);
     else close();
   });
-  const isPDF = mediaKind(props.path) === 'pdf';
-  const entry = props.data.entries.find(item => item.kind === 'file' && item.path === props.path);
+  const entry = documentAt(props.data.entries, props.target), path = entry?.path ?? props.target.path;
+  const isPDF = mediaKind(path) === 'pdf';
   const didRead = useEffectEvent(() => { if (entry) onRead?.(entry); });
   useEffect(() => { if (handle) didRead(); }, [handle]);
   const onThumbnail = props.onThumbnail;
@@ -213,10 +240,10 @@ export function FullScreen({ name, close, handle: existing, caption, onRead, sta
     if (!handle || !entry || !onThumbnail) return;
     let disposed = false;
     void thumbnail(handle).then(jpeg => {
-      if (jpeg && !disposed) onThumbnail(entry, jpeg);
+      if (jpeg && !disposed) onThumbnail(entry, jpeg, blob);
     }).catch(() => { /* Keep the type icon if the file closes during decoding. */ });
     return () => { disposed = true; };
-  }, [handle, entry, onThumbnail]);
+  }, [handle, blob, entry, onThumbnail]);
 
   const { percent, page, pages, metadata } = viewport ?? { percent: 100, page: 0, pages: 0, metadata: '' };
   const setZoom = (scale: number) => { void surface.current?.setZoom(scale).catch(() => {}); };
@@ -228,9 +255,9 @@ export function FullScreen({ name, close, handle: existing, caption, onRead, sta
     else moved?.(next.page);
   }
   const save = useCopy(entry, asset);
-  const scope = leaf(parent(props.path)) || 'Vault root';
+  const scope = leaf(parent(path)) || 'Vault root';
   const info: DocumentInfo = {
-    path: props.path, facts: facts(isPDF ? 'PDF' : 'Image', offline, save?.saved, metadata), offline, saved: !!save?.saved,
+    path, facts: facts(isPDF ? 'PDF' : 'Image', offline, save?.saved, metadata), offline, saved: !!save?.saved,
   };
   const choices: Choice[] = [];
   const again = () => { setViewport(undefined); reload(); };
@@ -263,7 +290,7 @@ export function FullScreen({ name, close, handle: existing, caption, onRead, sta
     onAccessibilityEscape={sheet ? () => show(undefined) : full ? () => expand(false) : close}>
     <View style={s.flex}>
       <ReaderViewport {...insets} header={!full && <ReaderHeader mode="document" title={name} statusInset={insets.statusInset}
-        detail={offline ? 'Offline' : kept ? 'Saved copy' : save?.status ? scope + ' · ' + save.status : scope} info={info}
+        detail={offline ? 'Offline' : kept || saved ? 'Saved copy' : save?.status ? scope + ' · ' + save.status : scope} info={info}
         back={close} full={() => expand(true)} options={() => show('options')} />}>
       {error ? <View style={[s.middle, { paddingTop: insets.inset }]}><Notice text={error} retry={again} /></View> :
         !handle ? <ActivityIndicator style={s.flex} color={c.blue} /> :

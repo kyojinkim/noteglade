@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { Queries } from '../src/dashboard/queries';
 import { CopyContext, useCopies } from '../src/storage/Copies';
 import { holdNotes, saveCopy } from '../src/storage/downloads';
 import type { SavedItem } from '../src/storage/library';
@@ -50,9 +51,64 @@ test('a lost note clears its preview and blocks its own offline copy without blo
   await act(async () => { await expect(query()).rejects.toThrow(); });
   expect(screen.getByText('Dashboard paused')).toBeTruthy();
   expect(unavailable.mock.calls).toEqual([[entry]]);
-  expect(commands().filter(command => command.op.startsWith('pending')))
-    .toEqual([{ ...scope, op: 'pendingNotes', noteIds: [entry.id] }]);
+  const held = commands().filter(command => command.op === 'pending');
+  expect(held[0]).toEqual({ ...scope, op: 'pending', kind: 'note', ids: [entry.id] });
+  expect(held.every(command => command.ids?.join() === entry.id)).toBe(true);
   expect(changed).toHaveBeenNthCalledWith(1, expected);
+  expect(denied).not.toHaveBeenCalled();
+});
+
+test.each(['twice', 'without a path'])('a damaged list that a dashboard gets suspends no other note (%s)', async damage => {
+  const home = { ...entry, name: 'Home.html', path: 'Journée/Home.html', id: 'home' }, row = { id: home.id, rel_path: home.path };
+  const { client, signal } = mockServer(response({ notes: [row, damage === 'twice' ? row : { id: 'other' }, { id: entry.id, rel_path: entry.path }] }));
+  const listed = jest.fn();
+  const queries = new Queries(client, { ...data, entries: [home, entry, data.entries[1]!] }, home, signal, jest.fn(), listed);
+  await expect(queries.run({ kind: 'notes.read', byPath: true, value: entry.path }, signal)).rejects.toMatchObject({ kind: 'invalid' });
+  expect(listed).not.toHaveBeenCalled();
+});
+
+test('a dashboard in a folder that its queries leave out is still listed', async () => {
+  const home = { ...entry, name: 'Plan.html', path: 'build/Plan.html', id: 'home' };
+  const rows = [home, entry].map(note => ({ id: note.id, rel_path: note.path }));
+  const run = (notes: object[]) => {
+    const { client, signal } = mockServer(response({ notes }), response(snapshot), response(page(update('Text'))), response({ notes }));
+    return new Queries(client, { ...data, entries: [home, entry] }, home, signal, jest.fn())
+      .run({ kind: 'notes.read', byPath: true, value: entry.path }, signal);
+  };
+  await expect(run(rows)).resolves.toBe('Text');
+  await expect(run([rows[1]!])).rejects.toMatchObject({ entries: [home] });
+  const moved = await run([{ ...rows[0]!, rel_path: 'build/Other.html' }, rows[1]!]).catch(error => error);
+  expect(moved).toMatchObject({ kind: 'denied' });
+  expect(moved).not.toHaveProperty('entries');
+});
+
+test('the list that a dashboard gets also suspends the other notes that it lacks', async () => {
+  const home = { ...entry, name: 'Home.html', path: 'Journée/Home.html', id: 'home' }, gone = data.entries[1]!;
+  const catalog = { ...data, entries: [home, entry, gone] };
+  const items: SavedItem[] = [entry, gone].map(entry => ({ entry, checkedAt: 1, bytes: 10, partial: false, pending: false, assets: [] }));
+  const notes = response({ notes: [home, entry].map(note => ({ id: note.id, rel_path: note.path })) });
+  const server = mockServer(response(snapshot), response(page(update('<h1>Home</h1>'), home)),
+    notes, response(snapshot), response(page(update('Still allowed'))), notes);
+  const controller = new AbortController(), denied = jest.fn();
+  const access = { scope, data: catalog, client: server.client, offline: false, lease: controller.signal };
+  mockOffline.mockImplementation(async request => JSON.parse(request).op === 'items' ? JSON.stringify(items) : 'null');
+  function Screen() {
+    const copies = useCopies({ access, allowed: true, items, checking: false, controller, changed: jest.fn(), denied, doubt: jest.fn(), expired: jest.fn() });
+    return <CopyContext.Provider value={copies}>
+      <Reader client={server.client} data={catalog} initial={home} close={jest.fn()} expired={jest.fn()} />
+    </CopyContext.Provider>;
+  }
+  await render(<Screen />);
+  const request = (await screen.findByTestId('dashboard')).props.onRequest;
+  let read!: Promise<unknown>;
+  await act(() => { read = request('notes.read', { path: entry.path }); });
+  await decide('allow');
+  await act(async () => { expect(await read).toBe('Still allowed'); });
+  const held = commands().filter(command => command.op === 'pending');
+  expect(held[0]).toEqual({ ...scope, op: 'pending', kind: 'note', ids: [gone.id] });
+  expect(held.every(command => command.ids?.join() === gone.id)).toBe(true);
+  // The page did not get anything from that note.
+  expect(screen.getByTestId('dashboard')).toBeTruthy();
   expect(denied).not.toHaveBeenCalled();
 });
 
@@ -82,7 +138,7 @@ test('a fresh read after a hold cannot let a pre-hold download overwrite the new
   await tapNote('options');
   await choose('Save offline');
   finish(response(page(update('Obsolete'))));
-  await expect(old).rejects.toMatchObject({ kind: 'denied' });
+  await expect(old).rejects.toMatchObject({ kind: 'pending' });
   expect(commands().filter(row => row.pinned).map(row => row.content)).toEqual(['Newly verified']);
 });
 
@@ -100,9 +156,9 @@ test('a delayed download cannot undo a dashboard hold until a new access check',
   await started;
   await holdNotes(scope, [entry.id], server.signal);
   finish(response(page(update('Old content'))));
-  await expect(pending).rejects.toMatchObject({ kind: 'denied' });
-  await expect(saveCopy(access, entry, server.signal)).rejects.toMatchObject({ kind: 'denied' });
-  expect(commands().map(row => row.op)).toEqual(['remember', 'pendingNotes']);
+  await expect(pending).rejects.toMatchObject({ kind: 'pending' });
+  await expect(saveCopy(access, entry, server.signal)).rejects.toMatchObject({ kind: 'pending' });
+  expect(commands().map(row => row.op)).toEqual(['remember', 'pending']);
 
   const fresh = mockServer(response(snapshot), response(page(update('New content'))));
   await saveCopy({ ...access, client: fresh.client }, entry, fresh.signal);

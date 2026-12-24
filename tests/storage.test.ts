@@ -1,11 +1,12 @@
 import {
-  clearAccount, hasAsset, markAccountPending, openSaved, openVerified, putItem, readAsset, readSaved,
-  savedItems, searchSaved, setPending, unpin,
+  clearAccount, clearVault, hasAsset, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, readSaved,
+  revokeAsset, savedItems, savedVaults, searchSaved, setPending, unpin,
 } from '../src/storage/library';
 
 const mockOffline = jest.fn<Promise<string>, [string]>();
 const mockRead = jest.fn<Promise<string>, [string]>();
-jest.mock('expo', () => ({ requireNativeModule: () => ({ offline: mockOffline, readAsset: mockRead }) }));
+const mockDiscard = jest.fn(async () => {});
+jest.mock('expo', () => ({ requireNativeModule: () => ({ offline: mockOffline, readAsset: mockRead, discard: mockDiscard }) }));
 
 const scope = {
   base: 'https://example.invalid/personal///', account: 'me', vault: 'vault', token: 'secret', email: 'me@example.invalid',
@@ -20,14 +21,14 @@ beforeEach(() => {
 it('normalizes the server path and never sends session data to storage', async () => {
   mockOffline.mockResolvedValueOnce('[]');
   expect(await savedItems(scope)).toEqual([]);
-  await setPending(scope, entry);
+  await setPending(scope, 'note', [entry.id]);
   await unpin(scope, entry);
   await markAccountPending(scope);
   await clearAccount(scope);
   const account = { account: 'me', base: 'https://example.invalid/personal' };
   expect(mockOffline.mock.calls.map(([text]) => JSON.parse(text))).toEqual([
     { op: 'items', ...account, vault: 'vault' },
-    { op: 'pending', ...account, vault: 'vault', entry },
+    { op: 'pending', ...account, vault: 'vault', kind: 'note', ids: [entry.id] },
     { op: 'unpin', ...account, vault: 'vault', entry },
     { op: 'pendingAccount', ...account },
     { op: 'clearAccount', ...account },
@@ -92,4 +93,79 @@ it('finishes the legacy audit when a concurrent removal invalidates the first en
     .mockResolvedValueOnce('null').mockResolvedValueOnce(JSON.stringify([updated]));
   expect(await savedItems(scope)).toEqual([updated]);
   expect(JSON.parse(mockOffline.mock.calls[3]![0])).toMatchObject({ op: 'auditResult', entry: next.entry, partial: true });
+});
+
+describe('a refusal that a full disk does not let this phone store', () => {
+  const other = { ...entry, id: '2' }, photo = { kind: 'file' as const, id: 'photo', path: 'Photo.png', name: 'Photo.png' };
+  const asset = { path: photo.path, blob: 'last', digest: 'a'.repeat(64), size: 1, kind: 'image' as const, file: photo.id };
+  const item = (saved: object, assets: object[] = []) => ({ entry: { ...saved, longNoteAssets: true }, checkedAt: 1, bytes: 1, partial: false, pending: false, assets });
+  const writes = ['pending', 'pendingAccount', 'clearVault', 'revokeAsset', 'put'];
+  const sent = () => mockOffline.mock.calls.map(([text]) => JSON.parse(text)).filter(({ op }) => writes.includes(op)).map(({ op }) => op);
+  let full: boolean | string = true;
+  beforeEach(() => {
+    full = true;
+    mockDiscard.mockClear();
+    mockOffline.mockImplementation(async text => {
+      const { op, entry } = JSON.parse(text);
+      if (full === op || (full === true && writes.includes(op))) throw new Error('disk full');
+      return JSON.stringify({
+        items: [item(entry ?? { ...other, id: '1' }), item(other, [asset]), item(photo, [asset])], vaults: [{ id: 'vault', name: 'A' }, { id: 'second', name: 'B' }],
+        read: { content: 'text', path: 'x', checkedAt: 1 }, open: { handle: 'copy', blob: 'last', digest: asset.digest, file: photo.id }, search: [entry ?? other, photo],
+      }[op as string] ?? null);
+    });
+  });
+  // What is still owed must not reach the next test.
+  afterEach(async () => { full = false; await clearAccount(scope); });
+  const hidden = async (at = scope) => (await savedItems(at)).filter(row => row.pending).map(row => row.entry.id);
+
+  it('hides that document and no other one, until it can be stored', async () => {
+    await setPending(scope, 'note', ['1']);
+    expect(await hidden()).toEqual(['1']);
+    await expect(readSaved(scope, entry)).rejects.toMatchObject({ kind: 'missing' });
+    await expect(readSaved(scope, other)).resolves.toMatchObject({ content: 'text' });
+    expect(await hidden({ ...scope, vault: 'second' })).toEqual([]);
+    expect(await hidden({ ...scope, account: 'you' })).toEqual([]);
+    await setPending(scope, 'file', ['2']);
+    expect(await hidden()).toEqual(['1']);
+    // A new copy would be readable, although the older refusal is not stored yet.
+    full = 'pending';
+    await expect(putItem(scope, other, 'text', [], 1, false, true)).rejects.toMatchObject({ kind: 'storage' });
+    full = false;
+    mockOffline.mockClear();
+    await Promise.all([putItem(scope, entry, 'text', [], 1, false, true), putItem(scope, other, 'text', [], 1, false, true)]);
+    expect(sent()).toEqual(['pending', 'pending', 'put', 'put']);
+    await expect(readSaved(scope, entry)).resolves.toMatchObject({ content: 'text' });
+  });
+
+  it.each([
+    ['a file', () => setPending(scope, 'file', ['photo'])], ['a version', () => revokeAsset(scope, 'last')],
+  ])('hides %s also in the notes that show it', async (_, refuse) => {
+    await refuse();
+    const items = await savedItems(scope);
+    expect(items.map(row => [row.entry.id, row.pending, row.partial, row.assets.map(row => row.pending)])).toEqual(
+      [['1', false, false, []], ['2', false, true, [true]], ['photo', true, true, [true]]]);
+    await expect(openSaved(scope, other, photo.path)).rejects.toMatchObject({ kind: 'missing' });
+    expect(mockDiscard.mock.calls).toEqual([['copy']]);
+    await expect(readSaved(scope, other)).resolves.toMatchObject({ content: 'text' });
+  });
+
+  it.each([
+    ['a vault', () => markPending(scope), ['second']], ['a membership', () => clearVault(scope), ['second']],
+    ['an account', () => markAccountPending(scope), []],
+  ])('hides all copies of %s', async (_, refuse, left) => {
+    await refuse();
+    expect(await hidden()).toEqual(['1', '2', 'photo']);
+    expect(await searchSaved(scope, 'page')).toEqual([]);
+    expect((await savedVaults(scope)).map(vault => vault.id)).toEqual(left);
+  });
+
+  it('ends when nothing is left of it on this phone', async () => {
+    await setPending(scope, 'note', ['1']);
+    const store = mockOffline.getMockImplementation()!;
+    mockOffline.mockImplementation(async text => {
+      if (JSON.parse(text).op === 'pending') throw Object.assign(new Error(), { code: 'MISSING' });
+      return store(text);
+    });
+    expect(await hidden()).toEqual([]);
+  });
 });

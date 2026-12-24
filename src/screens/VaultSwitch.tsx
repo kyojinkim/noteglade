@@ -14,7 +14,7 @@ interface Props {
   expired: () => void;
   retryConnection?: () => void;
   // A request is slow or got no answer. The vaults on this phone may be all there is.
-  stranded?: (session: Session, signal: AbortSignal, vault?: Vault) => Promise<void>;
+  stranded?: (session: Session, signal: AbortSignal, vault?: Vault) => Promise<Vault[]>;
 }
 
 export function VaultSwitch({ currentId, session, open, close, signOut, expired, retryConnection, stranded }: Props) {
@@ -46,7 +46,9 @@ export function VaultSwitch({ currentId, session, open, close, signOut, expired,
       if (problem(err).kind === 'session') expired();
       else {
         setError(problem(err).message);
-        if (passing(problem(err))) void stranded?.(session, job.signal, vault);
+        if (passing(problem(err))) void stranded?.(session, job.signal, vault).then(kept => {
+          if (job.current()) setOptions(items => items.length ? items : kept);
+        });
       }
     } finally {
       clearTimeout(slow);

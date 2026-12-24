@@ -7,6 +7,8 @@ import { HomeChooser } from '../src/screens/VaultTabs';
 import { CLOUD } from '../src/server/client';
 import { Reader } from '../src/viewers/Reader';
 import { bookmark, resume, compile, preview, source as original } from '../src/viewers/blocks';
+import type { Entry } from '../src/server/catalog';
+import type { Kept, Target } from '../src/viewers/links';
 import { embedded } from '../src/reader/assets';
 import { chooseReturnLimit } from '../src/storage/secrets';
 import { base, data, entry, mockServer, page, response, snapshot } from './fixtures';
@@ -23,6 +25,7 @@ const send = (action: string, item = '', detail = '', name?: string) =>
 const sheet = (action: string, item = '') => send(action, item, '', 'ReaderSheetView');
 const note = (action: string, item = '') =>
   fireEvent(view('ReaderNoteView'), 'onNoteAction', { nativeEvent: { action, value: item } });
+const paths = (targets: Target[]) => targets.map(target => target.path);
 const credentials = { base, account: 'a', email: 'reader@example.org', token: 'test-token' };
 
 test('server and sign-in forms submit once and never show a password or token', async () => {
@@ -129,9 +132,11 @@ test('a native note opens resolved links, changes its text size and loads images
 test('choosing Home searches within notes and ignores files and unknown items', async () => {
   const open = jest.fn(), back = jest.fn();
   const server = mockServer(response({ results: [{ kind: 'note', docId: entry.id }, { kind: 'file', docId: 'file-1' }] }));
-  await render(<HomeChooser active close={back} library={{ mode: 'chooseHome', data, client: server.client, active: true, recent: [],
+  await render(<HomeChooser active close={back} items={[
+    { entry, checkedAt: 1, bytes: 1, partial: true, pending: false, assets: [] }]} library={{ mode: 'chooseHome', data, client: server.client, active: true, recent: [],
     open, reload: jest.fn(), expired: jest.fn(), reset: 0, previews: new Map() }} />);
   expect(value()).toMatchObject({ kind: 'home', title: 'Choose Home', count: 2 });
+  expect(JSON.stringify(value())).toContain('"saved":"partial"');
   await send('open', 'file:file-1');
   expect(open).not.toHaveBeenCalled();
   await send('query', 'orchid');
@@ -156,7 +161,7 @@ test('the block compiler keeps list, quote, table and code structure without los
     { kind: 'rule' },
     { kind: 'text', runs: [{ text: 'bad' }, { text: ' end' }] },
   ]);
-  expect(links).toEqual(['Réunion.md']);
+  expect(paths(links)).toEqual(['Réunion.md']);
   const long = Array.from({ length: 30000 }, (_, i) => 'Line ' + i + ' with some filler').join('\n') + '\n' + 'x'.repeat(9000);
   const raw = compile(long, entry.path, data.entries).blocks.slice(1);
   expect(raw.length).toBeGreaterThan(100);
@@ -221,12 +226,22 @@ test('every block inside a quote is marked as part of it', () => {
     ['code', true], ['image', true], ['rule', true], ['text', undefined]]);
 });
 
+test('without a connection a [[link]] never opens a document of the same name in another folder', () => {
+  const report = { ...entry, id: 'b', path: 'Work/B/Report.md', name: 'Report.md' };
+  const links = (kept?: Kept) => ['[[A/Report]]', '[[B/Report]]', '[[Work/B/Report.md]]', '[[Report]]']
+    .map(text => compile(text + ' x', entry.path, [report], kept).links.length);
+  expect(links({ assets: [], offline: true })).toEqual([0, 1, 1, 1]);
+  // With a connection the list is complete, and Baalda follows the name, also from a saved text.
+  expect(links({ assets: [] })).toEqual([1, 1, 1, 1]);
+  expect(links()).toEqual([1, 1, 1, 1]);
+});
+
 test('![[image]] shows the image, and with another file it is a link', () => {
   const entries = [{ ...entry, id: 'p', path: 'Trip/Photo.png', kind: 'file' as const }, { ...entry, id: 'n', path: 'Trip/Plan.md' }];
   const made = (text: string) => {
     const { blocks, images, links } = compile(text, 'Trip/Now.md', entries);
-    return blocks.map(block => block.kind === 'image' ? ['image', images[block.target!], block.text] :
-      block.runs!.map(run => run.missing ? [run.text, null] : run.link === undefined ? run.text : [run.text, links[run.link]]));
+    return blocks.map(block => block.kind === 'image' ? ['image', images[block.target!]!.path, block.text] :
+      block.runs!.map(run => run.missing ? [run.text, null] : run.link === undefined ? run.text : [run.text, links[run.link]!.path]));
   };
   expect(made('1. see ![[Photo.png]] here')).toEqual([['see'], ['image', 'Trip/Photo.png', ''], ['here']]);
   expect(made('![[Photo.png|300]]')).toEqual([['image', 'Trip/Photo.png', '']]);
@@ -241,7 +256,7 @@ test('![[image]] shows the image, and with another file it is a link', () => {
   const linked = compile('[![[Photo.png]]](Plan.md) [see ![[Plan]] now](Plan.md) [![a](Photo.png)](Plan.md)', 'Trip/Now.md', entries);
   expect(linked.blocks.map(({ kind, link, runs }) => [kind, link, runs?.map(run => [run.text, run.link])])).toEqual([
     ['image', 0, undefined], ['text', undefined, [['see ', 0], ['Plan', 0], [' now', 0]]], ['image', 0, undefined]]);
-  expect(linked.links).toEqual(['Trip/Plan.md']);
+  expect(paths(linked.links)).toEqual(['Trip/Plan.md']);
   // In a table an image stays in its cell.
   const table = compile('| a | b |\n| - | - |\n| lead ![[Photo.png]] | ![in](Photo.png) and ![out](https://example.com/x.png) |', 'Trip/Now.md', entries);
   expect(table.blocks.map(block => block.kind)).toEqual(['table']);
@@ -261,7 +276,34 @@ test('a paragraph after an empty list item is not a task', () => {
 test('an image that cannot be shown is the text of the link around it', () => {
   const { blocks, links } = compile('[![map](https://example.com/x.png)](Lisbon.md)', 'Trip/Now.md', data.entries);
   expect(blocks).toEqual([{ kind: 'text', runs: [{ text: 'map', link: 0 }] }]);
-  expect(links).toEqual(['Trip/Lisbon.md']);
+  expect(paths(links)).toEqual(['Trip/Lisbon.md']);
+});
+
+test('without a connection a missing image of a note is not another one of the same name', () => {
+  const text = '![[A/Photo.png]]\n\n![[B/Photo.png]]\n\n[[B/Photo.png]] and [[A/Photo.png]]';
+  const { images, links } = compile(text, 'Trip/Now.md', [], { assets: [{ path: 'Trip/B/Photo.png' }], offline: true });
+  // The link opens the image that is saved with the note.
+  expect([images, links].map(paths)).toEqual([['Trip/B/Photo.png'], ['Trip/B/Photo.png']]);
+  expect(compile('![[A/Photo.png]]', 'Trip/Now.md', [], { assets: [{ path: 'Trip/B/Photo.png' }], offline: true }).images).toEqual([]);
+});
+
+test('a saved note keeps where its [[links]] lead, for the time without a connection', () => {
+  const file = (id: string, path: string) => ({ ...entry, id, path, name: path, title: undefined, kind: 'file' as const });
+  const [here, archive, pass] = [file('1', 'A/Photo.png'), file('2', 'Archive/A/Photo.png'), file('3', 'Trip/Pass.pdf')];
+  const text = '[[A/Photo.png|Small]] [[Pass.pdf#2]] [[Archive/A/Photo.png]] [[Nowhere]] x';
+  const { wiki } = compile(text, 'Now.md', [here, archive, pass]);
+  expect([...wiki!]).toEqual([['A/Photo.png', { path: 'A/Photo.png', id: 'file:1' }], ['Pass.pdf', { path: 'Trip/Pass.pdf', id: 'file:3' }],
+    ['Archive/A/Photo.png', { path: 'Archive/A/Photo.png', id: 'file:2' }]]);
+  const kept: Kept = { assets: [{ path: 'Archive/A/Photo.png' }], offline: true,
+    wiki: new Map([['A/Photo.png', { path: 'A/Photo.png', id: 'file:1' }], ['Pass.pdf', { path: 'Trip/Pass.pdf', id: 'file:3' }]]) };
+  const targets = (saved: Entry[]) => compile(text, 'Now.md', saved, kept).links, links = (saved: Entry[]) => paths(targets(saved));
+  // The first image is not on the phone, and another one in a folder of the same name does not take its place.
+  expect(links([pass])).toEqual(['A/Photo.png', 'Trip/Pass.pdf', 'Archive/A/Photo.png']);
+  // A saved document can have moved. Another one at its old path is not the same.
+  expect(links([{ ...pass, path: 'Done/Pass.pdf' }])[1]).toBe('Done/Pass.pdf');
+  expect(targets([{ ...pass, id: 'new' }])[1]).toEqual({ path: 'Trip/Pass.pdf', id: 'file:3' });
+  // A document that is newer than the copy of the note is found by its name.
+  expect(links([file('4', 'Nowhere.pdf'), { ...entry, id: '5', path: 'Nowhere.md', name: 'Nowhere.md' }])).toContain('Nowhere.md');
 });
 
 test('the preview of a note is plain text without its images', () => {
@@ -277,14 +319,14 @@ test('a saved note keeps the images of ![[…]] too', () => {
   const entries = [{ ...entry, id: 'p', path: 'Trip/Photo.png', kind: 'file' as const }];
   expect([...embedded('Trip/Now.md', '![[Photo.png]] ![a](Other.png) [doc](File.pdf)', entries).paths]).toEqual(['Trip/Photo.png', 'Trip/Other.png']);
   // Without a connection only the saved images are known.
-  const offline = compile('![[Photo.png]] ![[Other.png]]', 'Trip/Now.md', [], ['Trip/Photo.png', 'Old/Photo.png']);
-  expect(offline.images).toEqual(['Trip/Photo.png']);
+  const offline = compile('![[Photo.png]] ![[Other.png]]', 'Trip/Now.md', [], { assets: [{ path: 'Trip/Photo.png' }, { path: 'Old/Photo.png' }], offline: true });
+  expect(paths(offline.images)).toEqual(['Trip/Photo.png']);
   // The image saved with the note comes before a file of the same name that another saved document brought.
   const other = [{ ...entry, id: 'o', path: 'Other/Photo.png', kind: 'file' as const }];
-  expect(compile('![[Photo.png]]', 'Now.md', other, ['Kept/Photo.png']).images).toEqual(['Kept/Photo.png']);
-  expect(compile('![[Photo.png]]', 'Now.md', other).images).toEqual(['Other/Photo.png']);
+  expect(paths(compile('![[Photo.png]]', 'Now.md', other, { assets: [{ path: 'Kept/Photo.png' }], offline: true }).images)).toEqual(['Kept/Photo.png']);
+  expect(paths(compile('![[Photo.png]]', 'Now.md', other).images)).toEqual(['Other/Photo.png']);
   // A file in attachments/ needs no entry, as with a Markdown image. Other paths and other kinds do.
-  expect(compile('![[attachments/a.png]] ![[attachments/../b.png]] ![[Lost/c.png]] ![[attachments/d.pdf]]', 'Trip/Now.md', []).images)
+  expect(paths(compile('![[attachments/a.png]] ![[attachments/../b.png]] ![[Lost/c.png]] ![[attachments/d.pdf]]', 'Trip/Now.md', []).images))
     .toEqual(['attachments/a.png']);
   expect([...embedded('Trip/Now.md', '![[attachments/a.png|200]]').paths]).toEqual(['attachments/a.png']);
   expect(embedded('Trip/Now.md', '![a](Other.png)').partial).toBe(false);
@@ -321,7 +363,7 @@ test('wiki links follow Baalda: path, file name, then title, with gray text when
     note('B/Plan.md'), { ...note('Files/Carté.pdf'), kind: 'file' as const }];
   const run = (text: string, from = 'B/Now.md') => {
     const { blocks, links } = compile(text, from, entries);
-    return blocks[0]!.runs!.map(({ text, link, missing }) => missing ? [text, null] : link === undefined ? text : [text, links[link]]);
+    return blocks[0]!.runs!.map(({ text, link, missing }) => missing ? [text, null] : link === undefined ? text : [text, links[link]!.path]);
   };
   expect(run('See [[work/café]] and [[Café.md|première page]].')).toEqual(['See ', ['work/café', 'Work/Café.md'], ' and ', ['première page', 'Café.md'], '.']);
   expect(run('[[Büro Übersicht]]en')).toEqual([['Büro Übersicht', 'Büro/Büro Übersicht.html'.normalize('NFD')], 'en']);

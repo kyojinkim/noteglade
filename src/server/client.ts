@@ -13,6 +13,8 @@ const messages = {
   session: 'Your session has expired. Please sign in again.',
   denied: 'You no longer have access to this item.',
   missing: 'This item is unavailable. Refresh the list and try again.',
+  unlisted: 'This item is unavailable. Refresh the list and try again.',
+  vault: 'This vault is unavailable. Refresh the list and try again.',
   expired: 'The snapshot expired. Please try again.',
   busy: 'The server is busy. Please try again later.',
   limit: 'This item is too large for this reader.',
@@ -50,7 +52,13 @@ export function unusable({ kind }: ReaderError) {
 
 // Baalda answered, but not with permission to read. Nothing else may block a saved copy.
 export function refusing(error: ReaderError) {
-  return error.confirmed || (!error.foreign && ['denied', 'missing', 'deviceKey', 'version'].includes(error.kind));
+  return error.confirmed || (!error.foreign && ['denied', 'missing', 'vault', 'deviceKey', 'version'].includes(error.kind));
+}
+
+// The refusal concerns the whole vault, not only the document that was asked for. Baalda asks for a key, or for
+// an app that knows such keys, per vault.
+export function closing(error: ReaderError) {
+  return error.confirmed || (!error.foreign && ['vault', 'deviceKey', 'version'].includes(error.kind));
 }
 
 export function check(condition: unknown, kind: ReaderError['kind'] = 'invalid'): asserts condition {
@@ -99,6 +107,15 @@ export function normalizeServer(input: string) {
   } catch { throw new ReaderError('address'); }
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
+
+// Baalda refuses a whole vault in these words.
+const ofVault = new Set<unknown>(['Not a member of this vault', 'not_member', 'Unknown vault', 'vault_not_found']);
+// Every refusal that Baalda gives to the requests of this app. A gateway can answer in the same form, also for
+// some addresses only, so other words say nothing about access. A document or a vault that Baalda no longer
+// lists is blocked without them.
+const refusals = new Set<unknown>([
+  ...ofVault, 'Authentication required', 'token_rejected', 'You do not have access to this attachment', 'Blob not found',
+]);
 
 export type MediaKind = 'image' | 'pdf' | 'asset';
 export interface Verification { kind: MediaKind; digest: string; limit: number }
@@ -195,7 +212,8 @@ export class Client {
     } catch { /* A proxy can return HTML. */ }
     // Every refusal of Baalda names its reason, or its code at sign-in. The answer of a proxy must
     // neither end the session nor take a document away.
-    const foreign = typeof detail !== 'string' && !(publicRoute && typeof code === 'string');
+    const foreign = publicRoute ? typeof detail !== 'string' && typeof code !== 'string' :
+      typeof detail !== 'string' || ([401, 403, 404].includes(status) && !refusals.has(detail));
     const restriction = !foreign && vaultRestriction(status, code);
     if (restriction) throw new ReaderError(restriction);
     if (status === 401) throw new ReaderError(publicRoute ? 'credentials' : foreign ? 'network' : 'session');
@@ -204,17 +222,19 @@ export class Client {
         (status === 404 && detail === 'Blob not found'))) {
       throw new ReaderError('denied', 1000, false, asset);
     }
-    if (status === 403) {
-      // Search, graph and registry routes omit the code used by bootstrap.
-      // Neither an unscoped 403 nor a proxy login page can revoke a vault.
-      const scoped = !!asset || /^\/api\/vaults\/[^/]+\/(search|graph|blobs|bootstrap(\/[^/]+)?)$/.test(route)
-        || (!!opts.query?.vaultId && /^\/api\/(folders|notes|files)$/.test(route));
-      const confirmed = scoped && detail === 'Not a member of this vault' &&
-        (code === undefined || code === 'not_a_member');
-      throw new ReaderError('denied', 1000, confirmed, undefined, foreign);
+    // Neither an unscoped answer nor a proxy login page can revoke a vault.
+    const scoped = !!asset || /^\/api\/vaults\/[^/]+\/(search|graph|blobs|bootstrap(\/[^/]+)?)$/.test(route)
+      || (!!opts.query?.vaultId && /^\/api\/(folders|notes|files)$/.test(route));
+    // Search, graph and registry routes omit the code used by bootstrap.
+    if (status === 403 && scoped && detail === 'Not a member of this vault' && (code === undefined || code === 'not_a_member')) {
+      throw new ReaderError('denied', 1000, true);
     }
+    // The vault and its organization have the same members.
+    const shared = /^\/api\/orgs\/[^/]+\/appearance$/.test(route);
+    if ((scoped || shared) && [403, 404].includes(status) && ofVault.has(detail)) throw new ReaderError('vault');
+    if (status === 403) throw new ReaderError('denied', 1000, false, undefined, foreign);
     if (status === 404) throw new ReaderError('missing', 1000, false, undefined, foreign);
-    if (status === 410) throw new ReaderError('expired');
+    if (status === 410 && code === 'session_expired') throw new ReaderError('expired');
     if (status === 503 || status === 429) {
       throw new ReaderError('busy', status === 503 ? retryDelay(headers['retry-after']) : Infinity);
     }

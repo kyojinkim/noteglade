@@ -59,11 +59,10 @@ interface Run { text: string; link?: number }
 interface Block { kind: string; text?: string; heading?: number; target?: number; runs?: Run[] }
 export const note = () => pageOf('ReaderNoteView');
 export const blocks = () => JSON.parse(view('ReaderNoteView').props.blocks) as Block[];
-// Like the native screen, show no text while loading or after a failure.
+// Like the native screen, show no text while loading. After a failure the screen must not even get the text.
 export function noteText() {
   if (!has('ReaderNoteView')) return '';
-  const { loading, error } = note();
-  return loading || error ? '' : blocks().map(block => block.text ?? block.runs?.map(run => run.text).join('') ?? '').join('\n');
+  return note().loading ? '' : blocks().map(block => block.text ?? block.runs?.map(run => run.text).join('') ?? '').join('\n');
 }
 export const tapNote = (action: string, value = '') =>
   fireEvent(view('ReaderNoteView'), 'onNoteAction', { nativeEvent: { action, value } });

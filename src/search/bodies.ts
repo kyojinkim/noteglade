@@ -1,6 +1,7 @@
 import { readSelection } from '../reader/documents';
-import { check, id, problem, type Client } from '../server/client';
+import { check, id, problem, refusing, type Client, type ReaderError } from '../server/client';
 import type { Catalog, Entry } from '../server/catalog';
+import { beginEntryCheck, refusedSince } from '../storage/access';
 import { score, tokens, wordSet, type WordSet } from './score';
 
 type Scores = ReadonlyMap<Entry, number>;
@@ -9,7 +10,8 @@ export interface Bodies { scores: Scores; truncated: boolean }
 // The server ranks the whole vault and sends at most this many, with no folder, type or page parameter.
 const SERVER_LIMIT = 100;
 
-export async function searchBodies(client: Client, data: Catalog, query: string, signal: AbortSignal): Promise<Bodies> {
+export async function searchBodies(client: Client, data: Catalog, query: string, signal: AbortSignal, lease?: AbortSignal): Promise<Bodies> {
+  const refused = refusedSince(lease);
   const hits = await client.search(data.vault.id, query, signal);
   const byId = new Map(data.entries.map(entry => [entry.kind + ':' + entry.id, entry]));
   const scores = new Map<Entry, number>();
@@ -19,7 +21,7 @@ export async function searchBodies(client: Client, data: Catalog, query: string,
     if (hit.score === 0) { filler = true; continue; }
     if (!hit.docId || (hit.kind !== 'note' && hit.kind !== 'file')) continue;
     const entry = byId.get(hit.kind + ':' + id(hit.docId));
-    if (entry && !scores.has(entry)) scores.set(entry, typeof hit.score === 'number' ? hit.score : 1);
+    if (entry && !refused(entry) && !scores.has(entry)) scores.set(entry, typeof hit.score === 'number' ? hit.score : 1);
   }
   return { scores, truncated: hits.length >= SERVER_LIMIT && !filler };
 }
@@ -29,23 +31,40 @@ const CACHE_LIMIT = 8 * 1024 * 1024;
 // Word sets only, in memory, and gone with the catalog they were authorized by.
 const cache = new WeakMap<Catalog, { words: Map<Entry, WordSet>; size: number }>();
 
-async function load(client: Client, data: Catalog, notes: Entry[], signal: AbortSignal): Promise<Map<Entry, WordSet | undefined>> {
+// The words of a note go when the server refuses the note.
+export function forget(data: Catalog, ids: ReadonlySet<string>) {
+  const store = cache.get(data);
+  for (const [note, words] of store?.words ?? []) {
+    if (!ids.has('note:' + note.id)) continue;
+    store!.words.delete(note);
+    store!.size -= words.text.length;
+  }
+}
+
+// The server does not give this one note to the reader, although it is in the list.
+type Refused = (note: Entry, reason: ReaderError) => void;
+
+async function load(client: Client, data: Catalog, notes: Entry[], signal: AbortSignal, refused?: Refused): Promise<Map<Entry, WordSet | undefined>> {
   try {
     const words = await readSelection(client, data, notes, signal, (entry, text) =>
       wordSet((entry.title ?? entry.name) + ' ' + text));
     return new Map(notes.map((note, i) => [note, words[i]]));
   } catch (error) {
     // One oversized, damaged or deleted note must not hide matches in the others.
-    if (signal.aborted || !['limit', 'invalid', 'missing'].includes(problem(error).kind)) throw error;
-    if (notes.length === 1) return new Map([[notes[0]!, undefined]]);
+    const reason = problem(error), [only] = notes;
+    if (signal.aborted || !['limit', 'invalid', 'missing'].includes(reason.kind)) throw error;
+    if (only && notes.length === 1) {
+      if (refusing(reason)) refused?.(only, reason);
+      return new Map([[only, undefined]]);
+    }
     const middle = notes.length >> 1;
-    const first = await load(client, data, notes.slice(0, middle), signal);
-    return new Map([...first, ...await load(client, data, notes.slice(middle), signal)]);
+    const first = await load(client, data, notes.slice(0, middle), signal, refused);
+    return new Map([...first, ...await load(client, data, notes.slice(middle), signal, refused)]);
   }
 }
 
 // Scores some of these notes. One without a score could not be read.
-export async function scanNotes(client: Client, data: Catalog, notes: Entry[], query: string, signal: AbortSignal) {
+export async function scanNotes(client: Client, data: Catalog, notes: Entry[], query: string, signal: AbortSignal, refused?: Refused, lease?: AbortSignal) {
   const store = cache.get(data) ?? { words: new Map<Entry, WordSet>(), size: 0 };
   cache.set(data, store);
   let found: Map<Entry, WordSet | undefined> = new Map(notes.flatMap(note => {
@@ -53,7 +72,12 @@ export async function scanNotes(client: Client, data: Catalog, notes: Entry[], q
     return words ? [[note, words] as const] : [];
   }));
   if (!found.size) {
-    found = await load(client, data, notes.slice(0, BATCH), signal);
+    const checks = notes.slice(0, BATCH).map(note => [note, beginEntryCheck(lease, note)] as const);
+    found = await load(client, data, notes.slice(0, BATCH), signal, refused);
+    // A refusal can come while the notes are read.
+    for (const [note, check] of checks) {
+      if (found.get(note)) try { check.authorize(); } catch { found.set(note, undefined); }
+    }
     check(found.size === 1 || [...found.values()].some(Boolean));
     for (const [note, words] of found) {
       if (!words || store.size + words.text.length > CACHE_LIMIT) continue;

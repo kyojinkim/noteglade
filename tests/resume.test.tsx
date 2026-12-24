@@ -10,12 +10,12 @@ import { base, data, page, response, snapshot, update } from './fixtures';
 import { choices, follow, has, list, note, noteText, screenPage, tabs, tapNote } from './native';
 
 jest.mock('../src/storage/secrets', () => ({
-  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: jest.fn(), rememberVaultHome: jest.fn(),
+  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: async () => undefined, rememberVaultHome: jest.fn(),
   takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}),
   recentKeys: async () => [], rememberRecent: async () => {},
 }));
 jest.mock('../src/storage/library', () => ({
-  savedItems: jest.fn(), rememberVault: jest.fn(), markPending: jest.fn(), setPending: jest.fn(), setNotesPending: jest.fn(),
+  savedItems: jest.fn(), rememberVault: jest.fn(), markPending: jest.fn(), setPending: jest.fn(),
   clearVault: jest.fn(), putItem: jest.fn(async () => {}),
 }));
 

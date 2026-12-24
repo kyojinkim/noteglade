@@ -116,6 +116,16 @@ test('suggestions respect scope and a stale local search hit cannot match a diff
   expect(server.requests).toHaveLength(0);
 });
 
+test('a saved document that moved is found by the copy on this phone', async () => {
+  const old = { ...entry, path: 'previous/file.md' };
+  jest.mocked(searchSaved).mockResolvedValue([old]);
+  await render(<App items={[{ ...downloaded[0]!, entry: old }]} remote={server} />);
+  await send('search', 'select');
+  await send('search', 'scope', 'saved');
+  await send('search', 'query', 'prior text');
+  await waitFor(() => expect(page('results').count).toBe(1));
+});
+
 test('dismissing the keyboard under a full-screen result keeps the search ready for Back', async () => {
   jest.mocked(searchSaved).mockResolvedValue([entry]);
   await render(<App remote={server} />);

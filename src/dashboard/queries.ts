@@ -1,11 +1,11 @@
 import { readNote, readSelection } from '../reader/documents';
-import { entryTime, listing, parent, type Catalog, type Entry } from '../server/catalog';
+import { entry as listedEntry, listing, parent, type Catalog, type Entry } from '../server/catalog';
 import { active, check, field, id, PAGE_LIMIT, ReaderError, record, SELECTION_LIMIT, type Client } from '../server/client';
 import { filterProperties, METADATA_LIMIT, properties, type Metadata, type PropertyFilter } from './properties';
 
 export class Unsupported extends Error {}
 // Keep the affected identities on the host. The page receives only a generic
-// failure, and an omitted or moved note is held for revalidation, never erased.
+// failure, and an omitted note is held for revalidation, never erased.
 export class AccessChanged extends ReaderError {
   constructor(readonly entries: Entry[]) { super('denied'); }
 }
@@ -93,7 +93,8 @@ export function query(method: string, params: unknown, pagePath: string): Reques
 type Row = Record<string, unknown>;
 type Access = Map<string, Entry & { registryTime?: string }>;
 interface Projection { metadata: Metadata; updateBytes: number; size: number }
-interface Listing { allowed: Access; unknownPaths: string[] }
+// Moved: the reader may still see these notes, but not where this page knows them.
+interface Listing { allowed: Access; moved: ReadonlySet<string>; unknownPaths: string[] }
 const searchUnavailable = 'This server can’t provide complete dashboard search results.';
 
 function folderSelection({ allowed, unknownPaths }: Listing, folder: string) {
@@ -150,50 +151,51 @@ export class Queries {
   private pending?: { promise: Promise<Listing>; controller: AbortController; users: number; started: boolean };
   private readonly tracked = new Set<string>();
   private readonly notes = new Map<string, Entry>();
+  // Every note that the vault listed when this page opened.
+  private readonly known: string[];
   private folder?: { version: string; load: Promise<Projection[]> };
   private verified = new Map<string, Projection>();
 
   constructor(private client: Client, private data: Catalog, private page: Entry,
-    private scope: AbortSignal, private open: (path: string) => void) {
+    private scope: AbortSignal, private open: (path: string) => void,
+    private listed?: (notes: string[]) => void) {
     scope.addEventListener('abort', () => this.clearFolder(), { once: true });
+    this.known = data.entries.filter(note => note.kind === 'note').map(note => note.id);
     for (const note of data.entries) {
       if (note.kind === 'note' && visible(note.path)) this.notes.set(note.id, note);
     }
   }
 
   private async permissions(signal: AbortSignal) {
-    const rows = await listing(this.client, 'notes', this.data.vault.id, signal);
+    const rows = (await listing(this.client, 'notes', this.data.vault.id, signal, () => this.known)).map(row => ({ row, listed: listedEntry('note', row) }));
     active(signal);
     active(this.scope);
+    // The page only asks about its own notes, but the list also says which others are gone.
+    this.listed?.(rows.map(({ listed }) => listed.id));
     const allowed: Access = new Map();
-    const unknownPaths = [];
-    for (const row of rows) {
-      const path = field(row.relPath ?? row.rel_path);
+    const unknownPaths = [], moved = new Set<string>(), current = new Map(rows.map(({ listed }) => [listed.id, listed]));
+    for (const { row, listed: { id, path, title, updatedAt } } of rows) {
+      const note = this.notes.get(id);
+      if (note && note.path !== path) moved.add(note.id);
       if (!visible(path)) continue;
-      const note = this.notes.get(id(row.id));
       if (!note || note.path !== path) {
         unknownPaths.push(path);
         continue;
       }
-      check(!allowed.has(note.id));
-      const updatedAt = entryTime(row);
-      const title = typeof row.title === 'string' && row.title.trim() ? row.title.trim() : note.title;
       const registryTime = row.updated_at ?? row.updatedAt ?? row.last_edited_at ?? row.lastEditedAt;
-      allowed.set(note.id, { ...note, title, updatedAt,
+      allowed.set(note.id, { ...note, title: title ?? note.title, updatedAt,
         registryTime: typeof registryTime === 'string' && Number.isFinite(Date.parse(registryTime)) ? registryTime : undefined });
     }
     // Track in-flight reads too. One shared listing can invalidate multiple
     // requests and the first rejection closes the whole dashboard.
-    const lost: Entry[] = [];
-    const page = allowed.get(this.page.id);
-    if (page?.path !== this.page.path) lost.push(this.page);
-    for (const key of this.tracked) {
-      if (key !== this.page.id && !allowed.has(key)) lost.push(this.notes.get(key)!);
-    }
+    // The page itself can be in a folder that its queries leave out.
+    const known = [this.page, ...[...this.tracked].filter(key => key !== this.page.id).map(key => this.notes.get(key)!)];
+    const lost = known.filter(note => !current.has(note.id));
     if (lost.length) throw new AccessChanged(lost);
-    // A new version ends consent for this page without revoking its saved copy.
-    check(this.page.updatedAt === undefined || page?.updatedAt === this.page.updatedAt, 'denied');
-    return { allowed, unknownPaths };
+    // A new path or version ends consent for this page without revoking a saved copy.
+    check(known.every(note => current.get(note.id)?.path === note.path), 'denied');
+    check(this.page.updatedAt === undefined || current.get(this.page.id)?.updatedAt === this.page.updatedAt, 'denied');
+    return { allowed, moved, unknownPaths };
   }
 
   private async readable(signal: AbortSignal, verify = false) {
@@ -221,6 +223,11 @@ export class Queries {
     } finally {
       signal.removeEventListener('abort', release);
     }
+  }
+
+  // Whether the page got something from one of these documents. It can still hold it.
+  uses(ids: ReadonlySet<string>) {
+    return [...this.tracked].some(id => ids.has('note:' + id));
   }
 
   private clearFolder() {
@@ -302,6 +309,7 @@ export class Queries {
       const matches = this.data.entries.filter(e => e.kind === 'note' && (request.byPath ? e.path : e.id) === request.value);
       const target = matches[0];
       check(matches.length === 1 && target && this.notes.has(target.id), 'missing');
+      if (current.moved.has(target.id)) throw new Unsupported(changed);
       if (!before.has(target.id)) throw new AccessChanged([target]);
       if (request.kind === 'app.open') {
         this.open(target.path);

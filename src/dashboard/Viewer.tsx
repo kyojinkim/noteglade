@@ -1,13 +1,15 @@
 import { Platform } from 'react-native';
 import { NativeScreen } from '../screens/Native';
 import { requireNativeView } from 'expo';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Appearance, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import type { Note } from '../reader/documents';
 import { Action, Icon, useUI } from '../screens/ui';
 import type { Catalog, Entry } from '../server/catalog';
-import { active as checkActive, problem, ReaderError, refusing, type Client } from '../server/client';
-import type { PageFiles } from '../storage/downloads';
+import { active as checkActive, closing, problem, ReaderError, refusing, type Client } from '../server/client';
+import { watchHolds } from '../storage/access';
+import { CopyContext } from '../storage/Copies';
+import type { PageAsset, PageFiles } from '../storage/downloads';
 import type { DashboardApprovals, PageApproval } from './approvals';
 import { Bridge, type Host, type Permission } from './bridge';
 import { Surface } from './Surface';
@@ -32,7 +34,7 @@ interface ViewerProps {
   expired: () => void;
   onAccessError?: Host['onAccessError'];
   onNoteAccessChange?: (access: NoteAccess | undefined) => void;
-  loadAsset: (path: string, signal: AbortSignal, page?: PageFiles) => Promise<{ mime: string; base64: string }>;
+  loadAsset: (path: string, signal: AbortSignal, page?: PageFiles) => Promise<PageAsset>;
   full: boolean;
   fit: boolean;
   topInset?: number;
@@ -96,12 +98,19 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
   const [message, setNotice] = useState(denied ? 'Note access turned off.' : '');
   // Files of this page that came from its saved copy.
   const [old, setOld] = useState<string[]>([]);
-  const notice = message || (old.length ? 'Some page files are saved copies and may be old.' : '');
+  const [seen, setSeen] = useState<string[]>([]);
+  // What the server can refuse about its files.
+  const given = useRef(new Set<string>());
+  const stale = !offline && old.some(path => !seen.includes(path));
+  const notice = [message, stale && 'Some page files are saved copies and may be old.'].filter(Boolean).join(' ');
   const bridge = useRef<Bridge | null>(null);
   const store = !offline && !denied ? approvals : undefined;
   const [approval, prepare] = useState<PageApproval | null | undefined>(store ? undefined : null);
-  const callbacks = useRef({ open, expired, onAccessError });
-  useLayoutEffect(() => { callbacks.current = { open, expired, onAccessError }; }, [open, expired, onAccessError]);
+  const copies = useContext(CopyContext);
+  const callbacks = useRef({ open, expired, onAccessError, listed: copies?.listed });
+  useLayoutEffect(() => {
+    callbacks.current = { open, expired, onAccessError, listed: copies?.listed };
+  }, [open, expired, onAccessError, copies?.listed]);
   // The page key pins this catalog. The bridge checks current permissions against
   // live server listings, independently of any later library renders.
   const [scope] = useState({ client, data, entry, offline });
@@ -129,6 +138,7 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
       ...scope,
       open: path => callbacks.current.open(path),
       expired: () => callbacks.current.expired(),
+      listed: notes => callbacks.current.listed?.(notes),
       onAccessError: (error, entries) => callbacks.current.onAccessError?.(error, entries),
       platform: Platform.OS === 'android' ? 'android' : 'ios',
       theme: () => Appearance.getColorScheme() === 'dark' ? 'dark' : 'light',
@@ -190,34 +200,49 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
     return () => onNoteAccessChange(undefined);
   }, [access, onNoteAccessChange, close, store, entry.id]);
 
+  // One answer can come here twice, but it is carried out once.
+  const told = useRef(new WeakSet<ReaderError>());
   // Tells whether this answer ends the page.
   function refused(reason: ReaderError) {
     if (reason.kind === 'session') expired();
-    else if (reason.confirmed) {
+    else if (closing(reason)) {
       bridge.current?.close();
       stop('access');
       onAccessError?.(reason);
     } else {
-      if (reason.revokedBlob) onAccessError?.(reason);
+      if (reason.revokedBlob && !told.current.has(reason)) onAccessError?.(reason);
+      told.current.add(reason);
       return false;
     }
     return true;
   }
 
+  // The check of the vault can bring the refusal of a file that this page shows, or of a note that it read.
+  const lease = copies?.access.lease;
+  const held = useEffectEvent((ids: ReadonlySet<string>) => {
+    if (![...given.current].some(key => ids.has(key)) && !bridge.current?.uses(ids)) return;
+    bridge.current?.close();
+    stop('access');
+  });
+  useEffect(() => watchHolds(lease, ids => held(ids)), [lease]);
+
   if (approval === undefined) return <ActivityIndicator style={s.middle} color={c.blue} />;
   return <>
-    <Surface html={note.content} path={entry.path} fit={fit} startAt={start} onMove={moved} topInset={topInset} bottomInset={notice ? 0 : bottomInset} onAsset={async (path, signal) => {
+    <Surface html={note.content} path={note.path} fit={fit} startAt={start} onMove={moved} topInset={topInset} bottomInset={notice ? 0 : bottomInset} onAsset={async (path, signal) => {
       try {
         const asset = await loadAsset(path, signal, {
           failed: error => {
             const reason = problem(error);
-            // The page already shows the file that the server refuses.
-            if (!refused(reason) && refusing(reason)) {
+            if (refused(reason) || !refusing(reason)) return;
+            // The page already shows the file that the server refuses. A refusal can also concern only a newer version.
+            if (!reason.revokedBlob || given.current.has('blob:' + reason.revokedBlob)) {
               bridge.current?.close();
               stop('access');
             }
           },
-          old: (path, old) => setOld(paths => [...paths.filter(item => item !== path), ...old ? [path] : []]),
+          given: keys => { for (const key of keys) given.current.add(key); },
+          saved: path => setOld(paths => paths.includes(path) ? paths : [...paths, path]),
+          confirmed: path => setOld(paths => paths.filter(item => item !== path)),
         });
         if (approval && asset.mime === 'text/javascript' && await approval.script(path, asset.base64, signal)) {
           checkActive(signal);
@@ -269,8 +294,8 @@ function Interactive({ client, data, entry, note, offline, full, fit, open, reop
       notice ? <View style={[styles.bar, s.row, { borderTopColor: c.line, marginBottom: bottomInset }]}>
         <Text accessibilityRole="alert" style={[s.small, s.flex]}>{notice}</Text>
         {access === 'denied' ? <Action label="Reopen" onPress={reopen} /> :
-          !message && <Action label="Refresh" onPress={reopen} />}
-        <Action iconOnly label="Dismiss notice" icon="xmark" onPress={() => message ? setNotice('') : setOld([])} />
+          stale && <Action label="Refresh" onPress={reopen} />}
+        <Action iconOnly label="Dismiss notice" icon="xmark" onPress={() => { setNotice(''); setSeen(old); }} />
       </View> : null}
     {confirmed && access === 'allowed' && !notice && !link && <View pointerEvents="none"
       style={[s.row, styles.grant, { backgroundColor: c.grant, bottom: full ? 64 : bottomInset + 10 }]}>

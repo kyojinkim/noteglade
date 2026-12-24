@@ -2,6 +2,7 @@ import { parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { vaultPath, type Entry } from '../server/catalog';
 import { check } from '../server/client';
 import { compile } from '../viewers/blocks';
+import type { Target } from '../viewers/links';
 import { mediaKind, relativePath } from './files';
 
 const types = new Map(Object.entries({
@@ -29,6 +30,7 @@ export function embedded(path: string, content: string, entries: readonly Entry[
   const paths = new Set<string>();
   const limit = 64;
   let partial = false;
+  let wiki: ReadonlyMap<string, Target> | undefined, unresolved: readonly string[] = [];
   function add(src?: string, from = path) {
     if (!src || src.startsWith('#') || /^data:/i.test(src) || src === '/__baalda/sdk.js') return;
     take(relativePath(from, src.trim()));
@@ -65,11 +67,13 @@ export function embedded(path: string, content: string, entries: readonly Entry[
   } else {
     // The images the reader draws, so ![[image.png]] is saved like ![](image.png).
     const note = compile(content, path, entries);
-    for (const target of note.images) take(target);
-    partial ||= !!note.outside || !!note.unresolvedImage;
+    for (const { path } of note.images) take(path);
+    wiki = note.wiki;
+    partial ||= !!note.outside || !!note.unresolvedImages;
+    unresolved = note.unresolvedImages ?? [];
   }
   return {
-    paths, html, get partial() { return partial; },
+    paths, html, wiki, unresolved, get partial() { return partial; },
     addStylesheet: (from: string, css: string) => references(css, src => add(src, from)),
   };
 }
