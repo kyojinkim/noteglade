@@ -181,6 +181,28 @@ test('a task shows a box in place of its bullet and its brackets', () => {
   ]);
 });
 
+test('the copy of a note follows the document that an ordinary link named, like that of [[…]], and an image stays at its path', () => {
+  const at = (id: string, name: string) => ({ ...entry, id, name, path: 'Journée/' + name });
+  const text = '[One](Before.md) [[Before]] [Gone](Nowhere.md)\n\n![x](Before.png)';
+  const photo = { kind: 'file' as const, id: 'photo', name: 'Before.png', path: 'Journée/Before.png' };
+  const saved = compile(text, entry.path, [entry, at('target', 'Before.md'), photo]);
+  expect(Object.fromEntries(saved.wiki!)).toEqual({
+    Before: { path: 'Journée/Before.md', id: 'note:target' }, '|Journée/Before.md': { path: 'Journée/Before.md', id: 'note:target' },
+  });
+  // The document moved, and another one has its path now. So has the image.
+  const now = [entry, at('target', 'Moved.md'), at('other', 'Before.md'), { ...photo, id: 'new' }];
+  expect(compile(text, entry.path, now).links.map(link => link.id)).toEqual(['note:other', undefined]);
+  const kept = compile(text, entry.path, now, { assets: [{ path: photo.path, file: 'photo' }], wiki: saved.wiki });
+  expect(kept.links.map(link => link.id)).toEqual(['note:target', undefined]);
+  expect(kept.images.map(image => image.path)).toEqual([photo.path]);
+  // A link alone on its line, or in a list, is drawn as a row. It leads to the same document.
+  for (const alone of ['[One](Before.md)', '- [One](Before.md)', '[One](Before.md)\n\nSee [One](Before.md)']) {
+    const wiki = compile(alone, entry.path, [entry, at('target', 'Before.md')]).wiki;
+    expect([...wiki!.keys()]).toEqual(['|Journée/Before.md']);
+    expect(compile(alone, entry.path, now, { assets: [], wiki }).links.map(link => link.id)).toEqual(['note:target']);
+  }
+});
+
 test('only the first text of a list item can make it a task', () => {
   const kinds = (text: string) => compile(text, entry.path, data.entries).blocks
     .map(({ kind, marker, checked, heading, quote }) => ({ kind, marker, checked, heading, quote }));
@@ -304,6 +326,38 @@ test('a saved note keeps where its [[links]] lead, for the time without a connec
   expect(targets([{ ...pass, id: 'new' }])[1]).toEqual({ path: 'Trip/Pass.pdf', id: 'file:3' });
   // A document that is newer than the copy of the note is found by its name.
   expect(links([file('4', 'Nowhere.pdf'), { ...entry, id: '5', path: 'Nowhere.md', name: 'Nowhere.md' }])).toContain('Nowhere.md');
+});
+
+// What the server lists now decides which document a path names. The files that a note was saved with do not.
+describe('an image of a saved note is the file at the path that the text names', () => {
+  const at = 'attachments/a.png', file = (id: string, path: string) => ({ ...entry, kind: 'file' as const, id, path, name: path });
+  const text = `![[a.png]] ![x](${at}) ![y](attachments/b.png)`;
+  test.each([
+    ['the same file', [file('pic', at)], [{ path: at, id: 'file:pic' }, { path: 'attachments/b.png' }]],
+    ['the file moved', [file('pic', 'attachments/moved.png')], [{ path: at }, { path: 'attachments/b.png' }]],
+    ['another file took the path', [file('other', at)], [{ path: at, id: 'file:other' }, { path: 'attachments/b.png' }]],
+    ['the file moved to the other path', [file('pic', 'attachments/b.png')], [{ path: at }, { path: 'attachments/b.png', id: 'file:pic' }]],
+    ['no file is listed', [], [{ path: at }, { path: 'attachments/b.png' }]],
+  ])('%s', (_, entries, images) => {
+    const wiki = new Map([['a.png', { path: at, id: 'file:pic' as const }]]);
+    const copies: Kept[] = [
+      { assets: [{ path: at, file: 'pic' }, { path: 'attachments/b.png' }], wiki },
+      // The copy that version 0.0.1 made has no ID and no saved names.
+      { assets: [{ path: at }, { path: 'attachments/b.png' }] },
+      // A file that left its path stays with the note, hidden, beside the one that is there now.
+      { assets: [{ path: at, file: 'pic', pending: true }, { path: at, file: 'other' }, { path: 'attachments/b.png', file: 'pic' }], wiki },
+    ];
+    for (const kept of copies) for (const offline of [true, false]) expect(compile(text, 'Now.md', entries, { ...kept, offline }).images).toEqual(images);
+    // The text from the server, without a copy, names the same files.
+    expect(compile(text, 'Now.md', entries).images).toEqual(images);
+  });
+
+  test('a link that was saved with the ID of its document follows that document', () => {
+    const wiki = new Map([['a.png', { path: at, id: 'file:pic' as const }]]), kept = { assets: [{ path: at, file: 'pic' }], wiki };
+    const { links, images } = compile('[[a.png]] ![[a.png]]', 'Now.md', [file('pic', 'attachments/moved.png')], kept);
+    expect(links).toEqual([{ path: 'attachments/moved.png', id: 'file:pic' }]);
+    expect(images).toEqual([{ path: at }]);
+  });
 });
 
 test('the preview of a note is plain text without its images', () => {

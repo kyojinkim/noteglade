@@ -262,7 +262,7 @@ test('the refusal of an image that is saved only with a note takes its preview a
   jest.mocked(savedItems).mockResolvedValue([copy]);
   jest.mocked(openSaved).mockImplementation(async (_, holder) => {
     if (holder.id !== entry.id) throw new Error();
-    return opened('kept');
+    return { ...opened('kept'), file: photo.id };
   });
   jest.mocked(thumbnail).mockResolvedValue('PREVIEW');
   let finish!: (reply: Reply) => void;

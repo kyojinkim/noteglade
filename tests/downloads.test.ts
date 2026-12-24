@@ -10,8 +10,8 @@ import {
   type SavedItem, type StoredAsset,
 } from '../src/storage/library';
 import { lastVaultHome } from '../src/storage/secrets';
-import { documentAt, targetOf } from '../src/viewers/links';
-import { base, content, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
+import { assetOf, documentAt, standsIn, targetOf } from '../src/viewers/links';
+import { base, content, linked, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 
 jest.mock('../src/platform/io', () => ({ discard: jest.fn() }));
 jest.mock('../src/storage/secrets', () => ({ lastVaultHome: jest.fn() }));
@@ -53,14 +53,14 @@ test.each([true, false])('an unlisted image leaves its old reference as it was (
   jest.mocked(openSaved).mockResolvedValue(opened('last', old.blob, old.digest));
   const server = mockServer(response({ blobs: [] }), response('<html>Gateway login</html>', 403));
   expect(await saveCopy(access(server), entry, server.signal, previous, note)).toBe(pending);
-  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [pending ? { ...old, pending } : { ...old, handle: 'last' }], 100, pending, true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki: linked }, content, [pending ? { ...old, pending } : { ...old, handle: 'last' }], 100, pending, true);
   expect(server.requests.map(r => new URL(r.url).pathname)).toEqual([
     '/Personal/api/vaults/personal/blobs', '/Personal/api/blobs/image/url',
   ]);
   expect(revokeAsset).not.toHaveBeenCalled();
   const gone = mockServer(response({ blobs: [] }), response({ error: 'Blob not found' }, 404));
   expect(await saveCopy(access(gone), entry, gone.signal, previous, note)).toBe(true);
-  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [], 100, true, true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki: linked }, content, [], 100, true, true);
   expect(revokeAsset).toHaveBeenCalledWith(scope, old.blob);
 });
 
@@ -128,13 +128,13 @@ test('an earlier download cannot restore a revoked image while Home is opening',
   await cacheFile(current, asset);
   expect(revokeAsset).toHaveBeenCalledWith(scope, image.id);
   expect(putItem).toHaveBeenCalledTimes(1);
-  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [], 100, true, true);
+  expect(putItem).toHaveBeenCalledWith(scope, { ...entry, wiki: linked }, content, [], 100, true, true);
   expect(discard).toHaveBeenCalledWith('earlier-image');
 
   const fresh = mockServer(response({ blobs: [image] }));
   jest.spyOn(fresh.client, 'download').mockResolvedValue('new-image');
   await expect(saveCopy(access(fresh), entry, fresh.signal, first, note)).resolves.toBe(false);
-  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [{ ...asset, handle: 'new-image' }], 100, false, true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki: linked }, content, [{ ...asset, handle: 'new-image' }], 100, false, true);
 });
 
 test.each(['file', 'blob'])('a verified new PDF download can be saved again after a %s hold', async kind => {
@@ -209,8 +209,25 @@ test.each(['the same', 'another'])('a page keeps the file saved with it unless t
   await (await load).rest;
   expect(page.given.mock.calls).toEqual([[['blob:last']]]);
   expect(page.saved).toHaveBeenCalledWith(image.relPath);
-  // The refusal still counts for the version that it is about.
-  expect([...new Set(page.failed.mock.calls.flat())]).toEqual([expect.objectContaining({ revokedBlob: image.id })]);
+  // The refusal still counts for the version that it is about, once.
+  expect(page.failed.mock.calls).toEqual([[expect.objectContaining({ revokedBlob: image.id })]]);
+});
+
+test.each([
+  ['the same document', 'pic', true], ['another document', 'other', false],
+])('a page gets the file saved with it at the path that the file left, when it is %s', async (_, id, stands) => {
+  const moved = { kind: 'file' as const, id, path: 'attachments/new.png', name: 'new.png' };
+  const copy = { ...first, assets: [{ path: image.relPath, file: 'pic', blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const }] };
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  jest.mocked(readAsset).mockResolvedValue('AA==');
+  jest.mocked(openSaved).mockImplementation(async (_, __, path) => {
+    if (path !== image.relPath) throw new ReaderError('missing');
+    return { ...opened('kept'), file: 'pic' } as never;
+  });
+  const away = mockServer(response({}, 503));
+  const load = pageAssets({ ...access(away), data: { ...data, entries: [...data.entries, moved] } }, entry)(moved.path, away.signal);
+  if (stands) await expect(load).resolves.toMatchObject({ base64: 'AA==' });
+  else await expect(load).rejects.toMatchObject({ kind: 'busy' });
 });
 
 test('a page that closes while its saved file is read still tells what the server refused', async () => {
@@ -313,6 +330,30 @@ test('a page does not get a saved file that the server refuses while it is read'
   await expect(pageAssets({ ...access(server), lease: lease.signal }, entry)(image.relPath, server.signal)).rejects.toThrow();
   expect(discard).toHaveBeenCalledWith('kept');
 });
+
+test.each([['a document', false], ['no document', true]])(
+  'a saved file from an older version of the app, without the ID of its document, stands in on a page from the server where its path names %s: %s', async (_, stands) => {
+    jest.mocked(readAsset).mockResolvedValue('AA==');
+    jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+    const file = { ...data.entries[2]!, id: 'new', path: image.relPath };
+    const server = mockServer(response({}, 502));
+    const load = pageAssets({ ...access(server), data: { ...data, entries: stands ? [entry] : [entry, file] } }, entry)(image.relPath, server.signal);
+    await (stands ? expect(load).resolves.toMatchObject({ base64: 'AA==' }) : expect(load).rejects.toMatchObject({ kind: 'network' }));
+  });
+
+test.each([['the file that was saved', 'photo', true], ['another file', 'new', false], ['no document', undefined, false]])(
+  'a page from the server gets the saved file only if its path still names %s', async (_, now, stands) => {
+    jest.mocked(readAsset).mockResolvedValue('AA==');
+    jest.mocked(openSaved).mockResolvedValue({ ...opened('kept'), file: 'photo' } as never);
+    const file = { ...data.entries[2]!, id: String(now), path: image.relPath };
+    const session = (server: ReturnType<typeof mockServer>) => ({ ...access(server), data: { ...data, entries: now ? [entry, file] : [entry] } });
+    const away = mockServer(response({}, 502));
+    const load = pageAssets(session(away), entry)(image.relPath, away.signal);
+    await (stands ? expect(load).resolves.toMatchObject({ base64: 'AA==' }) : expect(load).rejects.toMatchObject({ kind: 'network' }));
+    // The saved page keeps the files that were saved with it.
+    const offline = mockServer();
+    await expect(pageAssets({ ...session(offline), offline: true }, entry)(image.relPath, offline.signal)).resolves.toMatchObject({ base64: 'AA==' });
+  });
 
 test.each([new ReaderError('denied', 1000, false, image.id), new ReaderError('missing')])('a page does not get a file from the server that another request finds refused while it is read (%s)', async reason => {
   const file = { ...data.entries[2]!, id: 'photo', path: image.relPath };
@@ -538,12 +579,12 @@ test.each([
   const server = mockServer(response({ blobs: [image] }), ...replies);
   expect(await saveCopy(access(server), entry, server.signal, { ...first, assets: [old] }, note)).toBe(false);
   expect(openSaved).toHaveBeenCalledWith(scope, entry, old.path);
-  expect(putItem).toHaveBeenCalledWith(scope, entry, content, [{ ...old, ...opened('last', old.blob, old.digest) }], 100, false, true);
+  expect(putItem).toHaveBeenCalledWith(scope, { ...entry, wiki: linked }, content, [{ ...old, ...opened('last', old.blob, old.digest) }], 100, false, true);
   expect(discard).toHaveBeenCalledWith('last');
   // Without a last copy of the file, the text is still saved.
   const none = mockServer(response({ blobs: [image] }), ...replies);
   expect(await saveCopy(access(none), entry, none.signal, first, note)).toBe(true);
-  expect(putItem).toHaveBeenLastCalledWith(scope, entry, content, [], 100, true, true);
+  expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki: linked }, content, [], 100, true, true);
 });
 
 test('a file host that does not deliver blocks no copy', async () => {
@@ -750,8 +791,9 @@ test.each([entry, { ...entry, path: 'Journée/View.html' }])('another file that 
   };
   expect(await copy(old)).toEqual([true, []]);
   expect(await copy({ ...old, file: now.id })).toEqual([false, ['old']]);
-  // An older version of the app did not store which file it was.
-  expect(await copy({ ...old, file: undefined })).toEqual([false, ['old']]);
+  // An older version of the app did not store which file it was. The file stays, hidden, until the server gives it.
+  expect(await copy({ ...old, file: undefined })).toEqual([true, ['old']]);
+  expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toMatchObject([{ blob: 'old', pending: true }]);
 });
 
 describe('a refusal of the whole vault', () => {
@@ -775,6 +817,23 @@ describe('a refusal of the whole vault', () => {
     expect(setPending).not.toHaveBeenCalled();
     expect(clearVault).not.toHaveBeenCalled();
   });
+});
+
+test('the file of a note is found by its ID before its path, and the one to read before a hidden one', () => {
+  const asset = (path: string, blob: string, more: object = {}) => ({ path, blob, digest: image.sha256, size: 32, kind: 'image' as const, ...more });
+  // A file that is no document had the path that a document has now.
+  const swapped = [asset('attachments/a.png', 'free'), asset('z.png', 'correct', { file: 'doc' })];
+  expect(assetOf(swapped, { path: 'attachments/a.png', id: 'file:doc' })?.blob).toBe('correct');
+  expect(assetOf(swapped, { path: 'attachments/a.png' })?.blob).toBe('free');
+  // A document that moved stays at its old path, hidden, when the text still names that path.
+  const moved = [asset('attachments/a.png', 'old', { file: 'doc', pending: true }), asset('z.png', 'new', { file: 'doc' })];
+  expect(assetOf(moved, { path: 'z.png', id: 'file:doc' })?.blob).toBe('new');
+  expect(assetOf([moved[0]!], { path: 'z.png', id: 'file:doc' })?.blob).toBe('old');
+  // The copy from an older version of the app has only paths.
+  expect(assetOf([asset('z.png', 'last')], { path: 'z.png', id: 'file:doc' })?.blob).toBe('last');
+  expect(assetOf([asset('z.png', 'other', { file: 'other' })], { path: 'z.png', id: 'file:doc' })).toBeUndefined();
+  // No ID is not an ID.
+  expect(standsIn({}, { path: 'z.png', id: 'file:undefined' }, [])).toBe(false);
 });
 
 describe('a file that is saved with a note', () => {

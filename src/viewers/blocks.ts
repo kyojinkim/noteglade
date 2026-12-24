@@ -1,6 +1,6 @@
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
-import { embedOf, isWiki, linkTarget, parser, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
+import { embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
@@ -155,11 +155,20 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     known.set(key, index);
     return index;
   }
-  const find = (target?: Target) => target && settle(target, entries, kept);
+  const find = (target?: Target) => target && settle(target, entries);
   const relative = (href: unknown) => {
     const target = relativePath(path, String(href ?? ''));
     return find(target === undefined ? undefined : { path: target });
   };
+  // Where a link leads. The copy of the note keeps the document that it led to, for a [[name]] and for a path.
+  function follow(part: Parameters<typeof linkTarget>[0]) {
+    const led = linkTarget(part, path, known, kept), target = find(led);
+    const named = wikiName(part), plain = plainPath(part, path);
+    if (named !== undefined && target) (wiki ??= new Map()).set(named, target);
+    // Only a document has an ID to follow.
+    if (plain !== undefined && target?.id) (wiki ??= new Map()).set(plainKey(plain), target);
+    return { led, target, named };
+  }
   // Every block inside a quote is drawn as part of it.
   function put(block: Block) {
     locations.lines.push(line);
@@ -220,7 +229,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           first.content = first.content.slice(box[0].length);
         }
         if (!rows && parts.length === 3 && first?.type === 'link_open' && !isWiki(first) && middle?.type === 'text' && last?.type === 'link_close') {
-          const target = relative(first.attrGet('href'));
+          const { target } = follow(first);
           if (target) {
             put({ kind: 'link', text: middle.content, target: reference(links, target),
               pdf: mediaKind(target.path) === 'pdf', marker, depth: lists.length || undefined });
@@ -236,7 +245,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         // True from an image to the next text.
         let after = false;
         const picture = (target: Target | undefined, caption: string) => {
-          const found = target && mediaKind(target.path) === 'image' ? reference(images, target) : undefined;
+          const found = target && mediaKind(target.path) === 'image' ? reference(images, placed(target, entries)) : undefined;
           // An image that cannot be shown is text inside a table, and inside a link it is the text of that link.
           if (found === undefined && (rows || link !== undefined)) { runs.push({ text: caption || 'Image', link }); return; }
           if (rows) { trail(runs); runs.push({ text: caption, image: found, link }); return; }
@@ -255,13 +264,11 @@ export function compile(content: string, path: string, entries: readonly Entry[]
             case 's_open': case 's_close': strike = part.nesting === 1; break;
             case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n' }); break;
             case 'link_open': {
-              const target = find(linkTarget(part, path, known, kept));
-              const named = wikiName(part);
-              if (named !== undefined && target) (wiki ??= new Map()).set(named, target);
+              const { led, target, named } = follow(part);
               const caption = embedOf(part);
               if (caption !== undefined && !target && mediaKind(String(part.meta?.wiki ?? '').split(/[|#]/)[0]!.trim()) === 'image') (unresolvedImages ??= []).push(named ?? '');
-              if (caption !== undefined && target && mediaKind(target.path) === 'image') {
-                picture(target, caption);
+              if (caption !== undefined && led && mediaKind(led.path) === 'image') {
+                picture(led, caption);
                 embedded = 'image';
                 break;
               }

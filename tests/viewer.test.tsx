@@ -73,6 +73,17 @@ test('a link to a heading of the open note leaves the note as it is', async () =
   expect(s.requests).toHaveLength(2);
 });
 
+test('a link of a note to its own path is to itself, also when another document has that path too', async () => {
+  const twin = { ...entry, id: 'twin' };
+  const s = mockServer(response(snapshot), response(page(update('[Here](Réunion.md)'), entry)));
+  await render(<Reader client={s.client} data={{ ...data, entries: [entry, twin] }} initial={entry} expired={jest.fn()} close={jest.fn()} />);
+  await shown('Here');
+  await follow('Here');
+  expect(note().linkError).toBeUndefined();
+  expect(noteText()).toContain('Here');
+  expect(s.requests).toHaveLength(2);
+});
+
 test.each(['list', 'Home'])('linked notes return to the %s in one step', async from => {
   const [first, second] = data.entries as [typeof entry, typeof entry];
   const third = { ...entry, id: 'doc-3', path: 'Mémo.md', name: 'Mémo.md' };
@@ -170,7 +181,7 @@ test('a picture that the vault lists as a file is shown from the copy of its not
   mockOffline.mockImplementation(async input => {
     const { op, entry: holder } = JSON.parse(input);
     // Its own copy can be another version than the one that belongs to the note.
-    if (op === 'open') return JSON.stringify(opened(holder.id === entry.id ? 'with-note' : 'own'));
+    if (op === 'open') return JSON.stringify({ ...opened(holder.id === entry.id ? 'with-note' : 'own'), file: photo.id });
     return op === 'hasAsset' ? 'false' : 'null';
   });
   const { client } = mockServer(response(snapshot), response(page(update('![x](Photo.png)'))), response({ error: 'Internal error' }, 500));
@@ -423,7 +434,7 @@ describe('an enlarged image borrows the file of its note', () => {
       const { op } = JSON.parse(input);
       if (op === 'open' && !copy) throw Object.assign(new Error(), { code: 'MISSING' });
       return op === 'read' ? JSON.stringify({ content: '![x](Photo.png)', path: entry.path, checkedAt: 1 }) :
-        op === 'open' ? JSON.stringify(opened('kept', version)) : op === 'hasAsset' ? 'false' : 'null';
+        op === 'open' ? JSON.stringify({ ...opened('kept', version), file: photo.id }) : op === 'hasAsset' ? 'false' : 'null';
     });
     const { client } = mockServer(...replies), lease = new AbortController().signal, onUnavailable = jest.fn();
     // The copy on this phone is of the last version.
@@ -453,6 +464,15 @@ describe('an enlarged image borrows the file of its note', () => {
     expect(view('ReaderIO').props.handle).toBe('kept');
     expect(header().heading.detail).toBe('Saved copy');
     expect(discard).not.toHaveBeenCalled();
+  });
+
+  test('and asks no more for a version that the server refused', async () => {
+    const denial = response({ error: 'Blob not found' }, 404);
+    mockOffline.mockClear();
+    const { pass } = await open(response(snapshot), text, blobs, denial, blobs, denial, blobs, denial);
+    await pass(90_000);
+    expect(mockOffline.mock.calls.filter(([input]) => JSON.parse(input).op === 'revokeAsset')).toHaveLength(1);
+    expect(view('ReaderIO').props.handle).toBe('kept');
   });
 
   test.each(['image', 'note'])('and closes when the server refuses the %s', async kind => {
@@ -713,6 +733,30 @@ test('without a connection a note draws the ![[image]] saved with it', async () 
   expect(blocks().some(block => block.kind === 'image')).toBe(false);
 });
 
+test.each([['of another document', false, 'old'], ['of this document', true, 'photo'], ['from an older version of the app, without the ID of its document,', false, undefined]])(
+  'with a connection a saved image %s stands in for a failed one: %s', async (_, stands, file) => {
+    const photo = { kind: 'file' as const, id: 'photo', name: 'Photo.png', path: 'Journée/Photo.png' }, listed = { ...data, entries: [entry, photo] };
+    const text = 'See the [full photo](Photo.png) now';
+    mockOffline.mockImplementation(async input => {
+      const cmd = JSON.parse(input);
+      // Only the note holds the image.
+      if (cmd.op === 'open' && cmd.entry.id !== entry.id) throw Object.assign(new Error(), { code: 'MISSING' });
+      return cmd.op === 'hasAsset' ? 'false' : cmd.op === 'open' ? JSON.stringify({ ...opened('saved-image'), file }) : 'null';
+    });
+    const { client } = mockServer(response(snapshot), response(page(update(text))), response({ error: 'Internal error' }, 500));
+    const items = [{ entry, assets: [{ path: photo.path, blob: 'last' }], partial: false, pending: false }];
+    const access = { client, data: listed, scope: { base, account: 'reader', vault: data.vault.id }, offline: false, lease: new AbortController().signal };
+    await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={listed} initial={entry} expired={jest.fn()} close={jest.fn()} /></CopyContext.Provider>);
+    await shown('full photo');
+    await follow('full photo');
+    if (stands) await waitFor(() => expect(view('ReaderIO').props.handle).toBe('saved-image'));
+    else {
+      await waitFor(() => expect(jest.requireMock('../src/platform/io').discard).toHaveBeenCalledWith('saved-image'));
+      expect(screen.queryByTestId('ReaderIO')?.props.handle).not.toBe('saved-image');
+    }
+  });
+
 test('a link to an image that is saved with its note opens the saved image', async () => {
   const path = 'Journée/Photo.png';
   const text = '![x](Photo.png)\n\nSee the [full photo](Photo.png) now';
@@ -840,6 +884,9 @@ test('a link says whether its document is on this phone', async () => {
   // In a saved note the missing ones matter. A file shown in the note is saved with it.
   await shown.rerender(page(false, [own, ...kept], all));
   expect(links()).toEqual(['unsaved', 'saved', 'partial', 'unsaved', 'saved']);
+  // A file that waits for the server to allow it again is not there to read.
+  await shown.rerender(page(false, [copy(entry, { assets: [{ path: 'Shown.png', pending: true }] }), ...kept], all));
+  expect(links()).toEqual(['unsaved', 'saved', 'partial', 'unsaved', 'unsaved']);
   // With a connection an unsaved document still opens.
   await press('0');
   expect(open).toHaveBeenLastCalledWith({ path: 'Pass.pdf', id: 'file:pass' });
@@ -934,7 +981,7 @@ test('an image that a link opened from the copy of a note closes when the server
   const scope = { base, account: 'r', vault: data.vault.id }, lease = new AbortController().signal;
   mockOffline.mockImplementation(async input => {
     const { op, entry: holder } = JSON.parse(input);
-    if (op === 'open' && holder.id === entry.id) return JSON.stringify(opened('kept'));
+    if (op === 'open' && holder.id === entry.id) return JSON.stringify({ ...opened('kept'), file: photo.id });
     if (op === 'open') throw Object.assign(new Error(), { code: 'MISSING' });
     return op === 'hasAsset' ? 'false' : 'null';
   });
@@ -1044,26 +1091,123 @@ describe('the copy of a note keeps its own files', () => {
     await waitFor(() => expect(view('ReaderIO').props.handle).toBe(linked));
   });
 
-  test('with a connection, a file that took the path of one that is gone is not asked for', async () => {
-    const photo = { kind: 'file' as const, id: 'different', name: 'Photo.png', path: before }, holder = { ...entry, wiki };
-    const row = { id: 'blob', docId: photo.id, relPath: before, sha256: 'a'.repeat(64), size: 12 };
+  // One rule for the images of a saved note: the text names a path, and the image is the file at that path. Each
+  // row is what the server lists now. A copy from version 0.0.1 has no ID for its file and no saved names.
+  const now = {
+    same: [{ id: 'same', path: before }], moved: [{ id: 'same', path: 'Moved.png' }],
+    replaced: [{ id: 'different', path: before }], gone: [],
+  };
+  const cases = (Object.keys(now) as (keyof typeof now)[]).flatMap(state => [true, false].map(withId => [state, withId] as const));
+  const both = '![[Photo.png]]\n\n![x](Photo.png)\n\n![y](Other.png) end';
+  function fixture(state: keyof typeof now, withId: boolean) {
+    const photos = now[state].map(item => ({ kind: 'file' as const, name: 'Photo.png', ...item }));
+    const holder = withId ? { ...entry, wiki } : entry;
+    const items = [{ entry: holder, assets: [{ path: before, blob: 'original', ...withId && { file: 'same' } }, { path: 'Journée/Other.png', blob: 'other' }] }];
     mockOffline.mockImplementation(async input => {
-      const { op, entry: item } = JSON.parse(input);
-      if (op === 'read') return JSON.stringify(savedText(text, items[0]!));
+      const { op, entry: item, path } = JSON.parse(input);
+      if (op === 'read') return JSON.stringify(savedText(both, items[0]!));
       if (op === 'items') return '[]';
-      if (op === 'open' && item.id === entry.id) return JSON.stringify({ ...opened('original', 'original'), file: 'same' });
+      if (op === 'hasAsset') return 'false';
+      if (op === 'open' && item.id === entry.id && path === before) return JSON.stringify({ ...opened('original', 'original'), ...withId && { file: 'same' } });
       throw Object.assign(new Error(), { code: 'MISSING' });
     });
-    const { client, requests } = mockServer(response({ error: 'Internal error' }, 500), response({ blobs: [row] }));
-    const listed = { ...data, entries: [entry, photo] }, items = [{ entry: holder, assets: [{ path: before, blob: 'original', file: 'same' }] }];
-    const access = { client, data: listed, scope, offline: false, lease: new AbortController().signal };
+    return { photos, holder, items, listed: { ...data, entries: [holder, ...photos] } };
+  }
+
+  test.each(cases)('without a connection the note shows the image that it was saved with: %s, with ID %s', async (state, withId) => {
+    const { holder, items, listed } = fixture(state, withId), { client } = mockServer();
+    const access = { client, data: listed, scope, offline: true, lease: new AbortController().signal };
+    await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={listed} initial={holder} expired={jest.fn()} close={jest.fn()} />
+    </CopyContext.Provider>);
+    await shown('end');
+    // The name and the path lead to one image. The other path is another image.
+    expect(note().images).toHaveLength(2);
+    await tapNote('load', '0');
+    await waitFor(() => expect(note().images[0].handle).toBe('original'));
+  });
+
+  // Another document has the path now, with a copy of its own. `hidden`: the note has no readable file for the image.
+  async function taken(hidden: boolean) {
+    const photo = { kind: 'file' as const, name: 'Photo.png', id: 'different', path: before };
+    const items = [{ entry, assets: hidden ? [] : [{ path: before, blob: 'original', file: 'same' }] }, { entry: photo, assets: [{ path: before, blob: 'newer', file: photo.id }] }];
+    mockOffline.mockImplementation(async input => {
+      const { op, entry: item, path } = JSON.parse(input);
+      if (op === 'read') return JSON.stringify(savedText('![x](Photo.png) end', { entry, assets: [{ path: before, file: 'same', ...hidden && { pending: true } }] }));
+      if (op === 'open' && item.id === entry.id && path === before && !hidden) return JSON.stringify({ ...opened('original', 'original'), file: 'same' });
+      if (op === 'open' && item.id === photo.id) return JSON.stringify({ ...opened('newer', 'newer'), file: photo.id });
+      throw Object.assign(new Error(), { code: 'MISSING' });
+    });
+    const { client } = mockServer(), listed = { ...data, entries: [entry, photo] }, onRead = jest.fn(), onTrail = jest.fn(), onThumbnail = jest.fn();
+    const access = { client, data: listed, scope, offline: true, lease: new AbortController().signal };
+    await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={listed} initial={entry} expired={jest.fn()} close={jest.fn()} onRead={onRead} onTrail={onTrail} onThumbnail={onThumbnail} />
+    </CopyContext.Provider>);
+    await shown('end');
+    await tapNote('load', '0');
+    return { photo, onRead, onTrail, onThumbnail };
+  }
+
+  test('without a connection the copy of another document does not fill the place of an image that the note lost', async () => {
+    await taken(true);
+    await waitFor(() => expect(note().images[0].error).toBeTruthy());
+    expect(note().images[0].handle).toBeUndefined();
+  });
+
+  test('an enlarged image of the note is not taken for the document that has its path now', async () => {
+    const { photo, onRead, onTrail, onThumbnail } = await taken(false);
+    await waitFor(() => expect(note().images[0].handle).toBe('original'));
+    await tapNote('image', '0');
+    expect(view('ReaderIO').props.handle).toBe('original');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    // The other document was not read, gets no picture, and is not where the reader opens again.
+    expect(onRead.mock.calls.some(([item]) => item.id === photo.id)).toBe(false);
+    expect(onThumbnail).not.toHaveBeenCalled();
+    expect(onTrail.mock.calls.at(-1)![0].map((item: { entry: Entry }) => item.entry.id)).toEqual([entry.id]);
+  });
+
+  test('a file that moved to the path of another image of the note does not take its place', async () => {
+    // The note was saved with a file that is no document at one path, and with a document at another. Then the document moved there.
+    const old = 'Journée/Old.png', photo = { kind: 'file' as const, name: 'Photo.png', id: 'same', path: before };
+    const items = [{ entry, assets: [{ path: before, blob: 'plain' }, { path: old, blob: 'old', file: 'same' }] }];
+    mockOffline.mockImplementation(async input => {
+      const { op, entry: item, path } = JSON.parse(input);
+      if (op === 'read') return JSON.stringify(savedText('![x](Photo.png)\n\n![y](Old.png) end', items[0]!));
+      if (op === 'open' && item.id === entry.id && path === before) return JSON.stringify(opened('plain', 'plain'));
+      if (op === 'open' && item.id === entry.id && path === old) return JSON.stringify({ ...opened('old', 'old'), file: 'same' });
+      throw Object.assign(new Error(), { code: 'MISSING' });
+    });
+    const { client } = mockServer(), listed = { ...data, entries: [entry, photo] };
+    const access = { client, data: listed, scope, offline: true, lease: new AbortController().signal };
     await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
       <Reader client={client} data={listed} initial={entry} expired={jest.fn()} close={jest.fn()} />
     </CopyContext.Provider>);
-    await shown('by name');
+    await shown('end');
+    expect(note().images).toHaveLength(2);
     await tapNote('load', '0');
-    await waitFor(() => expect(note().images[0].handle).toBe('original'));
-    expect(requests).toHaveLength(2);
+    await tapNote('load', '1');
+    await waitFor(() => expect(note().images.map((image: { handle?: string }) => image.handle)).toEqual(['plain', 'old']));
+  });
+
+  // The saved image stands in only for the file that it is a version of. A file that is no document has only its path.
+  const standIn = { same: [true, false], moved: [false, true], replaced: [false, false], gone: [false, true] };
+  test.each(cases)('with a connection the saved image stands in only for its own file: %s, with ID %s', async (state, withId) => {
+    const { photos, holder, items, listed } = fixture(state, withId);
+    const rows = photos.map(photo => ({ id: 'blob', docId: photo.id, relPath: photo.path, sha256: 'a'.repeat(64), size: 12 }));
+    // The text does not come, so the copy is shown. Then the list of files comes, and no file does.
+    const { client } = mockServer(response({ error: 'Internal error' }, 500), response({ blobs: rows }), response({ error: 'Internal error' }, 500));
+    const access = { client, data: listed, scope, offline: false, lease: new AbortController().signal };
+    await render(<CopyContext.Provider value={{ access, items, failed: jest.fn(), waiting: jest.fn() } as never}>
+      <Reader client={client} data={listed} initial={holder} expired={jest.fn()} close={jest.fn()} />
+    </CopyContext.Provider>);
+    await shown('end');
+    expect(note().images).toHaveLength(2);
+    await tapNote('load', '0');
+    if (standIn[state][withId ? 0 : 1]) await waitFor(() => expect(note().images[0].handle).toBe('original'));
+    else {
+      await waitFor(() => expect(note().images[0].error).toBeTruthy());
+      expect(note().images[0].handle).toBeUndefined();
+    }
   });
 
   test('and never shows one of them in place of another file that took its path', async () => {

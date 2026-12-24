@@ -12,7 +12,7 @@ import {
   type Account, type OpenedAsset, type SavedItem, type Scope, type StoredAsset,
 } from './library';
 import { lastVaultHome } from './secrets';
-import { assetOf, documentAt, imageOf, settle, targetOf, type Target } from '../viewers/links';
+import { assetOf, documentAt, imageOf, settle, standsIn, targetOf, type Target } from '../viewers/links';
 
 export { holdAccess, holdNotes } from './access';
 
@@ -245,8 +245,11 @@ export interface PageAsset {
 // Shared only for one page. Never use an attachment handle as a general vault URL.
 export function pageAssets(access: Access, entry: Entry) {
   const manifest = pageManifest(access);
-  return async (path: string, signal: AbortSignal, page?: PageFiles): Promise<PageAsset> => {
+  return async (path: string, signal: AbortSignal, files?: PageFiles): Promise<PageAsset> => {
     const mime = presentationMime(path);
+    // One answer is told once.
+    let told: unknown;
+    const page = files && { ...files, failed(error: unknown) { if (error !== told) files.failed(told = error); } };
     async function content({ handle, blob, file }: OpenedAsset) {
       try {
         active(signal);
@@ -255,9 +258,17 @@ export function pageAssets(access: Access, entry: Entry) {
         return { base64, version: { blob, file } };
       } finally { await discard(handle); }
     }
-    async function saved(refused?: string) {
-      const guard = beginEntryCheck(access.lease, entry), file = await content(await localFile(access, entry, path));
+    // `replaced`: the page is the one from the server, where another file can have this path now.
+    // A file can have moved since the page was saved. Its copy stays at the path that it had then.
+    async function kept() {
+      const copy = (await savedItems(access.scope)).find(item => item.entry.kind === entry.kind && item.entry.id === entry.id);
+      return (copy && assetOf(copy.assets, settle({ path }, access.data.entries))?.path) ?? path;
+    }
+    async function saved(refused?: string, replaced = false) {
+      const guard = beginEntryCheck(access.lease, entry), from = replaced ? await kept().catch(() => path) : path;
+      const file = await content(await localFile(access, entry, from));
       check(file.version.blob !== refused && guard.available(file.version), 'offline');
+      check(!replaced || standsIn(file.version, { path }, access.data.entries), 'offline');
       return file;
     }
     active(signal);
@@ -275,7 +286,7 @@ export function pageAssets(access: Access, entry: Entry) {
       return file;
     });
     const { base64, version, old } = await orSaved(fresh.then(file => ({ ...file, old: false })),
-      async refused => ({ ...await saved(refused), old: true }), signal, page?.failed);
+      async refused => ({ ...await saved(refused, true), old: true }), signal, page?.failed);
     active(signal);
     page?.given(versionKeys(version));
     if (!old) return { mime, base64 };
@@ -369,7 +380,7 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
           // Without a server the last copy stays whole. Otherwise the new text
           // is stored, with the attachment as it was saved before.
           await present(access, reason, signal);
-          const kept = usable && !old.pending && old.size <= remaining ? await openSaved(scope, previous.entry, old.path).catch(error => {
+          const kept = usable && !old.pending && old.size <= remaining && standsIn(old, { path }, data.entries) ? await openSaved(scope, previous.entry, old.path).catch(error => {
             // A full disk says nothing about the file, so the copy stays as it is.
             if (problem(error).kind === 'storage') throw error;
           }) : undefined;

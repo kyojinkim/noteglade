@@ -26,7 +26,7 @@ const AndroidNote = requireNativeView<ViewProps & {
 // What a link can say about the copy of its document on this phone. Empty when there is nothing to say.
 type LinkState = 'saved' | 'partial' | 'unsaved' | '';
 
-interface File { handle?: string; blob?: string; error?: string; kept?: boolean }
+interface File { handle?: string; blob?: string; error?: string; kept?: boolean; own?: boolean }
 interface Access { client: Client; data: Catalog; expired: () => void }
 interface Props extends Access {
   title: string; detail: string; info: DocumentInfo; home: boolean; full: boolean; loading: boolean; fontSize: number;
@@ -46,9 +46,9 @@ interface Props extends Access {
 
 // Own the verified file for one inline image while the note stays open.
 function InlineFile({ report, reloads, ...props }: Access & { target: Target; reloads: number; report: (target: Target, file?: File) => void }) {
-  const { handle, blob, error, kept } = useFile(props, undefined, { reloads });
+  const { handle, blob, error, kept, own } = useFile(props, undefined, { reloads });
   const changed = useEffectEvent((file?: File) => report(props.target, file));
-  useEffect(() => { changed({ handle, blob, error, kept }); }, [handle, blob, error, kept]);
+  useEffect(() => { changed({ handle, blob, error, kept, own }); }, [handle, blob, error, kept, own]);
   useEffect(() => () => changed(undefined), []);
   return null;
 }
@@ -58,7 +58,7 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
   const owner = useContext(AttachmentOwner);
   const copies = useContext(CopyContext);
   const items = copies?.items, offline = !!copies?.access.offline;
-  // The links and images of a saved text lead where they led when it was saved.
+  // A link of a saved text follows the document that it led to when the text was saved. An image stays at its path.
   const kept = useMemo((): Kept | undefined => text?.assets && {
     assets: text.assets, wiki: text.wiki && new Map(Object.entries(text.wiki)), offline,
   }, [text, offline]);
@@ -71,7 +71,7 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
     const kept = new Map(items.filter(item => !item.pending).map(item => [keyOf(item.entry), item]));
     const own = ownerKey === undefined ? undefined : kept.get(ownerKey);
     return note.links.map((target): LinkState => {
-      const entry = documentAt(data.entries, target);
+      const entry = documentAt(data.entries, target, owner);
       // Another document can have the path that this note had when its text was read.
       if (entry && ownerKey !== undefined ? keyOf(entry) === ownerKey : target.path === path) return '';
       const copy = entry && kept.get(keyOf(entry));
@@ -81,7 +81,7 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
       // In a note that is not saved, almost no link is. Offline, a missing document looks the same as an unsaved one.
       return offline || (own && entry) ? 'unsaved' : '';
     });
-  }, [items, note, ownerKey, data.entries, path, offline]);
+  }, [items, note, owner, ownerKey, data.entries, path, offline]);
   // An error takes the place of the text.
   const failed = !!props.error;
   const blocks = useMemo(() => JSON.stringify(failed ? [] : note?.blocks ?? []), [note, failed]);

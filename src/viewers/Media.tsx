@@ -16,7 +16,7 @@ import { Notice, useUI } from '../screens/ui';
 import { NativeSheet } from '../screens/Native';
 import { ReaderHeader, ReaderViewport, useReaderInsets, facts, type DocumentInfo } from '../screens/ReaderHeader';
 import { ExitBar, NativeBar, Options, type BarItem, type Choice } from './Controls';
-import { assetOf, documentAt, targetKey, targetOf, type Target } from './links';
+import { assetOf, documentAt, standsIn, targetKey, targetOf, type Target } from './links';
 
 interface Viewport { page: number; pages: number; percent: number; metadata: string }
 interface Controls { setZoom: (scale: number) => Promise<void>; showPage: (page: number) => Promise<void> }
@@ -52,7 +52,7 @@ export function useFile({ client, data, target, expired }: Props, existing?: str
   const owner = useContext(AttachmentOwner);
   const entry = documentAt(data.entries, target);
   const [asset, setAsset] = useState<{ value: StoredAsset; entry?: Entry }>();
-  const [file, setFile] = useState<{ handle: string; blob?: string }>();
+  const [file, setFile] = useState<Shown>();
   const [error, setError] = useState<string>();
   const [kept, setKept] = useState(false);
   const [retry, change] = useState(0);
@@ -65,7 +65,7 @@ export function useFile({ client, data, target, expired }: Props, existing?: str
   });
   const waiting = useEffectEvent(() => { if (entry) copies?.waiting(entry); });
   // Changes elsewhere in the vault must not reload a file that is already open.
-  const latest = useEffectEvent(() => ({ access, data, target, items: copies?.items, holders: inline ? [owner, entry] : [entry, owner] }));
+  const latest = useEffectEvent(() => ({ access, data, target, items: copies?.items, inside: !!inline, holders: inline ? [owner, entry] : [entry, owner] }));
   const lease = access?.lease, local = !!access?.offline;
 
   // The file on screen stays open while a newer version is on its way. The lease is that of the answer it came with.
@@ -85,15 +85,20 @@ export function useFile({ client, data, target, expired }: Props, existing?: str
     // A note is saved with the version of a file that belongs to it. A listed file can also have a copy of
     // its own. The copy of the note can hold another file at this path.
     async function stored(access: Access): Promise<Shown> {
-      const { items, holders, target } = latest();
+      const { items, holders, target, data, inside } = latest();
       let failure = new ReaderError('offline');
       for (const holder of holders) {
-        if (!holder) continue;
+        // Without a connection an image of a note is only the one that the note was saved with.
+        if (!holder || (inside && access.offline && owner && holder !== owner)) continue;
         const copy = copyOf(items, holder), assets = items?.find(item => keyOf(item.entry) === keyOf(holder))?.assets ?? [];
-        const path = holder === entry ? copy.path : assetOf(assets, target)?.path ?? target.path;
+        // An image of a note is kept at the path that the text names. A linked file is kept under its ID.
+        const path = holder === entry ? copy.path : inside ? target.path : assetOf(assets, target)?.path ?? target.path;
         try {
           const file = await localFile(access, copy, path);
-          if (!target.id || !file.file || target.id === 'file:' + file.file) return { ...file, holder };
+          // Without a connection a note shows the images that it was saved with.
+          const same = (inside && holder === owner && access.offline) || !target.id || !file.file || target.id === 'file:' + file.file;
+          // With a connection the file of a note stands in for the one on the server, which can be another one.
+          if (same && (access.offline || holder === entry || standsIn(file, target, data.entries))) return { ...file, holder };
           void discard(file.handle);
         } catch (error) { failure = problem(error); }
       }
@@ -171,7 +176,8 @@ export function useFile({ client, data, target, expired }: Props, existing?: str
           if (refusing(reason) && !reason.revokedBlob) { refuse(reason); return; }
           if (refused) return;
           if (await keep() || signal.aborted) {
-            if (!signal.aborted && !local && !unusable(reason)) again = setTimeout(read, RETRY);
+            // The server gives this version to nobody. A reload asks for the one that it has then.
+            if (!signal.aborted && !local && !unusable(reason) && !reason.revokedBlob) again = setTimeout(read, RETRY);
             return;
           }
           setError(reason.message);
@@ -196,7 +202,11 @@ export function useFile({ client, data, target, expired }: Props, existing?: str
     change(n => n + 1);
   }
   // After an edit in the list, the file on screen is not the version to save.
-  return { error, handle: existing ?? file?.handle, blob: file?.blob, reload, asset: asset?.entry === entry ? asset?.value : undefined, kept, offline: !!access?.offline };
+  // Whether the file on screen is the document that the list has there: the answer of the server for it, its own copy,
+  // or a file that a note was saved with under its ID.
+  const from = file?.version ?? (file?.holder?.kind === 'file' ? file.holder : undefined);
+  const own = !!entry && !!file && (from ? keyOf(from) === keyOf(entry) : entry.kind === 'file' && file.file === entry.id);
+  return { error, own, handle: existing ?? file?.handle, blob: file?.blob, reload, asset: asset?.entry === entry ? asset?.value : undefined, kept, offline: !!access?.offline };
 }
 
 interface FullScreenProps extends Props {
@@ -204,6 +214,8 @@ interface FullScreenProps extends Props {
   close: () => void;
   // An enlarged image follows the file of its note.
   handle?: string;
+  // That file is not known to be the document that the list has at its path.
+  foreign?: boolean;
   blob?: string;
   saved?: boolean;
   caption?: string;
@@ -213,7 +225,7 @@ interface FullScreenProps extends Props {
   moved?: (page: number) => void;
 }
 
-export function FullScreen({ name, close, handle: existing, blob: existingBlob, saved, caption, onRead, start, moved, ...props }: FullScreenProps) {
+export function FullScreen({ name, close, handle: existing, blob: existingBlob, foreign, saved, caption, onRead, start, moved, ...props }: FullScreenProps) {
   const { c, s } = useUI();
   const { error, handle, blob = existingBlob, reload, asset, kept, offline } = useFile(props, existing);
   const [full, expand] = useState(false);
@@ -231,7 +243,9 @@ export function FullScreen({ name, close, handle: existing, blob: existingBlob, 
     if (full) expand(false);
     else close();
   });
-  const entry = documentAt(props.data.entries, props.target), path = entry?.path ?? props.target.path;
+  const listed = documentAt(props.data.entries, props.target), path = listed?.path ?? props.target.path;
+  // What is read, pictured and saved here is the document. Another file that a note shows at its path is not.
+  const entry = foreign ? undefined : listed;
   const isPDF = mediaKind(path) === 'pdf';
   const didRead = useEffectEvent(() => { if (entry) onRead?.(entry); });
   useEffect(() => { if (handle) didRead(); }, [handle]);

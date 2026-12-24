@@ -40,7 +40,8 @@ interface Props {
 }
 export type Trail = { entry: Entry; position: number }[];
 // The owner is the note as it was when it opened the file. A later edit of the note must not load the file again.
-interface Attachment { target: Target; owner: Entry; handle?: string; blob?: string; kept?: boolean; caption?: string }
+// `own`: the borrowed file of a note is the document that the list has at that path.
+interface Attachment { target: Target; owner: Entry; handle?: string; blob?: string; kept?: boolean; own?: boolean; caption?: string }
 
 const isPage = (path: string) => /\.html?$/i.test(path);
 
@@ -80,7 +81,8 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
   const [read, setRead] = useState<Entry>();
   // No answer came for this version of the document, so what is on the screen can be an older one.
   const [overdue, setOverdue] = useState<Entry>();
-  const mediaEntry = media && documentAt(data.entries, media.target);
+  // A note can show another file than the document that has its path now. Then no place or trail is kept for that document.
+  const mediaEntry = media && (!media.handle || media.own) ? documentAt(data.entries, media.target) : undefined;
   const started = useEffectEvent(() => onStarted?.());
   const report = useEffectEvent((trail: Trail) => onTrail?.(trail));
   useEffect(() => {
@@ -252,12 +254,12 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
     setLinkError(undefined);
   }
 
-  function open(target: Target, file?: { handle?: string; blob?: string; kept?: boolean }, caption?: string) {
+  function open(target: Target, file?: { handle?: string; blob?: string; kept?: boolean; own?: boolean }, caption?: string) {
     setLinkError(undefined);
-    const entry = documentAt(data.entries, target);
+    const entry = documentAt(data.entries, target, current);
     if (mediaKind(target.path)) {
-      restart(entry);
-      setMedia({ target, owner: current, handle: file?.handle, blob: file?.blob, kept: file?.kept, caption });
+      if (!file?.handle || file.own) restart(entry);
+      setMedia({ target, owner: current, handle: file?.handle, blob: file?.blob, kept: file?.kept, own: file?.own, caption });
       return;
     }
     if (entry?.kind !== 'note') { setLinkError('This link is unavailable in this vault.'); return; }
@@ -338,7 +340,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
           unsaved={() => setLinkError('This item isn’t saved offline. Reconnect to try again.')}
           // An enlarged image borrows the file of its note, and closes when the note has none for it.
           changed={(target, file) => setMedia(item => !item?.handle || targetKey(item.target) !== targetKey(target) ? item :
-            file?.handle ? { ...item, handle: file.handle, blob: file.blob, kept: file.kept } : undefined)}
+            file?.handle ? { ...item, handle: file.handle, blob: file.blob, kept: file.kept, own: file.own } : undefined)}
           closeLinkError={() => setLinkError(undefined)} back={back}
           start={places[keyOf(current)]} moved={block => { if (!raw) moved(current)(block); }}
           expand={() => expand(true)} options={() => show('options')} />
@@ -370,7 +372,7 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
       }))} />}
     {sheet === 'options' && <Options title={title} info={info} choices={choices} close={() => show(undefined)} />}
     {media && <AttachmentOwner.Provider value={media.owner}>
-      <FullScreen {...mediaProps} target={media.target} handle={media.handle} blob={media.blob} saved={media.kept} caption={media.caption} name={leaf(media.target.path)} close={() => setMedia(undefined)}
+      <FullScreen {...mediaProps} target={media.target} handle={media.handle} blob={media.blob} foreign={!!media.handle && !media.own} saved={media.kept} caption={media.caption} name={leaf(media.target.path)} close={() => setMedia(undefined)}
         start={mediaEntry && places[keyOf(mediaEntry)]} moved={moved(mediaEntry)}
         onRead={onRead} />
     </AttachmentOwner.Provider>}

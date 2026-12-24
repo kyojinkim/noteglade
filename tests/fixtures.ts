@@ -11,6 +11,8 @@ export const data: Catalog = {
 };
 export const snapshot = { sessionId: 's', docs: 1, emptyDocs: [], emptyTruncated: false };
 export const content = '# Weekly réunion\n\n![Phöto](../attachments/test.png)\n\n[Dáta](Données.pdf)';
+// The copy of this text keeps the document that its link names.
+export const linked = { '|Journée/Données.pdf': { path: 'Journée/Données.pdf', id: 'file:file-1' as const } };
 const encoder = new TextEncoder();
 
 export function update(text = content) {

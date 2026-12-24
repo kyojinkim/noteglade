@@ -65,9 +65,11 @@ function documentsOf(entries: readonly Entry[]) {
   return known;
 }
 
-export function documentAt(entries: readonly Entry[], { path, id }: Target) {
+// `from`: the document whose text names the target. Its own path names itself, also when another document has it too.
+export function documentAt(entries: readonly Entry[], { path, id }: Target, from?: Entry) {
   const { ids, paths } = documentsOf(entries);
-  return id ? ids.get(id) : paths.get(path);
+  if (id) return ids.get(id);
+  return paths.get(path) ?? (from?.path === path ? ids.get(idOf(from)) : undefined);
 }
 
 // Baalda looks for a full path, then a file name, then a title. HTML pages and
@@ -115,13 +117,26 @@ function nearest(paths: string[], from: string) {
 
 // What the copy of a note holds beside its text. A name that led nowhere when the note was saved is not in
 // `wiki`, and an older copy has none at all. `offline`: the list of documents holds only the saved ones.
-export type KeptAsset = Pick<StoredAsset, 'path' | 'file'>;
+export type KeptAsset = Pick<StoredAsset, 'path' | 'file'> & Partial<Pick<StoredAsset, 'pending'>>;
 export interface Kept { assets: readonly KeptAsset[]; wiki?: ReadonlyMap<string, Target>; offline?: boolean }
 
 // The version of a file that was saved with a note. It stays at the path that the file had then. An older
 // copy, or an attachment that is no document, has only the path.
 export function assetOf<T extends KeptAsset>(assets: readonly T[], { path, id }: Target) {
-  return assets.find(asset => id && asset.file ? 'file:' + asset.file === id : asset.path === path);
+  // A note can keep a file twice: at the path that it left, hidden, and where it is now. The one to read comes first.
+  const first = (found: T[]) => found.find(asset => !asset.pending) ?? found[0];
+  // The ID decides before any path does, because a file that is no document can have had the path before.
+  const same = id ? first(assets.filter(asset => asset.file && 'file:' + asset.file === id)) : undefined;
+  return same ?? first(assets.filter(asset => (!id || !asset.file) && asset.path === path));
+}
+
+// Whether a saved file may be shown in place of the one that the server has there now. It may if both are the
+// same document. A file that is no document has no ID, and its path is all that names it. The copy from an older
+// version of the app has no ID for any file, so it does not stand in for a document.
+export function standsIn(saved: Pick<KeptAsset, 'file'>, { path, id }: Target, entries: readonly Entry[]) {
+  if (id) return !!saved.file && id === `file:${saved.file}`;
+  const listed = entries.filter(entry => entry.kind !== 'folder' && entry.path === path);
+  return saved.file ? listed.length === 1 && idOf(listed[0]!) === `file:${saved.file}` : !listed.length;
 }
 
 // The list of files can lack the kept images, so links also look among them.
@@ -144,15 +159,16 @@ export function imageOf<T extends KeptAsset>(assets: readonly T[], wiki: Record<
   return target && assetOf(assets, target);
 }
 
-// A document can have moved since the note was saved, and another one can have taken its old path. An image
-// that was saved with the note stays the one that the note shows, and a link to that path leads to it.
-export function settle(target: Target, entries: readonly Entry[], kept?: Kept): Target {
-  const own = kept && assetOf(kept.assets, target);
-  const id = target.id ?? (own?.file ? `file:${own.file}` as const : undefined);
-  const entry = documentAt(entries, { ...target, id });
-  if (entry) return targetOf(entry);
-  return id ? { path: own?.path ?? target.path, id } : { path: target.path };
+// The document that a target names now. A link that was saved with an ID follows its document to another path.
+// Nothing else gives a target an ID: the files that a note was saved with do not.
+export function settle(target: Target, entries: readonly Entry[]): Target {
+  const entry = documentAt(entries, target);
+  return entry ? targetOf(entry) : target;
 }
+
+// An image inside a note is the file at that path. The copy of a note keeps each image at the path that the text
+// names, so the ID that the file had then leads nowhere else.
+export const placed = ({ path }: Target, entries: readonly Entry[]) => settle({ path }, entries);
 
 const wikiOf = (token: Token) => (token.meta as { wiki?: string } | null)?.wiki;
 // The document that [[…]] names, without its heading and shown text. Undefined for an ordinary link.
@@ -164,11 +180,20 @@ export function wikiName(token: Token) {
 export const embedOf = (token: Token) => (token.meta as { embed?: string } | null)?.embed;
 export const isWiki = (token: Token) => wikiOf(token) !== undefined;
 
+// An ordinary link names a path. The copy of a note keeps the document that was there, like that of a [[name]].
+// No name in [[…]] holds a '|', so the two do not meet.
+export const plainKey = (path: string) => '|' + path;
+export const plainPath = (token: Token, from: string) =>
+  wikiOf(token) === undefined ? relativePath(from, String(token.attrGet('href') ?? '')) : undefined;
+
 // The images kept with this note come before a file of another saved document.
 export function linkTarget(token: Token, from: string, entries: readonly Entry[], kept?: Kept): Target | undefined {
   const at = (path?: string) => path === undefined ? undefined : { path };
   const wiki = wikiOf(token);
-  if (wiki === undefined) return at(relativePath(from, String(token.attrGet('href') ?? '')));
+  if (wiki === undefined) {
+    const path = plainPath(token, from);
+    return path === undefined ? undefined : kept?.wiki?.get(plainKey(path)) ?? { path };
+  }
   const target = kept?.wiki?.get(nameOf(wiki));
   if (target) return target;
   const embed = embedOf(token) !== undefined;
