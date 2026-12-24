@@ -30,7 +30,9 @@ export class ReaderError extends Error {
   // Foreign: the answer came from a proxy or a file host, not from Baalda. An
   // older server also answers this way to a request that it does not know.
   constructor(readonly kind: keyof typeof messages, readonly retryMs = 1000, readonly confirmed = false,
-    readonly revokedBlob?: string, readonly foreign = false) {
+    readonly revokedBlob?: string, readonly foreign = false,
+    // The version of a file that came whole and that this phone cannot show.
+    readonly unshownVersion?: string) {
     super(messages[foreign ? 'network' : kind]);
   }
 }
