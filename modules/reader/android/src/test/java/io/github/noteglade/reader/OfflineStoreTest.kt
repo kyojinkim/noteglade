@@ -42,6 +42,10 @@ class OfflineStoreTest {
         .put("checking", checking)
     }
 
+  private fun picture() = ByteArrayOutputStream().also {
+    Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+  }.toByteArray()
+
   private fun handle(bytes: ByteArray) = MediaFiles.create(context).apply { writeBytes(bytes) }.name
 
   private fun asset(path: String, bytes: ByteArray, kind: String = "image", blob: String = "blob-$path") = JSONObject()
@@ -111,9 +115,10 @@ class OfflineStoreTest {
     assertEquals("MISSING", code { read(b) })
   }
 
-  @Test fun `a refused file is hidden in the notes that show it too`() {
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `a refused file is hidden in the notes that show it too`() {
     val note = entry("n1", "Plan.md")
-    val bytes = "picture".toByteArray()
+    val bytes = picture()
     fun shown() = asset("a.png", bytes).put("file", "photo").put("handle", handle(bytes))
     fun open(path: String) = JSONObject(call("open") { put("entry", note).put("path", path) })
     put(note, "text", assets = JSONArray().put(shown()).put(asset("b.png", bytes).put("handle", handle(bytes))))
@@ -159,9 +164,10 @@ class OfflineStoreTest {
     assertEquals("f1", search("pdf").getJSONObject(0).getString("id"))
   }
 
-  @Test fun `an attachment is stored by digest and exported as a verified copy`() {
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `an attachment is stored by digest and exported as a verified copy`() {
     val note = entry("n1", "Plan.md")
-    val bytes = "picture".toByteArray()
+    val bytes = picture()
     val image = asset("img/a.png", bytes)
     put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
     val same: JSONObject.() -> Unit = { put("blob", image.getString("blob")).put("digest", image.getString("digest")) }
@@ -178,9 +184,7 @@ class OfflineStoreTest {
 
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun `a kept file that cannot be shown is not used again`() {
-    val good = ByteArrayOutputStream().also {
-      Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
-    }.toByteArray()
+    val good = picture()
     for ((name, bytes) in mapOf("good.png" to good, "bad.png" to good.copyOf(good.size / 2))) {
       val image = asset(name, bytes)
       put(entry(name, name, "file"), null, pinned = false, assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
@@ -188,6 +192,16 @@ class OfflineStoreTest {
         for (field in listOf("blob", "digest", "path", "kind")) put(field, image.getString(field))
       } }
       assertEquals(if (name == "good.png") "" else "MISSING", reuse)
+      val file = entry(name, name, "file")
+      put(file, null, assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
+      val open = code { call("open") { put("entry", file).put("path", name) } }
+      assertEquals(if (name == "good.png") "" else "MISSING", open)
+      // The app then keeps the entry without the file.
+      put(file, null, partial = true)
+      val saved = JSONArray(call("items")).rows().single { it.getJSONObject("entry").getString("id") == name }
+      assertTrue(saved.getBoolean("partial"))
+      assertEquals(0, saved.getJSONArray("assets").length())
+      assertFalse(File(folder(), image.getString("digest")).exists())
     }
   }
 

@@ -282,6 +282,70 @@ test('a full disk leaves the copy of a note as it is', async () => {
   expect(putItem).not.toHaveBeenCalled();
 });
 
+describe('a file that cannot be shown, on the server and in a copy from version 0.0.1', () => {
+  const asset = { path: image.relPath, blob: image.id, digest: image.sha256, size: 32, kind: 'image' as const };
+  const picture = { kind: 'file' as const, id: 'photo', path: image.relPath, name: 'test.png' };
+  const listed = { ...data, entries: [...data.entries, picture] };
+  // The storage has the bytes and does not open them. Then the file comes again, and cannot be shown either.
+  const file = [response({ blobs: [{ ...image, docId: picture.id }] }), response({ direct: false }), response({ direct: false }), new ReaderError('media')];
+  beforeEach(() => {
+    jest.mocked(hasAsset).mockResolvedValue(true);
+    jest.mocked(openVerified).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(putItem).mockResolvedValue(undefined);
+  });
+
+  test.each([
+    ['missing', [], true], ['integrity', [{ ...asset, pending: true }], true],
+  ] as const)('leaves its note partly saved (the storage says: %s)', async (kind, assets, partial) => {
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError(kind));
+    // An image that was dropped into a note is no document of its own.
+    const server = mockServer(response({ blobs: [image] }), ...file.slice(1));
+    expect(await saveCopy(access(server), entry, server.signal, { ...first, assets: [asset] }, note)).toBe(partial);
+    expect(jest.mocked(putItem).mock.calls.at(-1)!.slice(3)).toEqual([assets, 100, partial, true]);
+  });
+
+  test('is not called saved, and is not loaded at each return while downloads are off', async () => {
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    const copy: SavedItem = { ...first, entry: picture, assets: [asset] }, changed = jest.fn(async () => {});
+    const server = mockServer(...file);
+    await recheckSaved({ ...access(server), data: listed }, [copy], server.signal, undefined, changed);
+    expect(jest.mocked(putItem).mock.calls).toEqual([[scope, picture, null, [], copy.checkedAt, true, true]]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    const marked = { ...copy, assets: [], partial: true };
+    expect(refreshQueue([marked], false, listed)).toEqual([]);
+    expect(refreshQueue([marked], true, listed)).toEqual([marked]);
+    const again = mockServer(...file);
+    await recheckSaved({ ...access(again), data: listed }, [marked], again.signal, undefined, changed);
+    expect(putItem).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not come back after a refusal deleted it', async () => {
+    const server = mockServer(...file), copy = { ...first, entry: picture, assets: [asset] };
+    jest.mocked(openSaved).mockImplementation(async () => {
+      await holdAccess(scope, entry, new ReaderError('denied', 1000, true), server.signal);
+      throw new ReaderError('missing');
+    });
+    await recheckSaved({ ...access(server), data: listed }, [copy], server.signal).catch(() => {});
+    expect(clearVault).toHaveBeenCalledTimes(1);
+    expect(putItem).not.toHaveBeenCalled();
+  });
+
+  test.each(['opens', 'full'])('leaves the copy as it was when it %s', async state => {
+    if (state === 'opens') jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+    else {
+      jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+      jest.mocked(putItem).mockRejectedValue(new ReaderError('storage'));
+    }
+    const changed = jest.fn(async () => {}), server = mockServer(...file);
+    await recheckSaved({ ...access(server), data: listed }, [{ ...first, entry: picture, assets: [asset] }], server.signal, undefined, changed);
+    expect(changed).not.toHaveBeenCalled();
+    if (state === 'opens') {
+      expect(putItem).not.toHaveBeenCalled();
+      expect(discard).toHaveBeenCalledWith('kept');
+    }
+  });
+});
+
 test('a page uses the file saved with it while the server is slow', async () => {
   jest.useFakeTimers();
   try {

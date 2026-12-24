@@ -309,6 +309,24 @@ async function present({ client }: Access, reason: ReaderError, signal: AbortSig
   active(signal);
 }
 
+// Version 0.0.1 for Android also kept files that cannot be shown. The storage does not open them any more.
+const unshowable = (fresh: ReaderError, saved: unknown) => fresh.kind === 'media' && problem(saved).kind === 'missing';
+
+// The copy of such a file stays in the list, but it says that the file is not on this phone.
+async function markUnshowable(scope: Scope, { entry, assets, checkedAt, partial, pending }: SavedItem, reason: ReaderError, signal: AbortSignal) {
+  const asset = assets[0], guard = beginEntryCheck(signal, entry);
+  if (entry.kind !== 'file' || partial || pending || !asset) return false;
+  try {
+    await discard((await openSaved(scope, entry, asset.path)).handle);
+    return false;
+  } catch (error) {
+    // A refusal in the meantime can have deleted the copy.
+    if (!unshowable(reason, error) || !guard.available()) return false;
+  }
+  // On a full phone the copy stays as it was.
+  return putItem(scope, entry, null, [], checkedAt, true, true).then(() => true, () => false);
+}
+
 // Keep temporary handles until the transaction has verified the complete selection.
 export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
   current?: Note | StoredAsset, publishText?: () => Promise<void>) {
@@ -393,11 +411,15 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
           // is stored, with the attachment as it was saved before.
           if (!asked.has(reason)) asked.set(reason, present(access, reason, signal));
           await asked.get(reason);
+          let broken = false;
           const kept = usable && !old.pending && old.size <= remaining && standsIn(old, { path }, data.entries) ? await openSaved(scope, previous.entry, old.path).catch(error => {
             // A full disk says nothing about the file, so the copy stays as it is.
             if (problem(error).kind === 'storage') throw error;
+            // Neither the file on the server nor the saved one can be shown, so there is nothing to keep hidden.
+            broken = unshowable(reason, error);
           }) : undefined;
           if (usable && kept) { await add({ ...old, ...kept, path }); continue; }
+          if (broken) { partial = true; continue; }
         }
         partial = true;
         if (usable) hidden.push(old);
@@ -545,7 +567,8 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       // One document that fails must not keep the others from their check, unless the server is gone.
       await present(access, reason, signal);
       turn.answered(item);
-      if (refusing(reason) || reason.kind === 'unlisted' || reason.kind === 'pending') await changed?.();
+      const marked = reason.kind === 'media' && await markUnshowable(access.scope, item, reason, signal);
+      if (marked || refusing(reason) || reason.kind === 'unlisted' || reason.kind === 'pending') await changed?.();
       continue;
     }
     turn.answered(item, true);
