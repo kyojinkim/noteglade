@@ -24,6 +24,7 @@ extension NoteBody {
                 } else {
                   words(parts[part], size: size * 0.9, weight: row == 0 ? .semibold : .regular)
                     .textSelection(.enabled)
+                    .accessibilityValue(closed(parts[part]) ?? "")
                 }
               }
             }

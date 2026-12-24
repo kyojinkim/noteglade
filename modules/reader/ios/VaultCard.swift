@@ -94,12 +94,7 @@ struct VaultCard: View {
         Color.clear.frame(height: 64).overlay(alignment: doc.type == "PDF" ? .top : .center) { Image(uiImage: image).resizable().scaledToFill() }
           .clipShape(.rect(cornerRadius: 9))
           // A thumbnail replaces the line that carries the mark on the other cards.
-          .overlay(alignment: .topTrailing) {
-            if let mark {
-              mark.onPhoto.font(.caption2.weight(.bold)).frame(width: 20, height: 20)
-                .background(.black.opacity(0.45), in: .circle).padding(5)
-            }
-          }
+          .overlay(alignment: .topTrailing) { mark?.onPhoto }
           .accessibilityHidden(true)
       } else {
         HStack(spacing: 8) {
@@ -149,10 +144,17 @@ enum SavedMark: String, View {
     }
   }
 
-  // On a thumbnail the dark disc is the background, so the symbol has no fill of its own.
+  // On a photo the dark disc is the background, so the symbol has no fill of its own.
   var onPhoto: some View {
     Image(systemName: self == .saved ? "arrow.down" : "exclamationmark.triangle.fill")
-      .foregroundStyle(self == .saved ? Color.white : Color.orange)
+      .foregroundStyle(self == .saved ? Color.white : Color.orange).photoDisc()
+  }
+}
+
+extension View {
+  func photoDisc() -> some View {
+    font(.caption2.weight(.bold)).frame(width: 20, height: 20)
+      .background(.black.opacity(0.45), in: .circle).padding(5)
   }
 }
 

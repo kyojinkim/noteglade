@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NotePage: Decodable {
-  struct File: Decodable, Equatable { let handle, error: String? }
+  struct File: Decodable, Equatable { let key: String; let handle, error: String? }
   let title, detail: String
   let info: DocumentInfo
   let home, full, loading, empty, raw: Bool

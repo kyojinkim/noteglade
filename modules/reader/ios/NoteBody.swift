@@ -115,7 +115,8 @@ struct NoteBody: SwiftUI.View {
           .textSelection(.enabled)
           .foregroundStyle(item.quote == true ? .secondary : .primary)
           .accessibilityAddTraits(level != nil ? .isHeader : [])
-          .accessibilityValue(item.checked.map { $0 ? "Completed" : "Not completed" } ?? "")
+          .accessibilityValue([item.checked.map { $0 ? "Completed" : "Not completed" }, closed(item.runs ?? [])]
+            .compactMap { $0 }.joined(separator: ". "))
       }
       .padding(.leading, indent)
     }
@@ -124,7 +125,7 @@ struct NoteBody: SwiftUI.View {
   // An image inside a link opens the link. Any other image opens larger.
   func picture(_ index: Int, caption: String, link: Int?, height: CGFloat) -> some SwiftUI.View {
     NoteImage(file: page.images.indices.contains(index) ? page.images[index] : nil, caption: caption,
-              linked: link != nil, height: height,
+              linked: link != nil, mark: page.link(link), offline: page.info.offline, height: height,
               load: { send("load", String(index)) }, retry: { send("reload", String(index)) },
               open: { if let link { send("link", String(link)) } else { send("image", "\(index)\n\(caption)") } })
   }
@@ -158,6 +159,16 @@ struct NoteBody: SwiftUI.View {
     }
   }
 
+  private func away(_ run: NoteBlock.Run) -> Bool {
+    page.info.offline && (run.missing == true || page.link(run.link) == .unsaved)
+  }
+
+  // VoiceOver cannot see that a link is gray.
+  func closed(_ runs: [NoteBlock.Run]) -> String? {
+    let names = runs.filter(away).map(\.text)
+    return names.isEmpty ? nil : LinkMark.unsaved.label + ": " + names.joined(separator: ", ")
+  }
+
   func styled(_ runs: [NoteBlock.Run], size: CGFloat, weight: Font.Weight) -> AttributedString {
     var result = AttributedString()
     for run in runs {
@@ -171,7 +182,7 @@ struct NoteBody: SwiftUI.View {
       if run.strike == true { part.strikethroughStyle = .single }
       // A link to a note that is not in this vault.
       if run.missing == true { part.foregroundColor = .secondary }
-      if page.info.offline, run.missing == true || page.link(run.link) == .unsaved {
+      if away(run) {
         // Not on this phone, or not in the vault: offline they look the same. A tap says so.
         part.link = URL(string: "reader-link://\(run.link.map(String.init) ?? "missing")")
         part.foregroundColor = .secondary
