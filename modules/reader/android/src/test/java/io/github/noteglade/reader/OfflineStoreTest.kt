@@ -205,6 +205,20 @@ class OfflineStoreTest {
     assertEquals("false", call("hasAsset") { put("blob", "b").put("digest", "../index") })
   }
 
+  @Test fun `a copy that could not be saved leaves no file behind`() {
+    val note = entry("n1", "Plan.md")
+    val kept = "kept".toByteArray()
+    val fresh = "fresh".toByteArray()
+    val lost = "lost".toByteArray()
+    put(note, "first", assets = JSONArray().put(asset("a.png", kept).put("handle", handle(kept))))
+    val before = folder().list()!!.toSet()
+    // The first file of the new copy is stored before the second one fails.
+    assertEquals("INTEGRITY", code { put(note, "second", assets = JSONArray().put(asset("b.png", fresh).put("handle", handle(fresh)))
+      .put(asset("c.png", lost).put("size", 1).put("handle", handle(lost)))) })
+    assertEquals(before, folder().list()!!.toSet())
+    assertEquals("first", read(note).getString("content"))
+  }
+
   @Test fun `a changed file on disk is detected when it is read`() {
     val note = entry("n1", "Plan.md")
     put(note, "original")

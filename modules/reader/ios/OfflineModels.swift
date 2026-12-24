@@ -50,6 +50,8 @@ struct StoredNote: Encodable {
 struct KeptAsset: Encodable {
   let path: String
   let file: String?
+  // Hidden until the server gives the file again. The app must not take it for the one to show.
+  let pending: Bool?
 }
 
 struct DashboardApproval: Codable {

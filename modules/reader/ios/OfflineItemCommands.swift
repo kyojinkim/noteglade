@@ -11,6 +11,9 @@ extension OfflineLibrary {
       // Only an unchanged legacy copy may be classified. Never revive a
       // pending record, replace a newer download or touch its last-use time.
       guard entry.kind == "note", let checkedAt = command.checkedAt else { throw OfflineFailure.storage }
+      // A copy that waits to be deleted is not there any more.
+      guard try db.integer("SELECT 1 FROM items i WHERE i.scope=? AND i.kind=? AND i.item=? AND NOT \(Self.deleted)", key) == 1
+      else { throw OfflineFailure.missing }
       let match = """
         scope=? AND kind=? AND item=? AND path=? AND checkedAt=?
         AND pinned=1 AND pending=0 AND partial=0
@@ -52,8 +55,12 @@ extension OfflineLibrary {
             StoredNote(content: $0.text(0), checkedAt: $0.number(1), path: entry.path,
               wiki: try decodeJSON(StoredEntry.self, $0.text(2)).wiki)
           }).first else { throw OfflineFailure.missing }
-        note.assets = try db.rows("SELECT path,file FROM links WHERE scope=? AND kind=? AND item=? AND pending<2 ORDER BY path", key) {
-          KeptAsset(path: $0.text(0), file: $0.text(1).isEmpty ? nil : $0.text(1))
+        // As in the list of copies: a file that waits to be deleted is not there to read.
+        note.assets = try db.rows("""
+          SELECT l.path,l.file,max(l.pending,\(Self.revoked)) FROM links l
+          WHERE l.scope=? AND l.kind=? AND l.item=? AND l.pending<2 ORDER BY l.path
+          """, key) {
+          KeptAsset(path: $0.text(0), file: $0.text(1).isEmpty ? nil : $0.text(1), pending: $0.number(2) == 0 ? nil : true)
         }
         return try encodeJSON(note)
       }

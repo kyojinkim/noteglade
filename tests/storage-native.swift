@@ -214,6 +214,8 @@ private struct Fixture {
     try local.request("pending", ["kind": "file", "ids": [String]()])
     try check(((local.request("read", ["entry": note]) as! Fields)["assets"] as! [Fields]).map { $0["file"] as? String } == ["photo", nil])
     try local.request("pending", ["kind": "file", "ids": ["photo"]])
+    // The text says which of its files are hidden.
+    try check(((local.request("read", ["entry": note]) as! Fields)["assets"] as! [Fields]).map { $0["pending"] as? Bool } == [true, nil])
     try fails(.missing) { _ = try local.open(note, shown) }
     try check(local.open(note, other) == Data([2]))
     try check(separate.open(note, shown) == Data([1]))
@@ -250,9 +252,20 @@ private struct Fixture {
     let second = add(note, ["id": "second", "path": "second.md"]), map = try local.blob(Data([1]))
     try local.put(note, "kept", [map])
     try local.put(image, NSNull(), [map])
-    try local.put(second, "removed")
+    let own = add(try local.blob(Data([2]), id: "own"), ["path": "own.png"])
+    try local.put(second, "removed", [own])
     try other.put(note, "cleared")
+    // A copy from version 0.0.1, which the app reads once more to see what it lacks.
+    let legacy: Fields = ["entry": note, "checkedAt": 123456789]
+    func found(_ asset: Fields) throws -> Bool { try local.request("hasAsset", asset) as? Bool == true }
+    let page: Fields = ["id":"plan", "path":"Plan.html", "digest":String(repeating:"a", count:64), "scripts":[String]()]
+    try other.request("approveDashboard", ["approval":page])
+    try local.request("approveDashboard", ["approval":page])
     let db = try OfflineDatabase(directory: local.directory)
+    try db.execute("UPDATE items SET entry=? WHERE scope=(SELECT scope FROM vaults WHERE vault='other')",
+                   [String(decoding: try JSONSerialization.data(withJSONObject: note), as: UTF8.self)])
+    try check((other.request("auditRead", legacy) as? Fields)?["content"] as? String == "cleared")
+    try check(found(own) && found(map))
     try db.script("CREATE TRIGGER clock BEFORE UPDATE OF lastUse ON items BEGIN SELECT RAISE(ABORT, 'full'); END")
     try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
     try check(local.open(note, map) == Data([1]))
@@ -266,11 +279,27 @@ private struct Fixture {
     try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
     try check(other.records().isEmpty)
     try fails(.missing) { try other.request("read", ["entry": note]) }
+    // Nothing else gives what waits to be deleted: not the text for the check of an old copy, not the bytes of a file.
+    try fails(.missing) { try other.request("auditRead", legacy) }
+    try check(!found(own) && found(map))
+    // Also when the caller does not say where the file is kept.
+    try check(!found(own.filter { $0.key != "path" }) && found(map.filter { $0.key != "path" }))
+    try fails(.missing) { try local.request("openVerified", own) }
+    // The approval of a page goes with its vault. Another vault keeps its own.
+    try check(other.records("dashboards").isEmpty)
+    try check(other.request("dashboardApproval", ["dashboard":"plan"]) is NSNull)
+    try check(local.records("dashboards").count == 1)
+    try check(!(local.request("dashboardApproval", ["dashboard":"plan"]) is NSNull))
     try check(local.records("vaults").compactMap { $0["id"] as? String } == ["vault"])
     try fails(.storage) { try other.put(note, "a new copy would be deleted too") }
     try fails(.storage) { try local.request("revokeAsset", ["blob": "blob"]) }
     try fails(.missing) { _ = try local.open(note, map) }
     try fails(.missing) { _ = try local.open(image, map) }
+    // The text of the note says so too, like the list of copies.
+    let kept = (try local.request("read", ["entry": note]) as? Fields)?["assets"] as? [Fields]
+    try check(kept?.count == 1 && kept?.first?["pending"] as? Bool == true)
+    try check(!found(map))
+    try fails(.missing) { try local.request("openVerified", map) }
     try check(local.records("search", ["words": ["map"]]).isEmpty)
     let row = try local.records().first { ($0["entry"] as? Fields)?["kind"] as? String == "note" }
     try check(row?["partial"] as? Bool == true && row?["pending"] as? Bool == false)

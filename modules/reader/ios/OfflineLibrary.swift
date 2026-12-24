@@ -8,6 +8,12 @@ struct OfflineLibrary {
     EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=i.scope AND (c.operation IN ('clearAccount','clearVault')
       OR (c.operation='remove' AND c.kind=i.kind AND c.subject=i.item)))
     """
+  // The same for the bytes of a file, whatever copy asks for them: `a` is one of `assets`, `l` one of `links`.
+  static let erased = """
+    EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=a.scope AND (c.operation IN ('clearAccount','clearVault')
+      OR (c.operation='revokeAsset' AND c.subject=a.blob)))
+    """
+  static let unlinked = "EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=l.scope AND c.operation='remove' AND c.kind=l.kind AND c.subject=l.item)"
   static let revoked = "EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=l.scope AND c.operation='revokeAsset' AND c.subject=l.blob)"
   // Access is confirmed and the user asked to keep it.
   static let visible = """
