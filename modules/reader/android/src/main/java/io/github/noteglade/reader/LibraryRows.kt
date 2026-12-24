@@ -10,7 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,7 +22,7 @@ import org.json.JSONObject
 internal fun documentSpacing(galleryCards: Boolean) = if (galleryCards) 12.dp else 8.dp
 
 @Composable
-internal fun LibraryRow(icon: String, name: String, detail: String, count: String? = null, open: () -> Unit) {
+internal fun LibraryRow(icon: String, name: String, detail: String, count: String? = null, saved: String = "", open: () -> Unit) {
   val colors = MaterialTheme.colorScheme
   Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)
@@ -34,6 +37,7 @@ internal fun LibraryRow(icon: String, name: String, detail: String, count: Strin
       if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    SavedMark(saved, 18)
     if (count != null) {
       Caption(count)
       Box(Modifier.rotate(-90f)) { Glyph("down", colors.onSurfaceVariant, 16) }
@@ -56,6 +60,16 @@ internal fun CountHeading(title: String, count: String) {
   }
 }
 
+// Marks a document that has a copy on this phone. Where every row is a copy, the page sends only "partial".
+@Composable
+internal fun SavedMark(saved: String, size: Int, onPhoto: Boolean = false) {
+  val partial = saved == "partial"
+  if (!partial && saved != "saved") return
+  val warning = if (onPhoto || isSystemInDarkTheme()) Color(0xffffb454) else Color(0xffb35c00)
+  val tint = if (partial) warning else if (onPhoto) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+  Glyph(if (partial) "partial" else if (onPhoto) "arrowDown" else "downloadCircle", tint, size,
+    Modifier.size(size.dp).semantics { contentDescription = if (partial) "Partially saved" else "Saved offline" })
+}
 
 @Composable
 internal fun DocumentRow(row: JSONObject, folder: String, single: Boolean, galleryCards: Boolean, send: Send) {
@@ -71,6 +85,7 @@ internal fun DocumentRow(row: JSONObject, folder: String, single: Boolean, galle
       }
       val path = doc.optString("folder").takeUnless { it == folder }.orEmpty()
       val type = doc.optString("type")
+      val saved = doc.optString("saved")
       val open = { send("open",doc.getString("id"),"") }
       if (galleryCards && grid) {
         GalleryCard(doc, Modifier.weight(1f).fillMaxHeight(), open)
@@ -82,14 +97,17 @@ internal fun DocumentRow(row: JSONObject, folder: String, single: Boolean, galle
               fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (doc.has("preview")) Preview(doc)
             Spacer(Modifier.weight(1f))
-            Text(if (path.isEmpty()) type else "$type · ${path.substringAfterLast('/')}",
-              style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-              maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+              Text(if (path.isEmpty()) type else "$type · ${path.substringAfterLast('/')}", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+              SavedMark(saved, 16)
+            }
           }
         }
       } else {
         val detail = if (type == "Note") path else listOf(type, path).filter { it.isNotBlank() }.joinToString(" · ")
-        LibraryRow("file", doc.getString("name"), detail, open = open)
+        LibraryRow("file", doc.getString("name"), detail, saved = saved, open = open)
       }
     }
   }

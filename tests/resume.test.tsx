@@ -1,31 +1,33 @@
 import { act, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { Documents } from '../src/screens/Documents';
 import type { Reply, Transport } from '../src/server/client';
 import { Client } from '../src/server/client';
 import { mergeCatalog, type Catalog, type Entry } from '../src/server/catalog';
-import { savedItems } from '../src/storage/library';
+import { readSaved, savedItems } from '../src/storage/library';
 import { rememberPlace, selectedHome, takePlace } from '../src/storage/secrets';
 import { base, data, page, response, snapshot, update } from './fixtures';
-import { choices, follow, has, list, note, noteText, screenPage, tabs, tapNote } from './native';
+import { choices, follow, go, has, list, note, noteText, screenPage, tabs, tapNote, vault } from './native';
 
 jest.mock('../src/storage/secrets', () => ({
-  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: jest.fn(), rememberVaultHome: jest.fn(),
+  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: async () => undefined, rememberVaultHome: jest.fn(),
   takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}),
   recentKeys: async () => [], rememberRecent: async () => {},
 }));
 jest.mock('../src/storage/library', () => ({
-  savedItems: jest.fn(), rememberVault: jest.fn(), markPending: jest.fn(), setPending: jest.fn(), setNotesPending: jest.fn(),
-  clearVault: jest.fn(), putItem: jest.fn(async () => {}),
+  savedItems: jest.fn(), rememberVault: jest.fn(), markPending: jest.fn(), setPending: jest.fn(),
+  clearVault: jest.fn(), putItem: jest.fn(async () => {}), readSaved: jest.fn(),
 }));
 
 const [first, second] = data.entries as [Entry, Entry];
 const credentials = { base, account: 'reader', email: 'reader@example.org', token: 'synthetic' };
 let rows: Entry[], bodies: Record<string, string>, fail: Reply | Error | undefined, reads: string[], listings: number;
-let finish: (() => void) | undefined, hold = false;
+let finish: (() => void) | undefined, hold = false, dead = false, lost = 0, health: Promise<void> | undefined, asked = 0, broken: string | undefined;
 
 const send: Transport = async ({ url, body }) => {
   const route = new URL(url).pathname;
+  if (dead) { lost++; throw new TypeError('Network request failed'); }
+  if (route.endsWith('/health') && health) { asked++; await health; throw new TypeError('Network request failed'); }
   if (/\/api\/(notes|files|folders)$/.test(route)) {
     if (route.endsWith('notes')) {
       listings++;
@@ -39,6 +41,7 @@ const send: Transport = async ({ url, body }) => {
   }
   if (route.endsWith('/bootstrap')) {
     const id = (JSON.parse(body!) as { only: string[] }).only[0]!;
+    if (id === broken) return response({ error: 'Internal error' }, 500);
     reads.push(id);
     return response({ ...snapshot, sessionId: id });
   }
@@ -52,12 +55,14 @@ beforeEach(() => {
   jest.mocked(selectedHome).mockResolvedValue(first.id);
   rows = [first, second];
   bodies = { [first.id]: 'First [Two](../Réunion.md)', [second.id]: 'Second note' };
-  fail = undefined; hold = false; finish = undefined; reads = []; listings = 0;
+  fail = undefined; hold = false; dead = false; health = undefined; asked = 0; broken = undefined; finish = undefined; reads = []; listings = 0;
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
+const unreachable = jest.fn();
 function start(resume = false, expired = jest.fn(), initial: Catalog = { ...data, home: first }) {
   return render(<Documents initial={initial} resume={resume} expired={expired} signOut={jest.fn()} switchVault={jest.fn()}
+    unreachable={unreachable}
     session={{ credentials, server: { base, features: ['bootstrap-only'] }, client: new Client(base, send, 'synthetic') }} />);
 }
 const shown = (text: string) => waitFor(() => expect(noteText()).toBe(text));
@@ -116,6 +121,78 @@ test('a lost connection on return keeps the page, and the next return checks aga
   expect(noteText()).toBe('Second note');
 });
 
+const copy = (entry: Entry) => ({ entry, checkedAt: 1, bytes: 1, partial: false, pending: false, assets: [] });
+// A pull needs the list on screen, where no document is open over it.
+test.each([
+  ['return', 'goes to the saved copies when every open page has one', [first, second], true],
+  ['return', 'keeps a page that has no copy', [first], false],
+  ['return', 'stays when nothing is saved', [], false],
+  ['pull', 'goes to the saved copies', [second], true],
+  ['pull', 'stays when nothing is saved', [], false],
+] as const)('a server that is gone at a %s: the app %s', async (how, _, kept, leaves) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.mocked(savedItems).mockResolvedValue(kept.map(copy));
+  unreachable.mockClear();
+  if (how === 'return') await openLinked();
+  else {
+    await start();
+    await atFirst();
+    await go('browse');
+  }
+  dead = true; lost = 0;
+  // The first check of the copies ends before a pull counts.
+  if (how === 'pull') await waitFor(async () => { await vault('browse', 'refresh', 'pull'); expect(lost).toBeGreaterThan(0); });
+  else await leave();
+  await waitFor(() => expect(lost).toBeGreaterThan(0));
+  if (leaves) await waitFor(() => expect(unreachable).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(unreachable).toHaveBeenCalledTimes(leaves ? 1 : 0);
+  expect(alert).toHaveBeenCalledTimes(how === 'pull' ? 1 : 0);
+  if (how === 'return') expect(noteText()).toBe('Second note');
+});
+
+test.each([true, false])('a document without a copy that opens while the server is asked stays (opens: %s)', async opens => {
+  jest.mocked(savedItems).mockResolvedValue([copy(first)]);
+  unreachable.mockClear();
+  await start();
+  await atFirst();
+  let end!: () => void;
+  health = new Promise<void>(resolve => { end = resolve; });
+  fail = response({}, 503);
+  await leave();
+  await waitFor(() => expect(asked).toBe(1));
+  fail = undefined;
+  if (opens) {
+    await follow('Two');
+    await shown('Second note');
+  }
+  await act(async () => { end(); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(unreachable).toHaveBeenCalledTimes(opens ? 0 : 1);
+  if (opens) expect(noteText()).toBe('Second note');
+});
+
+test.each([true, false])('a note that fails brings its copy and asks the server, which closes no other note (back: %s)', async leaves => {
+  jest.mocked(savedItems).mockResolvedValue([copy(second)]);
+  jest.mocked(readSaved).mockResolvedValue({ content: 'Second, saved', path: second.path, checkedAt: 1 });
+  unreachable.mockClear();
+  await start();
+  await atFirst();
+  let end!: () => void;
+  health = new Promise<void>(resolve => { end = resolve; });
+  broken = second.id;
+  await follow('Two');
+  await shown('Second, saved');
+  await waitFor(() => expect(asked).toBe(1));
+  // The first note has no copy. It is read again while the answer comes.
+  if (leaves) {
+    await tapNote('back');
+    await atFirst();
+  }
+  await act(async () => { end(); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(unreachable).toHaveBeenCalledTimes(leaves ? 0 : 1);
+  if (leaves) expect(noteText()).toBe('First Two');
+});
+
 test('a removed note closes, and the note before it stays open', async () => {
   await openLinked();
   rows = [first];
@@ -134,7 +211,7 @@ test('losing the vault closes every page', async () => {
 
 test('an expired session signs out on return', async () => {
   const expired = await openLinked();
-  fail = response({}, 401);
+  fail = response({ error: 'Authentication required' }, 401);
   await leave();
   await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
 });

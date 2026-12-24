@@ -4,6 +4,6 @@ export const accessMessages = {
 };
 
 export function vaultRestriction(status: number, code: unknown) {
-  if (status === 426) return 'version';
+  if (status === 426 && code === 'client_outdated') return 'version';
   if (status === 409 && code === 'key_required') return 'deviceKey';
 }

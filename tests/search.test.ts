@@ -1,8 +1,12 @@
-import { scanNotes, searchBodies } from '../src/search/bodies';
+import { forget, scanNotes, searchBodies } from '../src/search/bodies';
 import { score, tokens, wordSet } from '../src/search/score';
 import { matchNames, searchWords } from '../src/search/words';
 import type { Catalog, Entry } from '../src/server/catalog';
-import { data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+import { ReaderError } from '../src/server/client';
+import { holdAccess } from '../src/storage/access';
+import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+
+jest.mock('../src/storage/library', () => ({ setPending: jest.fn() }));
 
 const note = (id: string, path: string, extra: Partial<Entry> = {}): Entry =>
   ({ kind: 'note', id, path, name: path.slice(path.lastIndexOf('/') + 1), ...extra });
@@ -76,14 +80,48 @@ describe('text inside documents', () => {
     expect(s.requests).toHaveLength(2);
   });
 
+  test('a refused note keeps no words, also when the refusal comes while it is read', async () => {
+    const catalog = vault(entry), lease = new AbortController().signal, scope = { base, account: 'r', vault: catalog.vault.id };
+    const text = [response(snapshot), response(page(update('bistrós')))];
+    const s = mockServer(...text, ...text, ...text);
+    const scan = async () => (await scanNotes(s.client, catalog, [entry], 'bistrós', s.signal, undefined, lease)).get(entry);
+    expect(await scan()).toBeGreaterThan(0);
+    forget(catalog, new Set(['note:other']));
+    expect(await scan()).toBeGreaterThan(0);
+    expect(s.requests).toHaveLength(2);
+    forget(catalog, new Set(['note:' + entry.id]));
+    const late = scan();
+    await holdAccess(scope, entry, new ReaderError('missing'), lease);
+    expect(await late).toBeUndefined();
+    // The server gives it again.
+    expect(await scan()).toBeGreaterThan(0);
+    expect(s.requests).toHaveLength(6);
+  });
+
   test('one unreadable note does not hide another', async () => {
     const other = note('gone', 'gone.md');
     const s = mockServer(response({ ...snapshot, docs: 1 }), response({ ...snapshot }), response(page(update('bistrós'))),
       response({ ...snapshot, docs: 0 }));
-    const found = await scanNotes(s.client, vault(entry, other), [entry, other], 'bistrós', s.signal);
+    const refused = jest.fn();
+    const found = await scanNotes(s.client, vault(entry, other), [entry, other], 'bistrós', s.signal, refused);
+    // The server left it out, which is the same answer as for a reader who opens it.
+    expect(refused.mock.calls).toEqual([[other, expect.objectContaining({ kind: 'missing' })]]);
     expect(found.get(entry)).toBeGreaterThan(0);
     expect(found.has(other)).toBe(true);
     expect(found.get(other)).toBeUndefined();
+  });
+
+  test('a note that this app cannot read is no refusal', async () => {
+    const s = mockServer(response(snapshot), response(new Uint8Array([1, 2, 3]))), refused = jest.fn();
+    expect((await scanNotes(s.client, vault(entry), [entry], 'bistrós', s.signal, refused)).get(entry)).toBeUndefined();
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  test('asks once when a proxy answers in place of the server', async () => {
+    const notes = Array.from({ length: 40 }, (_, i) => note('n' + i, i + '.md'));
+    const s = mockServer(...notes.map(() => response('<html>Not found</html>', 404)));
+    await expect(scanNotes(s.client, vault(...notes), notes, 'bistrós', s.signal)).rejects.toMatchObject({ kind: 'missing', foreign: true });
+    expect(s.requests).toHaveLength(1);
   });
 
   test('stops instead of retrying note by note when none can be read', async () => {

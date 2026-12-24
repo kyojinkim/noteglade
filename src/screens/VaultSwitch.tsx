@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { Catalog, Vault } from '../server/catalog';
 import { listVaults, loadCatalog } from '../storage/downloads';
-import { problem } from '../server/client';
-import { Scope, type Session } from '../server/session';
+import { passing, problem } from '../server/client';
+import { PATIENCE, Scope, type Session } from '../server/session';
 import { VaultChooser } from './Connect';
 
 interface Props {
   currentId: string;
   session: Session;
-  open: (data: Catalog) => void;
+  open: (data: Catalog, session: Session) => void;
   close: () => void;
   signOut: () => void;
   expired: () => void;
   retryConnection?: () => void;
+  // A request is slow or got no answer. The vaults on this phone may be all there is.
+  stranded?: (session: Session, signal: AbortSignal, vault?: Vault) => Promise<Vault[]>;
 }
 
-export function VaultSwitch({ currentId, session, open, close, signOut, expired, retryConnection }: Props) {
+export function VaultSwitch({ currentId, session, open, close, signOut, expired, retryConnection, stranded }: Props) {
   const [options, setOptions] = useState<Vault[]>([]);
   const [scope] = useState(() => new Scope());
   const [busy, setBusy] = useState(true);
@@ -29,10 +31,11 @@ export function VaultSwitch({ currentId, session, open, close, signOut, expired,
 
   async function load(vault?: Vault) {
     const job = scope.begin();
+    const slow = setTimeout(() => void stranded?.(session, job.signal), PATIENCE);
     try {
       if (vault && vault.id !== currentId) {
         const next = await loadCatalog(session, vault, job.signal);
-        if (job.current()) open(next);
+        if (job.current()) open(next, session);
         return;
       }
       const items = await listVaults(session, job.signal);
@@ -41,8 +44,14 @@ export function VaultSwitch({ currentId, session, open, close, signOut, expired,
     } catch (err) {
       if (!job.current()) return;
       if (problem(err).kind === 'session') expired();
-      else setError(problem(err).message);
+      else {
+        setError(problem(err).message);
+        if (passing(problem(err))) void stranded?.(session, job.signal, vault).then(kept => {
+          if (job.current()) setOptions(items => items.length ? items : kept);
+        });
+      }
     } finally {
+      clearTimeout(slow);
       if (job.current()) setBusy(false);
     }
   }

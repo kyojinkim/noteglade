@@ -98,7 +98,7 @@ test.each(['ios', 'android'])('download management preserves the %s message and 
     const scope = { base, account: 'test', vault: data.vault.id };
     const access = { scope, data, client: mockServer().client, offline: false };
     const { result } = await renderHook(() => useCopies({ access, items: [note], allowed: true,
-      controller: new AbortController(), checking: false, changed: jest.fn(), denied: jest.fn(), expired: jest.fn() }));
+      controller: new AbortController(), checking: false, changed: jest.fn(), denied: jest.fn(), doubt: jest.fn(), expired: jest.fn() }));
     result.current.manage(note);
     const [, message, buttons] = alert.mock.calls[0]!;
     expect(message).toBe(os === 'ios' ? 'Changes only affect this iPhone. The original stays in your vault.' :

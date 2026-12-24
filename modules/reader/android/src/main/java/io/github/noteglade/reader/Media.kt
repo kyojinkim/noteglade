@@ -24,6 +24,7 @@ import kotlinx.coroutines.*
 import okhttp3.*
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.*
@@ -80,6 +81,8 @@ internal class Downloads {
           }
         }
         if (file.length() != limit || file.digest() != c.getString("digest")) failure("INTEGRITY")
+        val kind = c.getString("kind")
+        if (kind != "asset" && !opens(file, kind)) failure("MEDIA")
         if (call.isCanceled()) failure("CANCELLED")
         return result.put("handle", file.name).toString()
       }
@@ -92,8 +95,11 @@ internal class Downloads {
 
 internal data class Frame(val image: Bitmap, val pages: Int, val size: String)
 
-internal fun decode(context: Context, handle: String, index: Int, edge: Int): Frame {
-  val file = MediaFiles.file(context, handle)
+// A version that cannot be shown must not take the place of a saved one that can.
+internal fun opens(file: File, kind: String) = runCatching { decode(file, 0, 64) }
+  .getOrNull()?.let { (it.pages > 0) == (kind == "pdf") } ?: false
+
+internal fun decode(file: File, index: Int, edge: Int): Frame {
   val pdf = file.inputStream().use { String(it.readBytesPrefix(1024), Charsets.ISO_8859_1).contains("%PDF-") }
   if (pdf) {
     ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
@@ -129,7 +135,7 @@ private fun java.io.InputStream.readBytesPrefix(count: Int): ByteArray {
 }
 
 internal fun thumbnail(context: Context, handle: String): String? {
-  val image = decode(context, handle, 0, 480).image
+  val image = decode(MediaFiles.file(context, handle), 0, 480).image
   val out = ByteArrayOutputStream()
   image.compress(Bitmap.CompressFormat.JPEG, 75, out)
   if (out.size() > 65536) return null
@@ -160,7 +166,7 @@ class ReaderMediaView(context: Context, appContext: AppContext) : ComposeHost(co
         y = (y + dy).coerceIn(-limit.y, limit.y)
       }
       LaunchedEffect(current, at) {
-        frame = withContext(Dispatchers.IO) { runCatching { decode(context, current, at, 2500) }.getOrNull() }
+        frame = withContext(Dispatchers.IO) { runCatching { decode(MediaFiles.file(context, current), at, 2500) }.getOrNull() }
         failed = frame == null
       }
       LaunchedEffect(frame, viewport, zoom) { move(viewport, 0f, 0f) }

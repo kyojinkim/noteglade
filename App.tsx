@@ -4,11 +4,12 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, AppState, Platform, StatusBar, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { clearMedia, transfer } from './src/platform/io';
-import { active, Client, problem, ReaderError, type Server } from './src/server/client';
+import { active, Client, passing, problem, ReaderError, refusing, type Server } from './src/server/client';
 import type { Catalog, Vault } from './src/server/catalog';
 import { listVaults, loadCatalog } from './src/storage/downloads';
-import { clearAccount, knownVaultIds, markAccountPending } from './src/storage/library';
-import { restore, Scope, signIn, type Session } from './src/server/session';
+import { suspendAccount } from './src/storage/access';
+import { clearAccount, knownVaultIds, savedVaults } from './src/storage/library';
+import { answers, PATIENCE, restore, RETRY, Scope, signIn, within, type Session } from './src/server/session';
 import { clearPreferences, forget, lastVault, rememberLastVault, savedSession, type Credentials } from './src/storage/secrets';
 import { Connect, SignIn, VaultChooser } from './src/screens/Connect';
 import { Documents } from './src/screens/Documents';
@@ -40,6 +41,11 @@ function offlineSession(credentials: Credentials): Session {
 function ReaderApp() {
   const { s } = useUI();
   const [scope] = useState(() => new Scope());
+  // Looks for the server while saved copies stay in use.
+  const [attempt] = useState(() => new Scope());
+  const attempts = useRef(0);
+  // The server answers, but not with the documents of the open vault. Its other vaults stay in reach.
+  const [listed, setListed] = useState<{ from: Session; session: Session }>();
   const [route, renderRoute] = useState<Route>({ page: 'boot' });
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
@@ -62,14 +68,15 @@ function ReaderApp() {
     setRoute(next);
   }
 
-  function run(action: (signal: AbortSignal) => Promise<Route>, session?: Session) {
+  function run(action: (signal: AbortSignal) => Promise<Route>, session?: Session, vault?: Vault) {
     setError(undefined);
     setBusy(true);
-    return perform(action, session);
+    return perform(action, session, vault);
   }
 
-  async function perform(action: (signal: AbortSignal) => Promise<Route>, session?: Session) {
+  async function perform(action: (signal: AbortSignal) => Promise<Route>, session?: Session, vault?: Vault) {
     const job = scope.begin();
+    const slow = session && setTimeout(() => void stranded(session, job.signal), PATIENCE);
     try {
       const next = await action(job.signal);
       if (job.current()) navigate(next);
@@ -79,17 +86,47 @@ function ReaderApp() {
       if (session && reason.kind === 'session') {
         expire(session);
       } else {
+        const kept = session && passing(reason) ? await stranded(session, job.signal, vault) : [];
+        if (!job.current()) return;
+        const { current } = destination;
+        if (kept.length && current.page === 'vaults' && !current.items.length) setRoute({ ...current, items: kept });
         setError(reason.message);
         setBusy(false);
       }
+    } finally { clearTimeout(slow); }
+  }
+
+  // A request for the vaults, or for the documents of one, is slow or got no
+  // answer. What is on this phone stays readable. Gives the saved vaults to choose from when the server is
+  // there and only this answer is missing.
+  async function stranded(session: Session, signal: AbortSignal, vault?: Vault): Promise<Vault[]> {
+    if (session.offline) return [];
+    const kept = await savedVaults(session.credentials).catch(() => []);
+    if (signal.aborted) return [];
+    if (vault && kept.some(item => item.id === vault.id)) {
+      const local = offlineSession(session.credentials);
+      await run(async signal => ({ page: 'documents', session: local, data: await loadCatalog(local, vault, signal) }));
+      void reconnectIfOnline();
+    } else if (kept.length) {
+      try {
+        if (await answers(session.client, signal)) return kept;
+        if (!signal.aborted) unreachable();
+      } catch { if (!signal.aborted) expire(session); }
     }
+    return [];
+  }
+
+  function unreachable() {
+    setListed(undefined);
+    connectionChanged(true);
   }
 
   function expire(session: Session) {
+    attempt.cancel();
     navigate(session.server.features.includes('bootstrap-only')
       ? { page: 'login', server: session.server, email: session.credentials.email }
       : { page: 'connect', initial: session.credentials.base });
-    void Promise.all([markAccountPending(session.credentials), forget(session.credentials)])
+    void Promise.all([suspendAccount(session.credentials), forget(session.credentials)])
       .catch(() => setError('Could not secure the old session. Please sign in again.'));
   }
 
@@ -100,7 +137,9 @@ function ReaderApp() {
   async function enter(session: Session, signal: AbortSignal, restoring = false): Promise<Route> {
     const [items, last] = await Promise.all([listVaults(session, signal), lastVault(session.credentials)]);
     active(signal);
-    const vault = items.length === 1 ? items[0] : items.find(item => item.id === last);
+    // Without the server, another vault must not take the place of the last one.
+    const only = items.length === 1 && !(session.offline && last) ? items[0] : undefined;
+    const vault = items.find(item => item.id === last) ?? only;
     const chooser = { page: 'vaults' as const, session, items, restoring };
     if (!vault) return chooser;
     try {
@@ -119,7 +158,7 @@ function ReaderApp() {
 
   // Only an app start returns to the last position. Signing in or switching vaults opens Home.
   async function returnTo(session: Session, signal: AbortSignal): Promise<Route> {
-    const next = await enter(session, signal, Platform.OS === 'android');
+    const next = await enter(session, signal, session.offline || Platform.OS === 'android');
     return next.page === 'documents' ? { ...next, resume: true } : next;
   }
 
@@ -128,13 +167,22 @@ function ReaderApp() {
     setRoute({ page: 'boot', credentials, restoringOffline: offline });
     try {
       if (offline) return await returnTo(offlineSession(credentials), signal);
-      await markAccountPending(credentials);
+      const kept = (await savedVaults(credentials)).length > 0;
       active(signal);
-      const session = await restore(credentials, transfer, signal);
-      return await returnTo(session, signal);
+      const connect = (limit: AbortSignal) => restore(credentials, transfer, limit);
+      try {
+        const session = await (kept ? within(PATIENCE, signal, connect) : connect(signal));
+        const open = (limit: AbortSignal) => returnTo(session, limit);
+        // The server is there now, so give it more time for the list of documents.
+        return await (kept ? within(2 * PATIENCE, signal, open) : open(signal));
+      } catch (failure) {
+        // No answer says nothing about access. Open what is on this phone.
+        if (!kept || signal.aborted || !passing(problem(failure))) throw failure;
+        return await returnTo(offlineSession(credentials), signal);
+      }
     } catch (failure) {
       if (problem(failure).kind !== 'session' || signal.aborted) throw failure;
-      await forget(credentials);
+      await Promise.all([suspendAccount(credentials), forget(credentials)]);
       return { page: 'connect', initial: credentials.base };
     }
   }
@@ -150,41 +198,100 @@ function ReaderApp() {
       // Prefer a notification that arrived while the system lookup was pending.
       const offline = network.current.revision === revision ? disconnected(state) : network.current.offline;
       return resume(credentials, offline ?? disconnected(state), signal);
-    });
+    }).then(reconnectIfOnline);
+  }
+
+  // Keep the saved copies on screen until the server answers.
+  async function reconnect(manual = false) {
+    const from = destination.current;
+    if ((from.page !== 'documents' && from.page !== 'vaults') || !from.session.offline) return;
+    const job = attempt.begin();
+    const current = () => {
+      const { current } = destination;
+      return job.current() && 'session' in current && current.session === from.session ? current : undefined;
+    };
+    if (manual && from.page === 'vaults') setBusy(true);
+    attempts.current++;
+    try {
+      const connect = (limit: AbortSignal) => restore(from.session.credentials, transfer, limit);
+      // A server too slow for an open vault must not end the use of the saved copies.
+      const session = await (manual ? connect(job.signal) : within(PATIENCE, job.signal, connect));
+      const items = await listVaults(session, job.signal);
+      const route = current();
+      if (route?.page === 'documents') {
+        // The saved copy stays on screen until the list of documents is here.
+        const { id } = route.data.vault;
+        const vault = items.find(item => item.id === id);
+        if (!vault) { navigate({ page: 'vaults', session, items }); return; }
+        let data: Catalog;
+        try { data = await loadCatalog(session, vault, job.signal); }
+        catch (failure) {
+          const next = current();
+          // The end of the session concerns every vault.
+          if (!next || problem(failure).kind === 'session') throw failure;
+          // The answer concerns a vault that is no longer open.
+          if (next.page === 'documents' && next.data.vault.id !== id) { await reconnect(manual); return; }
+          if (!refusing(problem(failure))) {
+            setListed({ from: from.session, session });
+            throw failure;
+          }
+          navigate({ page: 'vaults', session, items }, problem(failure).message);
+          return;
+        }
+        const next = current();
+        if (next?.page !== 'documents') return;
+        // Another saved vault was opened in the meantime.
+        if (next.data.vault.id !== id) { await reconnect(manual); return; }
+        // Keep only the navigation position.
+        navigate({ ...next, session, data });
+      } else if (route?.page === 'vaults') {
+        // The offline list can be empty after process death. Resolve the saved
+        // ID against the new catalog.
+        if (route.restoring) await run(signal => returnTo(session, signal), session);
+        else navigate({ page: 'vaults', session, items });
+      }
+    } catch (failure) {
+      if (manual && from.page === 'vaults' && destination.current === from) setBusy(false);
+      const reason = problem(failure);
+      if (reason.kind === 'session') {
+        // It is over for every vault of this account, also for one that was opened from the server in the meantime.
+        const owner = destination.current;
+        if (job.current() && 'session' in owner && owner.session.credentials === from.session.credentials) expire(owner.session);
+        return;
+      }
+      if (!current()) return;
+      if (refusing(reason)) navigate({ page: 'boot', credentials: from.session.credentials }, reason.message);
+      else if (manual) Alert.alert('Couldn’t reconnect', reason.message);
+    } finally { attempts.current--; }
+  }
+
+  async function reconnectIfOnline() {
+    const owner = destination.current;
+    if (!('session' in owner) || !owner.session.offline) return;
+    const state = await Network.getNetworkStateAsync().catch(() => undefined);
+    if (state && !disconnected(state)) await reconnect();
   }
 
   function connectionChanged(offline: boolean) {
+    if (offline) attempt.cancel();
     const route = destination.current;
     if (route.page === 'boot') {
       const { credentials, restoringOffline } = route;
       // Only restoration can be interrupted. Login and logout share this screen.
       if (credentials && restoringOffline !== undefined && restoringOffline !== offline) {
-        void run(signal => resume(credentials, offline, signal));
+        void run(signal => resume(credentials, offline, signal)).then(reconnectIfOnline);
       }
       return;
     }
     if (route.page !== 'documents' && route.page !== 'vaults') return;
     if (!!route.session.offline === offline) return;
+    if (!offline) { void reconnect(); return; }
     const { credentials } = route.session;
-    const session = offline ? offlineSession(credentials) : {
-      ...route.session, offline, client: new Client(credentials.base, transfer, credentials.token),
-    };
+    const session = offlineSession(credentials);
     scope.cancel();
-    if (route.page === 'documents') {
-      // Keep only the navigation position. Documents covers the reader synchronously on client changes.
-      navigate({ ...route, session });
-    } else if (route.restoring) {
-      // The offline list can be empty after process death. Re-enter through
-      // session validation and resolve the saved ID against the new catalog.
-      void run(signal => resume(credentials, offline, signal));
-    } else if (offline) showVaults(session);
-    else {
-      setRoute({ page: 'vaults', session, items: [] });
-      void run(async signal => {
-        await markAccountPending(credentials);
-        return choose(await restore(credentials, transfer, signal), signal);
-      }, session);
-    }
+    if (route.page === 'documents') navigate({ ...route, session });
+    else if (route.restoring) void run(signal => resume(credentials, offline, signal));
+    else showVaults(session);
   }
 
   async function retryConnection() {
@@ -194,7 +301,7 @@ function ReaderApp() {
       const state = await Network.getNetworkStateAsync();
       if (network.current.revision !== revision || destination.current !== owner) return;
       if (disconnected(state)) Alert.alert('Still offline', 'Connect to a network and try again.');
-      else connectionChanged(false);
+      else await reconnect(true);
     } catch {
       if (network.current.revision === revision && destination.current === owner) {
         Alert.alert('Couldn’t check the connection', 'Please try again.');
@@ -240,8 +347,19 @@ function ReaderApp() {
       });
     }) : undefined;
     boot();
-    return () => { current.revision++; lifecycle?.remove(); subscription.remove(); scope.cancel(); };
-  }, [scope]);
+    return () => { current.revision++; lifecycle?.remove(); subscription.remove(); scope.cancel(); attempt.cancel(); };
+  }, [scope, attempt]);
+
+  // No notification tells the app that the server itself is back.
+  const waiting = 'session' in route && !!route.session.offline;
+  const lookAgain = useEffectEvent(() => {
+    if (AppState.currentState === 'active' && !attempts.current) void reconnectIfOnline();
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => lookAgain(), RETRY);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
   const ready = route.page !== 'boot' || !busy;
   useEffect(() => {
@@ -258,13 +376,14 @@ function ReaderApp() {
       {
         text: 'Sign out', style: 'destructive',
         onPress: () => {
+          // A late refusal of this session must not reach the next one.
+          attempt.cancel();
           setRoute({ page: 'boot', credentials });
           void run(async () => {
             await clearPreferences(credentials, await knownVaultIds(credentials));
             await clearAccount(credentials);
             await clearMedia();
             await forget(credentials);
-            if ('session' in route && route.session.offline) return { page: 'connect', initial: credentials.base };
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 5000);
             const client = new Client(credentials.base, transfer, credentials.token);
@@ -314,12 +433,14 @@ function ReaderApp() {
           }}
           open={vault => void run(async signal => ({
             page: 'documents', session: route.session, data: await loadCatalog(route.session, vault, signal),
-          }), route.session)} />;
+          }), route.session, vault)} />;
       case 'documents':
         return <Documents key={route.data.vault.id} initial={route.data} session={route.session} resume={route.resume}
-          retryConnection={retryConnection}
+          retryConnection={retryConnection} reconnect={reconnectIfOnline}
+          vaults={listed?.from === route.session ? listed.session : undefined}
+          unreachable={unreachable} stranded={stranded}
           expired={() => expire(route.session)} signOut={() => signOut(route.session.credentials)}
-          switchVault={data => navigate({ page: 'documents', data, session: route.session })} />;
+          switchVault={(data, session) => navigate({ page: 'documents', data, session })} />;
     }
   }
 }

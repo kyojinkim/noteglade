@@ -13,6 +13,8 @@ const messages = {
   session: 'Your session has expired. Please sign in again.',
   denied: 'You no longer have access to this item.',
   missing: 'This item is unavailable. Refresh the list and try again.',
+  unlisted: 'This item is unavailable. Refresh the list and try again.',
+  vault: 'This vault is unavailable. Refresh the list and try again.',
   expired: 'The snapshot expired. Please try again.',
   busy: 'The server is busy. Please try again later.',
   limit: 'This item is too large for this reader.',
@@ -25,9 +27,11 @@ const messages = {
 };
 
 export class ReaderError extends Error {
+  // Foreign: the answer came from a proxy or a file host, not from Baalda. An
+  // older server also answers this way to a request that it does not know.
   constructor(readonly kind: keyof typeof messages, readonly retryMs = 1000, readonly confirmed = false,
-    readonly revokedBlob?: string) {
-    super(messages[kind]);
+    readonly revokedBlob?: string, readonly foreign = false) {
+    super(messages[foreign ? 'network' : kind]);
   }
 }
 
@@ -35,9 +39,29 @@ export function problem(error: unknown) {
   return error instanceof ReaderError ? error : new ReaderError('invalid');
 }
 
-// Says nothing about access. The same request may work later.
+// Baalda did not give an answer that says something about access. The same request may work later.
 export function passing(error: ReaderError) {
-  return !error.confirmed && ['network', 'timeout', 'busy'].includes(error.kind);
+  return !error.confirmed && (error.foreign ||
+    ['network', 'timeout', 'busy', 'redirect', 'invalid', 'incompatible'].includes(error.kind));
+}
+
+// The server counts too many requests, whatever they ask for. Each further one gets the same answer.
+export const limited = ({ kind, retryMs }: ReaderError) => kind === 'busy' && retryMs === Infinity;
+
+// This app cannot use what it got. Asking again brings the same.
+export function unusable({ kind }: ReaderError) {
+  return kind === 'limit' || kind === 'integrity' || kind === 'media';
+}
+
+// Baalda answered, but not with permission to read. Nothing else may block a saved copy.
+export function refusing(error: ReaderError) {
+  return error.confirmed || (!error.foreign && ['denied', 'missing', 'vault', 'deviceKey', 'version'].includes(error.kind));
+}
+
+// The refusal concerns the whole vault, not only the document that was asked for. Baalda asks for a key, or for
+// an app that knows such keys, per vault.
+export function closing(error: ReaderError) {
+  return error.confirmed || (!error.foreign && ['vault', 'deviceKey', 'version'].includes(error.kind));
 }
 
 export function check(condition: unknown, kind: ReaderError['kind'] = 'invalid'): asserts condition {
@@ -87,6 +111,15 @@ export function normalizeServer(input: string) {
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
 
+// Baalda refuses a whole vault in these words.
+const ofVault = new Set<unknown>(['Not a member of this vault', 'not_member', 'Unknown vault', 'vault_not_found']);
+// Every refusal that Baalda gives to the requests of this app. A gateway can answer in the same form, also for
+// some addresses only, so other words say nothing about access. A document or a vault that Baalda no longer
+// lists is blocked without them.
+const refusals = new Set<unknown>([
+  ...ofVault, 'Authentication required', 'token_rejected', 'You do not have access to this attachment', 'Blob not found',
+]);
+
 export type MediaKind = 'image' | 'pdf' | 'asset';
 export interface Verification { kind: MediaKind; digest: string; limit: number }
 export interface RequestOptions {
@@ -127,6 +160,8 @@ export type Listing = 'vaults' | 'folders' | 'notes' | 'files' | 'blobs';
 // This is the complete network surface. Callers supply identifiers, never authenticated URLs.
 export class Client {
   readonly base: string;
+  // When Baalda last gave something to this account.
+  heard = 0;
 
   constructor(base: string, private send: Transport, private token?: string) {
     this.base = normalizeServer(base);
@@ -166,35 +201,43 @@ export class Client {
     const { status, headers } = reply;
     if (status === 200) {
       check(reply.bytes.length <= request.limit, 'limit');
+      if (request.token) this.heard = Date.now();
       return reply;
     }
     if (status >= 300 && status < 400) throw new ReaderError('redirect');
-    if (opts.signedUrl !== undefined) throw new ReaderError('missing');
+    // A file host knows nothing about access.
+    if (opts.signedUrl !== undefined) throw new ReaderError('missing', 1000, false, undefined, true);
     let code: unknown, detail: unknown;
     try {
       const body = record(json(reply));
       code = body.code;
       detail = body.error;
     } catch { /* A proxy can return HTML. */ }
-    const restriction = vaultRestriction(status, code);
+    // Every refusal of Baalda names its reason, or its code at sign-in. The answer of a proxy must
+    // neither end the session nor take a document away.
+    const foreign = publicRoute ? typeof detail !== 'string' && typeof code !== 'string' :
+      typeof detail !== 'string' || ([401, 403, 404].includes(status) && !refusals.has(detail));
+    const restriction = !foreign && vaultRestriction(status, code);
     if (restriction) throw new ReaderError(restriction);
-    if (status === 401) throw new ReaderError(publicRoute ? 'credentials' : 'session');
+    if (status === 401) throw new ReaderError(publicRoute ? 'credentials' : foreign ? 'network' : 'session');
     const asset = /^\/api\/blobs\/([^/]+)(?:\/url)?$/.exec(route)?.[1];
     if (asset && ((status === 403 && detail === 'You do not have access to this attachment') ||
         (status === 404 && detail === 'Blob not found'))) {
       throw new ReaderError('denied', 1000, false, asset);
     }
-    if (status === 403) {
-      // Search, graph and registry routes omit the code used by bootstrap.
-      // Neither an unscoped 403 nor a proxy login page can revoke a vault.
-      const scoped = !!asset || /^\/api\/vaults\/[^/]+\/(search|graph|blobs|bootstrap(\/[^/]+)?)$/.test(route)
-        || (!!opts.query?.vaultId && /^\/api\/(folders|notes|files)$/.test(route));
-      const confirmed = scoped && detail === 'Not a member of this vault' &&
-        (code === undefined || code === 'not_a_member');
-      throw new ReaderError('denied', 1000, confirmed);
+    // Neither an unscoped answer nor a proxy login page can revoke a vault.
+    const scoped = !!asset || /^\/api\/vaults\/[^/]+\/(search|graph|blobs|bootstrap(\/[^/]+)?)$/.test(route)
+      || (!!opts.query?.vaultId && /^\/api\/(folders|notes|files)$/.test(route));
+    // Search, graph and registry routes omit the code used by bootstrap.
+    if (status === 403 && scoped && detail === 'Not a member of this vault' && (code === undefined || code === 'not_a_member')) {
+      throw new ReaderError('denied', 1000, true);
     }
-    if (status === 404) throw new ReaderError('missing');
-    if (status === 410) throw new ReaderError('expired');
+    // The vault and its organization have the same members.
+    const shared = /^\/api\/orgs\/[^/]+\/appearance$/.test(route);
+    if ((scoped || shared) && [403, 404].includes(status) && ofVault.has(detail)) throw new ReaderError('vault');
+    if (status === 403) throw new ReaderError('denied', 1000, false, undefined, foreign);
+    if (status === 404) throw new ReaderError('missing', 1000, false, undefined, foreign);
+    if (status === 410 && code === 'session_expired') throw new ReaderError('expired');
     if (status === 503 || status === 429) {
       throw new ReaderError('busy', status === 503 ? retryDelay(headers['retry-after']) : Infinity);
     }
@@ -206,7 +249,7 @@ export class Client {
     try {
       reply = await this.request('/health', signal, { limit: 65536 });
     } catch (error) {
-      if (['missing', 'credentials', 'denied'].includes(problem(error).kind)) throw new ReaderError('network');
+      if (['missing', 'credentials', 'denied', 'limit'].includes(problem(error).kind)) throw new ReaderError('network');
       throw error;
     }
     const body = record(json(reply));

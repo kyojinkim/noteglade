@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Surface } from '../src/dashboard/Surface';
 import { commands } from './native';
 
@@ -23,6 +23,24 @@ test('the SDK returns typed replies and exposes only a failed subresource when a
   expect(onError).not.toHaveBeenCalled();
   await emit('onFailure', { message: 'Isolation check failed' });
   expect(onError).toHaveBeenCalledWith('Isolation check failed');
+});
+
+test('a request that a saved file stands in for ends with the page, and a finished one is forgotten', async () => {
+  const signals: AbortSignal[] = [];
+  let finish!: () => void;
+  const rest = new Promise<void>(resolve => { finish = resolve; });
+  async function onAsset(path: string, signal: AbortSignal) {
+    signals.push(signal);
+    return { mime: 'image/png', base64: 'YQ==', rest: path === 'Done.png' ? undefined : path === 'Late.png' ? rest : new Promise<void>(() => {}) };
+  }
+  await render(<Surface html="Hello" path="Demo.html" fit onError={jest.fn()} onAsset={onAsset} onRequest={jest.fn()} />);
+  await emit('onResource', { id: 'a', path: 'Done.png' });
+  await emit('onResource', { id: 'b', path: 'Late.png' });
+  await emit('onResource', { id: 'c', path: 'Open.png' });
+  expect(commands.supply).toHaveBeenCalledTimes(3);
+  await act(async () => { finish(); });
+  await screen.unmount();
+  expect(signals.map(signal => signal.aborted)).toEqual([false, false, true]);
 });
 
 test('stopped assets and responses arriving after close never reach another page', async () => {

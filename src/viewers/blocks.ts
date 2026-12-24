@@ -1,6 +1,6 @@
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
-import { embedOf, isWiki, linkTarget, parser } from './links';
+import { embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
@@ -17,7 +17,7 @@ interface Block {
   rows?: Run[][][];
 }
 // `outside` is set when the note has an image that is not a file of the vault.
-export interface Compiled { locations?: Locations; unresolvedImage?: true; blocks: Block[]; links: string[]; images: string[]; outside?: true }
+export interface Compiled { locations?: Locations; unresolvedImages?: string[]; blocks: Block[]; links: Target[]; images: Target[]; outside?: true; wiki?: ReadonlyMap<string, Target> }
 
 // Properties at the top of a note are not part of its text. Without this,
 // Markdown reads their closing line as the underline of a heading.
@@ -69,7 +69,6 @@ function plain(content: string): Compiled {
   ] };
 }
 
-// `saved` is given without a connection: the images kept with this note.
 // Ordinary space only, so a space written as &nbsp; stays.
 // A loop, because a pattern for "space at the end" reads a long run of spaces again from each of its characters.
 const blank = (text: string, at: number) => text[at] === ' ' || text[at] === '\t' || text[at] === '\n';
@@ -121,8 +120,9 @@ export function resume(note: Compiled, content: string, saved = 0) {
   return { start, startRow };
 }
 
-export function compile(content: string, path: string, entries: readonly Entry[], saved?: readonly string[]): Compiled {
+export function compile(content: string, path: string, entries: readonly Entry[], kept?: Kept): Compiled {
   if (content.length > 512 * 1024) return plain(content);
+  const known = kept ? withKept(entries, kept) : entries;
   const { properties, body } = splitProperties(content);
   let tokens;
   try { tokens = parser.parse(body, {}); } catch { return plain(content); }
@@ -132,8 +132,10 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   const locations: Locations = { lines: properties ? [0] : [], rows: new Map(), legacyPlain: tokens.length > 5000 };
   let line = offset, tableLine = offset;
   let rowLines: number[] = [];
-  let unresolvedImage: true | undefined;
-  const links: string[] = [], images: string[] = [];
+  // The names of images that lead nowhere now.
+  let unresolvedImages: string[] | undefined;
+  let wiki: Map<string, Target> | undefined;
+  const links: Target[] = [], images: Target[] = [];
   const lists: (number | null)[] = [];
   let heading: number | undefined, quote = 0, marker: string | undefined, checked: boolean | undefined;
   // True until a list item gets its first content. Only that content can make the item a task.
@@ -147,11 +149,25 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     for (let last = runs[runs.length - 1]; !fixed(last) && !(last!.text = end(last!.text)); last = runs[runs.length - 1]) runs.pop();
   }
   const places = new Map([[links, new Map<string, number>()], [images, new Map<string, number>()]]);
-  function reference(list: string[], target: string) {
-    const known = places.get(list)!;
-    const index = known.get(target) ?? list.push(target) - 1;
-    known.set(target, index);
+  function reference(list: Target[], target: Target) {
+    const known = places.get(list)!, key = targetKey(target);
+    const index = known.get(key) ?? list.push(target) - 1;
+    known.set(key, index);
     return index;
+  }
+  const find = (target?: Target) => target && settle(target, entries);
+  const relative = (href: unknown) => {
+    const target = relativePath(path, String(href ?? ''));
+    return find(target === undefined ? undefined : { path: target });
+  };
+  // Where a link leads. The copy of the note keeps the document that it led to, for a [[name]] and for a path.
+  function follow(part: Parameters<typeof linkTarget>[0]) {
+    const led = linkTarget(part, path, known, kept), target = find(led);
+    const named = wikiName(part), plain = plainPath(part, path);
+    if (named !== undefined && target) (wiki ??= new Map()).set(named, target);
+    // Only a document has an ID to follow.
+    if (plain !== undefined && target?.id) (wiki ??= new Map()).set(plainKey(plain), target);
+    return { led, target, named };
   }
   // Every block inside a quote is drawn as part of it.
   function put(block: Block) {
@@ -213,10 +229,10 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           first.content = first.content.slice(box[0].length);
         }
         if (!rows && parts.length === 3 && first?.type === 'link_open' && !isWiki(first) && middle?.type === 'text' && last?.type === 'link_close') {
-          const target = relativePath(path, String(first.attrGet('href') ?? ''));
+          const { target } = follow(first);
           if (target) {
             put({ kind: 'link', text: middle.content, target: reference(links, target),
-              pdf: mediaKind(target) === 'pdf', marker, depth: lists.length || undefined });
+              pdf: mediaKind(target.path) === 'pdf', marker, depth: lists.length || undefined });
             marker = undefined;
             break;
           }
@@ -228,8 +244,8 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         let embedded: 'image' | 'inner' | undefined;
         // True from an image to the next text.
         let after = false;
-        const picture = (target: string | undefined, caption: string) => {
-          const found = target && mediaKind(target) === 'image' ? reference(images, target) : undefined;
+        const picture = (target: Target | undefined, caption: string) => {
+          const found = target && mediaKind(target.path) === 'image' ? reference(images, placed(target, entries)) : undefined;
           // An image that cannot be shown is text inside a table, and inside a link it is the text of that link.
           if (found === undefined && (rows || link !== undefined)) { runs.push({ text: caption || 'Image', link }); return; }
           if (rows) { trail(runs); runs.push({ text: caption, image: found, link }); return; }
@@ -248,11 +264,11 @@ export function compile(content: string, path: string, entries: readonly Entry[]
             case 's_open': case 's_close': strike = part.nesting === 1; break;
             case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n' }); break;
             case 'link_open': {
-              const target = linkTarget(part, path, entries, saved);
+              const { led, target, named } = follow(part);
               const caption = embedOf(part);
-              if (caption !== undefined && !target && mediaKind(String(part.meta?.wiki ?? '').split(/[|#]/)[0]!.trim()) === 'image') unresolvedImage = true;
-              if (caption !== undefined && target && mediaKind(target) === 'image') {
-                picture(target, caption);
+              if (caption !== undefined && !target && mediaKind(String(part.meta?.wiki ?? '').split(/[|#]/)[0]!.trim()) === 'image') (unresolvedImages ??= []).push(named ?? '');
+              if (caption !== undefined && led && mediaKind(led.path) === 'image') {
+                picture(led, caption);
                 embedded = 'image';
                 break;
               }
@@ -265,7 +281,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
             case 'link_close': if (embedded) embedded = undefined; else link = missing = undefined; break;
             case 'image': {
               const src = String(part.attrGet('src') ?? '').trim();
-              const target = relativePath(path, src);
+              const target = relative(src);
               // An image from outside the vault. An empty address, a place in the page and inline data are not.
               if (!target && src && !src.startsWith('#') && !/^data:/i.test(src)) outside = true;
               picture(target, part.content);
@@ -287,5 +303,5 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       }
     }
   }
-  return { blocks, links, images, outside, locations, unresolvedImage };
+  return { blocks, links, images, outside, locations, unresolvedImages, wiki };
 }

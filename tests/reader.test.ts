@@ -6,7 +6,7 @@ import { openMedia, relativePath, resolveBlob } from '../src/reader/files';
 import { searchBodies } from '../src/search/bodies';
 import { matchNames } from '../src/search/words';
 import { catalog, listing } from '../src/server/catalog';
-import { Client, normalizeServer, PAGE_LIMIT } from '../src/server/client';
+import { Client, normalizeServer, PAGE_LIMIT, passing, problem, ReaderError, refusing } from '../src/server/client';
 import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import { expo } from '../app.json';
 
@@ -38,11 +38,24 @@ describe('server selection and read-only access', () => {
     expect(s.requests).toEqual([{ url: base + '/health', limit: 65536 }]);
   });
 
+  test('a page too large for the probe is no answer from the server', async () => {
+    const { signal } = new AbortController();
+    const client = new Client(base, async () => { throw new ReaderError('limit'); });
+    await expect(client.probe(signal)).rejects.toMatchObject({ kind: 'network' });
+  });
+
   test('does not follow a redirect or reinterpret proxy HTML as a session', async () => {
     const s = mockServer(response({}, 302), response(new TextEncoder().encode('<html>Login</html>')));
     await expect(s.client.login('user@test.invalid', 'fixture', s.signal)).rejects.toMatchObject({ kind: 'redirect' });
     await expect(s.client.account(s.signal)).rejects.toMatchObject({ kind: 'invalid' });
     expect(s.requests.map(r => r.url)).toEqual([base + '/api/auth/sign-in/email', base + '/api/auth/get-session']);
+  });
+
+  test('a sign-in that Baalda refuses with a code is not a connection problem', async () => {
+    const { client, signal } = mockServer(response({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }, 403),
+      response('<html>Sign in</html>', 403));
+    await expect(client.login('user@test.invalid', 'fixture', signal)).rejects.toMatchObject({ kind: 'denied', foreign: false });
+    await expect(client.login('user@test.invalid', 'fixture', signal)).rejects.toMatchObject({ foreign: true });
   });
 
   test('recognizes membership loss on vault reads even when the server omits the error code', async () => {
@@ -66,12 +79,27 @@ describe('server selection and read-only access', () => {
     await expect(client.list('vaults', undefined, undefined, signal)).rejects.toMatchObject({ confirmed: false });
   });
 
-  test.each([[409, 'key_required', 'deviceKey'], [426, '', 'version'], [403, '', 'denied'], [401, '', 'session'],
-    [404, '', 'missing']] as const)('stops on HTTP %s without fetching keys or another note', async (status, code, kind) => {
-    const s = mockServer(response(snapshot), response({ code }, status));
+  test.each([[409, 'key_required', 'deviceKey'], [426, 'client_outdated', 'version'], [403, '', 'denied', 'You do not have access to this attachment'],
+    [401, '', 'session', 'Authentication required'], [404, '', 'vault', 'Unknown vault'],
+  ] as const)('stops on HTTP %s without fetching keys or another note', async (status, code, kind, error: string = 'Refused') => {
+    const s = mockServer(response(snapshot), response({ error, code }, status));
     await expect(read(s)).rejects.toMatchObject({ kind });
     expect(s.requests).toHaveLength(2);
     expect(s.requests.filter(r => r.body).map(r => r.body)).toEqual(['{"only":["doc-1"]}']);
+  });
+
+  test.each([401, 403, 404])('a refusal in words that Baalda does not use (HTTP %i) says nothing about access', async status => {
+    const { client, signal, requests } = mockServer(response({ error: 'Sign in to gateway' }, status));
+    const error = problem(await client.list('vaults', undefined, undefined, signal).catch(problem));
+    expect([passing(error), refusing(error)]).toEqual([true, false]);
+    expect(requests).toHaveLength(1);
+  });
+
+  test.each([[426, { error: 'Upgrade required' }], [426, { error: 'Upgrade required', code: 'tls' }], [426, {}], [410, {}], [410, { error: 'Gone' }],
+  ])('a proxy that answers HTTP %i says nothing about access (%j)', async (status, body) => {
+    const { client, signal } = mockServer(response(body, status));
+    const error = problem(await client.list('vaults', undefined, undefined, signal).catch(problem));
+    expect([passing(error), refusing(error)]).toEqual([true, false]);
   });
 
   test('uses exact allowed IDs from paginated registry rows and keeps duplicate filenames', async () => {
@@ -153,7 +181,11 @@ describe('selected snapshot', () => {
     const none = { sessionId: 's', docs: 0 };
     expect((await read(mockServer(response({ ...none, emptyDocs: [entry.id] })))).content).toBe('');
     expect((await read(mockServer(response(snapshot), response(page(new Uint8Array()))))).content).toBe('');
-    await expect(read(mockServer(response({ ...none, emptyTruncated: true })))).rejects.toMatchObject({ kind: 'missing' });
+    await expect(read(mockServer(response(none)))).rejects.toMatchObject({ kind: 'missing' });
+    // A damaged answer is no refusal.
+    for (const answer of [{ ...none, emptyTruncated: true }, { sessionId: 's' }, { ...none, docs: '0' }, { ...none, docs: 2 }, { ...none, docs: 0.5 }, { ...none, docs: -1 }]) {
+      await expect(read(mockServer(response(answer)))).rejects.toMatchObject({ kind: 'invalid' });
+    }
     await expect(read(mockServer(response({ ...none, emptyDocs: ['other'] })))).rejects.toThrow();
   });
 
@@ -183,12 +215,14 @@ describe('selected snapshot', () => {
     } finally { destroy.mockRestore(); }
   });
 
+  // The answer of Baalda to a snapshot that it no longer has.
+  const expired = response({ error: 'Bootstrap session expired', code: 'session_expired' }, 410);
   test('honors Retry-After and shares two retries across a single 410 restart', async () => {
     jest.useFakeTimers();
     try {
       const busy = response({}, 503);
       const s = mockServer(response({}, 503, { 'retry-after': '2' }), response(snapshot),
-        response({}, 410), busy, response(snapshot), busy);
+        expired, busy, response(snapshot), busy);
       const reading = expect(read(s)).rejects.toMatchObject({ kind: 'busy' });
       await jest.advanceTimersByTimeAsync(1999);
       expect(s.requests).toHaveLength(1);
@@ -200,7 +234,7 @@ describe('selected snapshot', () => {
   });
 
   test('stops after the second 410 and drops late responses after cancellation', async () => {
-    const s = mockServer(response({}, 410), response({}, 410));
+    const s = mockServer(expired, expired);
     await expect(read(s)).rejects.toMatchObject({ kind: 'expired' });
     const controller = new AbortController();
     const client = new Client(base, async () => { controller.abort(); return response(snapshot); }, 'fixture');

@@ -9,9 +9,11 @@ import { directory, filters, folderOrders, galleryOrders, keyOf, leaf, titleOf, 
 import { rowKey } from './library/results';
 import { useLibrary, type LibraryProps } from './library/useLibrary';
 import { NativeScreen } from './Native';
+import type { SavedItem } from '../storage/library';
 
 export type Destination = 'home' | 'browse' | 'gallery' | 'saved' | 'settings' | 'search';
 type SearchScope = 'vault' | 'folder' | 'saved';
+type Marks = ReadonlyMap<string, 'saved' | 'partial'>;
 interface Action { tab: Destination; action: string; value: string }
 
 interface NativeProps extends ViewProps {
@@ -37,10 +39,12 @@ interface Props {
 }
 
 function usePage(props: LibraryProps, tree: ReturnType<typeof directory>, visible: boolean,
-  searchScope?: SearchScope, scopeFolder?: string) {
+  searchScope?: SearchScope, scopeFolder?: string, marks?: Marks) {
   // Defer building rows for unvisited tabs, particularly the sorted gallery.
   const model = useLibrary(props, visible ? tree : emptyTree);
   const { data, local, reset, previews } = props;
+  // Where every row is a saved copy, a mark on each row says nothing. A partial copy is still worth a warning.
+  const copies = !!local || searchScope === 'saved';
   const { rows, title, folder, history, term, prompt, headerLabel, gallery, galleryOrder, folderOrder,
     folded, filter, grid, single, loading, missing, error, noMatches, emptyVault, docs, browseRoot } = model;
 
@@ -50,8 +54,10 @@ function usePage(props: LibraryProps, tree: ReturnType<typeof directory>, visibl
     // Next to an opening order, the date of the last edit reads as the date of opening.
     const opened = !term.trim() && (history || (!!searchScope && !folder));
     function describe(item: Entry, dated: boolean) {
+      const mark = marks?.get(keyOf(item));
       return { id: keyOf(item), name: titleOf(item), folder: parent(item.path), type: typeOf(item),
-        updatedAt: dated ? item.updatedAt : undefined, preview: previews.get(keyOf(item)) };
+        updatedAt: dated ? item.updatedAt : undefined, preview: previews.get(keyOf(item)),
+        saved: copies && mark === 'saved' ? undefined : mark };
     }
     return JSON.stringify({
       title: folder ? leaf(folder) : title, vault: data.vault.name, folder, history, term, prompt, reset,
@@ -76,7 +82,7 @@ function usePage(props: LibraryProps, tree: ReturnType<typeof directory>, visibl
         return base;
       }),
     });
-  }, [visible, data.vault.name, local, reset, previews, rows, title, folder, history, term, prompt, headerLabel, searchScope, scopeFolder,
+  }, [visible, data.vault.name, local, reset, previews, marks, copies, rows, title, folder, history, term, prompt, headerLabel, searchScope, scopeFolder,
     gallery, galleryOrder, folderOrder, folded, filter, grid, single, loading, missing, error, noMatches, emptyVault, docs.length, browseRoot]);
 
   function handle({ action, value }: Action) {
@@ -119,9 +125,21 @@ function usePage(props: LibraryProps, tree: ReturnType<typeof directory>, visibl
   return { snapshot, handle, folder: model.page.folder, history, goBack: () => missing ? model.showRoot() : model.ancestor(parent(model.page.folder)) };
 }
 
-export function HomeChooser({ library, active, close }: { library: LibraryProps; active: boolean; close: () => void }) {
+function useMarks(items: SavedItem[]) {
+  return useMemo(() => {
+    const marks = new Map<string, 'saved' | 'partial'>();
+    for (const { entry, pending, partial } of items) {
+      if (!pending) marks.set(keyOf(entry), partial ? 'partial' : 'saved');
+    }
+    return marks;
+  }, [items]);
+}
+
+export function HomeChooser({ library, items, active, close }: {
+  library: LibraryProps; items: SavedItem[]; active: boolean; close: () => void;
+}) {
   const tree = useMemo(() => directory(library.data.entries), [library.data.entries]);
-  const page = usePage(library, tree, true);
+  const page = usePage(library, tree, true, undefined, undefined, useMarks(items));
   const value = useMemo(() => ({ ...JSON.parse(page.snapshot) as object, kind: 'home' }), [page.snapshot]);
   return <NativeScreen page={value} act={(action, value) => {
     if (!active) return;
@@ -134,10 +152,11 @@ export function HomeChooser({ library, active, close }: { library: LibraryProps;
 export function VaultTabs({ library, downloads, selected, select, visited, active, visible, fullScreen, home, settings }: Props) {
   const { data } = library;
   const tree = useMemo(() => directory(data.entries), [data.entries]);
+  const marks = useMarks(downloads.items);
   const browse = usePage({ ...library, mode: 'browse', reset: visited.browse ?? 0, active: active && selected === 'browse' },
-    tree, visible && visited.browse !== undefined);
+    tree, visible && visited.browse !== undefined, undefined, undefined, marks);
   const gallery = usePage({ ...library, mode: 'gallery', reset: visited.gallery ?? 0, active: active && selected === 'gallery' },
-    tree, visible && visited.gallery !== undefined);
+    tree, visible && visited.gallery !== undefined, undefined, undefined, marks);
   const [choice, setChoice] = useState<SearchScope>('vault');
   const searching = selected === 'search';
   const initialScope = selected === 'browse' && browse.folder ? 'folder'
@@ -146,19 +165,19 @@ export function VaultTabs({ library, downloads, selected, select, visited, activ
   const savedSearch = searchScope === 'saved' || library.local ? downloads : undefined;
   const items = savedSearch?.items;
   // Use live catalog entries for both recent suggestions and hits, and drop
-  // moved, removed or unverified pins even while an old search is in flight.
+  // removed or unverified pins even while an old search is in flight.
   const searchTree = useMemo(() => {
     if (!items) return tree;
     const docs = new Map<string, Entry>();
     for (const { entry, pending } of items) {
       const current = tree.docs.get(keyOf(entry));
-      if (!pending && current?.path === entry.path) docs.set(keyOf(entry), current);
+      if (!pending && current) docs.set(keyOf(entry), current);
     }
     return { ...tree, docs };
   }, [items, tree]);
   const results = usePage({ ...library, mode: 'search', reset: Number(searching), active: active && searching,
     savedSearch, searchFolder: searchScope === 'folder' ? browse.folder : undefined },
-    searchTree, visible, searchScope, browse.folder || undefined);
+    searchTree, visible, searchScope, browse.folder || undefined, marks);
 
   const pulling = useRef(false);
   const [refreshing, setRefreshing] = useState<Destination>();

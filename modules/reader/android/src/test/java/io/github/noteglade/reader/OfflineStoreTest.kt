@@ -1,8 +1,10 @@
 package io.github.noteglade.reader
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import expo.modules.kotlin.exception.CodedException
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.Normalizer
 import org.json.JSONArray
@@ -14,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 // From mobile/android: ./gradlew :reader:testDebugUnitTest
 @RunWith(RobolectricTestRunner::class)
@@ -31,10 +34,12 @@ class OfflineStoreTest {
     .put("path", path).put("name", path.substringAfterLast('/')).put("title", JSONObject.NULL)
 
   private fun put(entry: JSONObject, content: String?, pinned: Boolean = true, checkedAt: Long = 1, partial: Boolean = false,
-      assets: JSONArray = JSONArray(), account: String = "ana", vault: String = "work", html: String? = null) =
+      assets: JSONArray = JSONArray(), account: String = "ana", vault: String = "work", html: String? = null,
+      checking: Boolean = false) =
     call("put", account, vault) {
       put("entry", entry).put("content", content ?: JSONObject.NULL).put("pinned", pinned).put("checkedAt", checkedAt)
         .put("partial", partial).put("assets", assets).put("htmlText", html ?: JSONObject.NULL)
+        .put("checking", checking)
     }
 
   private fun handle(bytes: ByteArray) = MediaFiles.create(context).apply { writeBytes(bytes) }.name
@@ -59,6 +64,13 @@ class OfflineStoreTest {
     assertEquals(7, saved.getLong("checkedAt"))
     assertEquals(1, JSONArray(call("items")).length())
     assertEquals("work", JSONArray(call("vaults")).getJSONObject(0).getString("id"))
+  }
+
+  @Test fun `a saved note keeps where its links lead`() {
+    val wiki = JSONObject().put("Pass", JSONObject().put("path", "Trip/Pass.pdf").put("id", "file:3"))
+    put(entry("n1", "Plan.md").put("wiki", wiki), "[[Pass]]")
+    val saved = JSONArray(call("items")).getJSONObject(0).getJSONObject("entry")
+    assertEquals(wiki.toString(), saved.getJSONObject("wiki").toString())
   }
 
   @Test fun `a cached note is not offered as a saved copy`() {
@@ -89,7 +101,7 @@ class OfflineStoreTest {
     val b = entry("b", "B.md")
     put(a, "alpha")
     put(b, "beta")
-    call("pendingNotes") { put("noteIds", JSONArray(listOf("a"))) }
+    call("pending") { put("kind", "note").put("ids", JSONArray(listOf("unknown", "a"))) }
     assertEquals("MISSING", code { read(a) })
     assertEquals(0, search("alpha").length())
     assertEquals("beta", read(b).getString("content"))
@@ -97,6 +109,32 @@ class OfflineStoreTest {
     assertEquals("alpha", read(a).getString("content"))
     call("pendingAccount")
     assertEquals("MISSING", code { read(b) })
+  }
+
+  @Test fun `a refused file is hidden in the notes that show it too`() {
+    val note = entry("n1", "Plan.md")
+    val bytes = "picture".toByteArray()
+    fun shown() = asset("a.png", bytes).put("file", "photo").put("handle", handle(bytes))
+    fun open(path: String) = JSONObject(call("open") { put("entry", note).put("path", path) })
+    put(note, "text", assets = JSONArray().put(shown()).put(asset("b.png", bytes).put("handle", handle(bytes))))
+    assertEquals("photo", open("a.png").getString("file"))
+    assertFalse(open("b.png").has("file"))
+    call("pending") { put("kind", "file").put("ids", JSONArray(listOf("unknown", "photo"))) }
+    val item = JSONArray(call("items")).getJSONObject(0)
+    assertTrue(item.getBoolean("partial"))
+    assertFalse(item.getBoolean("pending"))
+    assertEquals("MISSING", code { open("a.png") })
+    open("b.png")
+    assertEquals("text", read(note).getString("content"))
+    // The text names the files that it was saved with, and where its links lead.
+    val linked = entry("n2", "Linked.md").put("wiki", JSONObject().put("B", JSONObject().put("path", "B.md").put("id", "note:b")))
+    put(linked, "text", assets = JSONArray().put(shown()))
+    assertEquals("photo", read(linked).getJSONArray("assets").getJSONObject(0).getString("file"))
+    assertEquals("note:b", read(linked).getJSONObject("wiki").getJSONObject("B").getString("id"))
+    // A note with the same ID as the file is another document.
+    put(note, "text", assets = JSONArray().put(shown()))
+    call("pending") { put("kind", "note").put("ids", JSONArray(listOf("photo"))) }
+    open("a.png")
   }
 
   @Test fun `search folds case and composed accents, and needs every word`() {
@@ -131,10 +169,26 @@ class OfflineStoreTest {
     assertEquals("false", call("hasAsset") { same(); put("digest", sha(byteArrayOf(9))) })
     assertEquals("true", call("hasAsset") { same(); put("kind", "asset") })
     assertEquals("false", call("hasAsset") { same(); put("kind", "pdf") })
-    val copy = JSONArray("[" + call("openVerified", more = same) + "]").getString(0)
+    val copy = JSONArray("[" + call("openVerified") { same(); put("kind", "asset") } + "]").getString(0)
     assertTrue(MediaFiles.file(context, copy).readBytes().contentEquals(bytes))
-    val opened = JSONArray("[" + call("open") { put("entry", note).put("path", "img/a.png") } + "]").getString(0)
-    assertTrue(MediaFiles.file(context, opened).readBytes().contentEquals(bytes))
+    val opened = JSONObject(call("open") { put("entry", note).put("path", "img/a.png") })
+    assertTrue(MediaFiles.file(context, opened.getString("handle")).readBytes().contentEquals(bytes))
+    for (name in listOf("blob", "digest")) assertEquals(image.getString(name), opened.getString(name))
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `a kept file that cannot be shown is not used again`() {
+    val good = ByteArrayOutputStream().also {
+      Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+    }.toByteArray()
+    for ((name, bytes) in mapOf("good.png" to good, "bad.png" to good.copyOf(good.size / 2))) {
+      val image = asset(name, bytes)
+      put(entry(name, name, "file"), null, pinned = false, assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
+      val reuse = code { call("openVerified") {
+        for (field in listOf("blob", "digest", "path", "kind")) put(field, image.getString(field))
+      } }
+      assertEquals(if (name == "good.png") "" else "MISSING", reuse)
+    }
   }
 
   @Test fun `a wrong digest or size is refused and the note is not saved`() {
@@ -149,6 +203,20 @@ class OfflineStoreTest {
     val outside = asset("a.png", bytes).put("digest", "../index").put("handle", handle(bytes))
     assertEquals("INTEGRITY", code { put(note, "text", assets = JSONArray().put(outside)) })
     assertEquals("false", call("hasAsset") { put("blob", "b").put("digest", "../index") })
+  }
+
+  @Test fun `a copy that could not be saved leaves no file behind`() {
+    val note = entry("n1", "Plan.md")
+    val kept = "kept".toByteArray()
+    val fresh = "fresh".toByteArray()
+    val lost = "lost".toByteArray()
+    put(note, "first", assets = JSONArray().put(asset("a.png", kept).put("handle", handle(kept))))
+    val before = folder().list()!!.toSet()
+    // The first file of the new copy is stored before the second one fails.
+    assertEquals("INTEGRITY", code { put(note, "second", assets = JSONArray().put(asset("b.png", fresh).put("handle", handle(fresh)))
+      .put(asset("c.png", lost).put("size", 1).put("handle", handle(lost)))) })
+    assertEquals(before, folder().list()!!.toSet())
+    assertEquals("first", read(note).getString("content"))
   }
 
   @Test fun `a changed file on disk is detected when it is read`() {
@@ -178,11 +246,19 @@ class OfflineStoreTest {
     val bytes = "picture".toByteArray()
     val image = asset("a.png", bytes)
     put(note, "v1", assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
-    put(note, "v2", partial = true)
+    put(note, "v2", partial = true, checking = true)
     assertEquals("v2", read(note).getString("content"))
+    assertEquals(0, read(note).getJSONArray("assets").length())
     assertEquals("MISSING", code { call("open") { put("entry", note).put("path", "a.png") } })
     assertTrue(File(folder(), image.getString("digest")).exists())
     assertTrue(JSONArray(call("items")).getJSONObject(0).getBoolean("partial"))
+    // The server did not answer about it, but the new text still shows it.
+    put(note, "v2", partial = true, assets = JSONArray().put(JSONObject(image.toString()).put("pending", true)))
+    assertEquals(1, read(note).getJSONArray("assets").length())
+    put(note, "v3", partial = true, checking = true)
+    put(note, "v3", partial = true)
+    assertEquals(0, read(note).getJSONArray("assets").length())
+    assertFalse(File(folder(), image.getString("digest")).exists())
   }
 
   @Test fun `dashboard approvals belong to a known vault and can be revoked`() {

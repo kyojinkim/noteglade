@@ -13,7 +13,7 @@ export interface SearchNotice {
 interface Options {
   client: Client; data: Catalog; active: boolean; term: string; scope?: Entry[];
   local?: Scope; savedSearch?: { scope: Scope; items: SavedItem[] };
-  expired: () => void; vaultDenied?: (reason: ReaderError) => void;
+  expired: () => void; refused?: (reason: ReaderError, entry?: Entry) => void;
 }
 
 const count = (n: number, name: string) => n + ' ' + name + (n === 1 ? '' : 's');

@@ -1,12 +1,12 @@
 import { ReaderError, type Reply } from '../src/server/client';
 import { holdAccess, recheckSaved, scopeFor } from '../src/storage/downloads';
 import { putItem, type SavedItem, type StoredAsset } from '../src/storage/library';
-import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
+import { base, content, linked, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 
 jest.mock('../src/platform/io', () => ({ discard: jest.fn() }));
 jest.mock('../src/storage/library', () => ({
   clearVault: jest.fn(), hasAsset: jest.fn(), putItem: jest.fn(), rememberVault: jest.fn(),
-  revokeAsset: jest.fn(), setNotesPending: jest.fn(), setPending: jest.fn(),
+  revokeAsset: jest.fn(), setPending: jest.fn(),
 }));
 
 const scope = scopeFor({ base, account: 'one' }, data.vault);
@@ -80,12 +80,14 @@ test.each(['complete', 'interrupt'] as const)('a checked pin publishes text befo
   if (outcome === 'interrupt') await expect(work).rejects.toMatchObject({ kind: 'cancelled' });
   else await work;
 
-  expect(interim).toEqual([[scope, entry, content, [], expect.any(Number), true, true]]);
+  // The file of this vault has the ID of the note.
+  const wiki = { '|Journée/Données.pdf': { ...linked['|Journée/Données.pdf'], id: 'file:doc-1' } };
+  expect(interim).toEqual([[scope, { ...entry, wiki }, content, [], expect.any(Number), true, true, true]]);
   expect(published).toBeGreaterThan(0);
   if (outcome === 'interrupt') {
     expect(putItem).toHaveBeenCalledTimes(1);
   } else {
-    expect(putItem).toHaveBeenLastCalledWith(scope, entry, content,
+    expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki }, content,
       [expect.objectContaining({ blob: image.id, handle: 'new-image' })], expect.any(Number), false, true);
     expect(changed.mock.calls.length).toBeGreaterThan(published);
   }

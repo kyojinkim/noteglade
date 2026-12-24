@@ -35,6 +35,9 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     self.finished = finished
   }
 
+  // Only a proxy sends an error page of this size.
+  var tooLarge: String { status != 200 ? "NETWORK" : options.kind == nil ? "LIMIT" : "INTEGRITY" }
+
   // Never replay an authorization header or a sign-in body on a redirect.
   func urlSession(_ session: URLSession, task: URLSessionTask,
                   willPerformHTTPRedirection response: HTTPURLResponse,
@@ -52,7 +55,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     limit = status == 200 ? options.limit : 65536
     if response.expectedContentLength > limit {
-      failure = options.kind == nil ? "LIMIT" : "INTEGRITY"
+      failure = tooLarge
       completionHandler(.cancel)
       return
     }
@@ -74,7 +77,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
     count += data.count
     guard count <= limit else {
-      failure = options.kind == nil ? "LIMIT" : "INTEGRITY"
+      failure = tooLarge
       dataTask.cancel()
       return
     }

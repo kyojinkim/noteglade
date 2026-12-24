@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NotePage: Decodable {
-  struct File: Decodable, Equatable { let handle, error: String? }
+  struct File: Decodable, Equatable { let key: String; let handle, error: String? }
   let title, detail: String
   let info: DocumentInfo
   let home, full, loading, empty, raw: Bool
@@ -9,6 +9,20 @@ struct NotePage: Decodable {
   let error, linkError: String?
   let start, startRow: Int?
   let images: [File]
+  // For each link target: "saved", "partial", "unsaved" or nothing to say.
+  let links: [String]?
+
+  func link(_ index: Int?) -> LinkMark? {
+    guard let index, let links, links.indices.contains(index) else { return nil }
+    return LinkMark(rawValue: links[index])
+  }
+}
+
+enum LinkMark: String {
+  case saved, partial, unsaved
+
+  var copy: SavedMark? { SavedMark(rawValue: rawValue) }
+  var label: String { copy?.label ?? "Not saved offline" }
 }
 
 struct NoteBlock: Decodable {
@@ -32,6 +46,7 @@ struct NoteBlock: Decodable {
     struct Column {
       var points: CGFloat = 0
       var hasImage = false
+      var links: Set<Int> = []
 
       func width(at size: CGFloat) -> CGFloat {
         min(240, max(hasImage ? 200 : 32, ceil(points * size / 16) + 4))
@@ -48,6 +63,7 @@ struct NoteBlock: Decodable {
         for (index, runs) in cells.enumerated() {
           var line: CGFloat = 0
           for run in runs {
+            if let link = run.link { widths[index].links.insert(link) }
             if run.image != nil {
               widths[index].hasImage = true
               line = 0

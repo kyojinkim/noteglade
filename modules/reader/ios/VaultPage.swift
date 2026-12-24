@@ -7,6 +7,8 @@ struct VaultPage: Decodable {
     let id, name, folder, type: String
     let updatedAt: Double?
     let preview: String?
+    // "saved" or "partial" for a copy on this phone. Where every row is a copy, only "partial" is sent.
+    let saved: String?
 
     var symbol: String {
       switch type {

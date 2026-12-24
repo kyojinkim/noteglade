@@ -1,10 +1,13 @@
 import { requireNativeModule } from 'expo';
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
+import { hold } from '../platform/order';
 import type { Note } from '../reader/documents';
 import type { Entry, Vault } from '../server/catalog';
 import { compile } from '../viewers/blocks';
+import type { Target } from '../viewers/links';
 import { searchWords } from '../search/words';
 import { id, normalizeServer, ReaderError } from '../server/client';
+import { conceal, forgive, owe, owedWithin, owing, reads, refusals, settle, type Command } from './refusals';
 
 export type Account = { base: string; account: string };
 export type Scope = Account & { vault: string };
@@ -12,15 +15,18 @@ export type ApprovedDashboard = { id: string; path: string };
 export type DashboardApproval = ApprovedDashboard & { digest: string; scripts: string[] };
 export type StoredAsset = {
   path: string; blob: string; digest: string; size: number; kind: 'image' | 'pdf' | 'asset';
+  // The ID of the document that it was at that time. Some attachments have none, and neither does an older copy.
+  file?: string;
   handle?: string; pending?: boolean;
 };
 export type SavedItem = {
-  entry: Entry & { longNoteAssets?: boolean }; checkedAt: number; bytes: number; partial: boolean; pending: boolean; assets: StoredAsset[];
+  entry: Entry & { longNoteAssets?: boolean; wiki?: Record<string, Target> }; checkedAt: number; bytes: number; partial: boolean; pending: boolean; assets: StoredAsset[];
 };
 
 interface ReaderIO {
   offline(request: string): Promise<string>;
   readAsset(handle: string): Promise<string>;
+  discard(handle: string): Promise<void>;
 }
 
 function native() {
@@ -36,13 +42,37 @@ function storageError(error: unknown) {
   }
 }
 
+async function send<T>(command: Command): Promise<T> {
+  try { return JSON.parse(await native().offline(JSON.stringify(command))) as T; }
+  catch (error) { throw storageError(error); }
+}
+
 async function run<T = void>(op: string, account: Account, payload: object = {}): Promise<T> {
   // A caller may pass its full Credentials object. Never serialize its email or session token.
   const base = normalizeServer(account.base);
-  const scope = { base, account: id(account.account) };
+  const command: Command = { ...payload, op, base, account: id(account.account) };
+  let answer: T;
+  // What the server refused goes first. Nothing new is stored while that fails, but the rest stays readable.
+  const sent = owing() && op !== 'clearAccount' ? hold() : undefined;
   try {
-    return JSON.parse(await native().offline(JSON.stringify({ ...payload, op, ...scope }))) as T;
-  } catch (error) { throw storageError(error); }
+    if (sent) await settle(send).catch(error => { if (!reads.has(op)) throw error; });
+    const reply = send<T>(command);
+    sent?.();
+    answer = await reply;
+  } catch (error) {
+    sent?.();
+    // A refusal counts as soon as it is owed. A failure here would take its place, and the caller would miss it.
+    if (!refusals.has(op)) throw error;
+    owe(command);
+    return undefined as T;
+  }
+  if (op === 'clearAccount') forgive(command);
+  try { return conceal(command, answer); }
+  catch (error) {
+    const { handle } = answer as { handle?: string };
+    if (handle) void native().discard(handle).catch(() => {});
+    throw error;
+  }
 }
 
 function scoped<T = void>(op: string, scope: Scope, payload: object = {}) {
@@ -66,13 +96,15 @@ function staticText(html: string) {
   return pieces.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+// `checking`: the attachments of this text are not known yet. Those of the older text stay on the phone, hidden,
+// until the next write names the ones that count.
 export async function putItem(
   scope: Scope, entry: Entry, content: string | null, assets: StoredAsset[], checkedAt: number,
-  partial: boolean, pinned: boolean,
+  partial: boolean, pinned: boolean, checking = false,
 ) {
   const html = entry.kind === 'note' && /\.html?$/i.test(entry.path);
   const htmlText = html && pinned && content ? staticText(content) : undefined;
-  return scoped('put', scope, { entry, content, assets, checkedAt, partial, pinned, htmlText });
+  return scoped('put', scope, { entry, content, assets, checkedAt, partial, pinned, htmlText, checking });
 }
 
 // Pending records are for reconciliation only. Native read/open/search also enforce access and pin status.
@@ -88,10 +120,9 @@ export async function savedItems(scope: Scope) {
     try {
       const { content } = await scoped<Note>('auditRead', scope, { entry, checkedAt });
       if (content.includes('!')) {
-        const paths = item.assets.map(asset => asset.path);
-        const note = compile(content, entry.path, entries, paths);
+        const { assets } = item, note = compile(content, entry.path, entries, { assets, offline: true });
         item.partial = !!note.locations?.legacyPlain &&
-          (!!note.outside || !!note.unresolvedImage || note.images.some(path => !paths.includes(path)));
+          (!!note.outside || !!note.unresolvedImages || note.images.some(image => !assets.some(asset => asset.path === image.path)));
       }
       await scoped('auditResult', scope, { entry, checkedAt, partial: item.partial });
       entry.longNoteAssets = !item.partial;
@@ -103,17 +134,41 @@ export async function savedItems(scope: Scope) {
   }
   return invalidated ? scoped<SavedItem[]>('items', scope) : items;
 }
-export const savedVaults = (account: Account) => run<Vault[]>('vaults', account);
+
+// The storage names the vaults with a readable document, and the documents that match a search. A refusal that is
+// still owed is known only to the list of copies, so both follow that list for its vault.
+async function left(scope: Scope) {
+  if (!owedWithin(normalizeServer(scope.base), id(scope.account), id(scope.vault))) return;
+  const items = await scoped<SavedItem[]>('items', scope);
+  return new Set(items.filter(item => !item.pending).map(item => item.entry.kind + ':' + item.entry.id));
+}
+export async function savedVaults(account: Account) {
+  const vaults = await run<Vault[]>('vaults', account), { base } = account;
+  const empty = await Promise.all(vaults.map(async vault => (await left({ base, account: account.account, vault: vault.id }))?.size === 0));
+  return vaults.filter((_, index) => !empty[index]);
+}
 export const knownVaultIds = (account: Account) => run<string[]>('vaultIds', account);
 export const rememberVault = (scope: Scope, name: string) => scoped('remember', scope, { name });
-export const readSaved = (scope: Scope, entry: Entry) => scoped<Note>('read', scope, { entry });
-export const openSaved = (scope: Scope, entry: Entry, path: string) => scoped<string>('open', scope, { entry, path });
-export const searchSaved = (scope: Scope, query: string) => 
-  scoped<Entry[]>('search', scope, { words: searchWords(query) });
+// The text comes with its files, but without their versions. A refusal of a version that is still owed is known
+// only to the list of copies, so the files follow that list.
+export async function readSaved(scope: Scope, entry: Entry) {
+  const note = await scoped<Note>('read', scope, { entry });
+  if (!note.assets?.length || !owedWithin(normalizeServer(scope.base), id(scope.account), id(scope.vault))) return note;
+  const copy = (await scoped<SavedItem[]>('items', scope)).find(item => item.entry.kind === entry.kind && item.entry.id === entry.id);
+  const held = new Set(copy?.assets.filter(asset => asset.pending).map(asset => asset.path));
+  return { ...note, assets: note.assets.map(asset => held.has(asset.path) ? { ...asset, pending: true } : asset) };
+}
+// The version that was opened. A newer one can take its place in the copy at any time.
+export type OpenedAsset = Pick<StoredAsset, 'blob' | 'digest' | 'file'> & { handle: string };
+export const openSaved = (scope: Scope, entry: Entry, path: string) => scoped<OpenedAsset>('open', scope, { entry, path });
+export async function searchSaved(scope: Scope, query: string) {
+  const found = await scoped<Entry[]>('search', scope, { words: searchWords(query) });
+  const readable = found.length ? await left(scope) : undefined;
+  return readable ? found.filter(entry => readable.has(entry.kind + ':' + entry.id)) : found;
+}
 export const markPending = (scope: Scope) => scoped('pending', scope);
-export const setPending = (scope: Scope, entry: Entry) => scoped('pending', scope, { entry });
-export const setNotesPending = (scope: Scope, noteIds: string[]) =>
-  scoped('pendingNotes', scope, { noteIds: noteIds.map(id) });
+export const setPending = (scope: Scope, kind: Entry['kind'], ids: string[]) =>
+  scoped('pending', scope, { kind, ids: ids.map(id) });
 export const markAccountPending = (account: Account) => run('pendingAccount', account);
 export const removeItem = (scope: Scope, entry: Entry) => scoped('remove', scope, { entry });
 export const unpin = (scope: Scope, entry: Entry) => scoped('unpin', scope, { entry });

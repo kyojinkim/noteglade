@@ -1,4 +1,4 @@
-import { active, check, field, problem, ReaderError, record, type Client } from '../server/client';
+import { active, check, closing, field, problem, ReaderError, record, type Client } from '../server/client';
 import type { Catalog, Entry } from '../server/catalog';
 import { AccessChanged, Queries, query, Unsupported } from './queries';
 import { schedule } from './scheduler';
@@ -18,6 +18,8 @@ export interface Host {
   remembered?: () => boolean;
   notice: (message: string) => void;
   invalidate: (reason: 'access' | 'network') => void;
+  // Every note that the server lists now.
+  listed?: (notes: string[]) => void;
   onAccessError?: (error: ReaderError, entries?: readonly Entry[]) => void;
   expired: () => void;
 }
@@ -64,13 +66,17 @@ export class Bridge {
   private link?: { url: string; finish: (allowed: boolean) => void };
 
   constructor(private host: Host, denied = false) {
-    this.queries = new Queries(host.client, host.data, host.entry, this.lease.signal, host.open);
+    this.queries = new Queries(host.client, host.data, host.entry, this.lease.signal, host.open, host.listed);
     this.access = denied ? 'denied' : 'initial';
   }
 
   close() {
     this.lease.abort();
     this.state.clear();
+  }
+
+  uses(ids: ReadonlySet<string>) {
+    return this.queries.uses(ids);
   }
 
   decide(allowed: boolean) {
@@ -226,11 +232,11 @@ export class Bridge {
       throw new Error('Unsupported: ' + error.message);
     }
     const reason = problem(error);
-    const { kind } = reason;
-    if (kind === 'session' || kind === 'denied' || kind === 'network') {
+    const kind = reason.foreign ? 'network' : reason.kind;
+    if (kind === 'session' || kind === 'denied' || kind === 'network' || closing(reason)) {
       this.close();
       if (reason instanceof AccessChanged) this.host.onAccessError?.(reason, reason.entries);
-      else if (kind === 'denied' && reason.confirmed) this.host.onAccessError?.(reason);
+      else if (closing(reason)) this.host.onAccessError?.(reason);
       if (kind === 'session') this.host.expired();
       else this.host.invalidate(kind === 'network' ? 'network' : 'access');
     }

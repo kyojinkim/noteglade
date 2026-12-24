@@ -88,7 +88,7 @@ fun ReaderScreen(page: JSONObject, blocks: org.json.JSONArray, send: Send) {
               if (page.optBoolean("empty")) Text("This note is empty.")
               if (page.optString("error").isNotBlank()) TextButton({ send("retry","","") }) { Text("Retry") }
               if (page.optString("linkError").isNotBlank()) TextButton({ send("linkError","","") }) { Text(page.optString("linkError")) }
-              if (blocks.length() > 0) Box(Modifier.fillMaxSize().nestedScroll(scroll)) {
+              if (blocks.length() > 0 && page.optString("error").isBlank()) Box(Modifier.fillMaxSize().nestedScroll(scroll)) {
                 Document(page,blocks,send)
               }
             }

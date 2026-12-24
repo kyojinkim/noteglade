@@ -1,4 +1,5 @@
 import { requireNativeModule } from 'expo';
+import { passed, waits } from './order';
 import { active, ReaderError, type Transport } from '../server/client';
 import { androidTransport } from './androidTransport';
 
@@ -11,7 +12,7 @@ const io = requireNativeModule<{
   clear(): Promise<void>;
 }>('ReaderIO');
 
-export const discard = (handle: string) => io.discard(handle);
+export const discard = (handle: string) => waits() ? passed().then(() => io.discard(handle)) : io.discard(handle);
 export const thumbnail = (handle: string) => io.thumbnail(handle);
 export const clearMedia = () => io.clear();
 export const transfer: Transport = async (request, signal) => {
@@ -29,7 +30,7 @@ export const transfer: Transport = async (request, signal) => {
   } catch (error) {
     active(signal);
     const code = (error as { code?: string }).code;
-    throw new ReaderError(code === 'INTEGRITY' ? 'integrity' : code === 'LIMIT' ? 'limit' : 'network');
+    throw new ReaderError(code === 'INTEGRITY' ? 'integrity' : code === 'LIMIT' ? 'limit' : code === 'MEDIA' ? 'media' : 'network');
   } finally {
     signal.removeEventListener('abort', cancel);
     cancel();

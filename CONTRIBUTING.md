@@ -29,7 +29,14 @@ Open an issue with the feature request form before you write the code for a larg
 
 A maintainer reviews the pull request and merges it as one commit. Keep one purpose in each pull request, because a small pull request is reviewed sooner.
 
-Write the title as an English sentence that starts with a verb, for example "Keep long notes readable". The title becomes the commit message on `main`.
+Start the title with a prefix, then write an English sentence that starts with a verb, for example "fix: Keep long notes readable". The title becomes the commit message on `main`. Use the prefix that fits the change:
+
+- `feat:` for new behavior.
+- `fix:` for a corrected problem.
+- `refactor:` for a code change that keeps the behavior.
+- `docs:` for documentation and demo files.
+- `test:` for a change to tests only.
+- `chore:` for dependencies, build files and other maintenance.
 
 ## Rules for the code
 

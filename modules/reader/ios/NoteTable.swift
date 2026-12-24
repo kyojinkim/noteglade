@@ -5,7 +5,10 @@ struct TableRowID: Hashable { let block, row: Int }
 extension NoteBody {
   func table(_ data: NoteBlock.Table, index: Int) -> some SwiftUI.View {
     let rows = data.values
-    let widths = data.columns.map { $0.width(at: size * 0.9) }
+    // A column with marks needs room for one beside its text.
+    let widths = data.columns.map { column in
+      column.width(at: size * 0.9) + (column.links.contains { page.link($0) != nil } ? size : 0)
+    }
     let total = widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 18
     return LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(rows.indices.map { TableRowID(block: index, row: $0) }, id: \.self) { key in
@@ -19,8 +22,9 @@ extension NoteBody {
                   // The table scrolls sideways, so the image needs a width of its own.
                   picture(image, caption: run.text, link: run.link, height: 180).frame(width: 200)
                 } else {
-                  Text(styled(parts[part], size: size * 0.9, weight: row == 0 ? .semibold : .regular))
+                  words(parts[part], size: size * 0.9, weight: row == 0 ? .semibold : .regular)
                     .textSelection(.enabled)
+                    .accessibilityValue(closed(parts[part]) ?? "")
                 }
               }
             }

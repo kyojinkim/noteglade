@@ -12,7 +12,7 @@ jest.mock('../src/dashboard/Surface', () => {
   return { Surface: (props: object) => <View testID="dashboard" {...props} /> };
 });
 jest.mock('../src/storage/secrets', () => ({
-  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: jest.fn(), rememberVaultHome: jest.fn(),
+  selectedHome: jest.fn(), downloadsAllowed: async () => true, lastVaultHome: async () => undefined, rememberVaultHome: jest.fn(),
   takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}), returnLimit: async () => '8h',
 }));
 const prompted = () => waitFor(() => expect(consent()).toBe(true));

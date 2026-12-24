@@ -40,14 +40,14 @@ private struct Fixture {
   }
 
   func put(_ entry: Fields = note, _ content: Any = body, _ assets: [Fields] = [],
-           pinned: Bool = true, partial: Bool = false) throws {
+           pinned: Bool = true, partial: Bool = false, checking: Bool = false) throws {
     try request("put", ["entry": entry, "content": content, "assets": assets, "checkedAt": 123456789,
-                        "pinned": pinned, "partial": partial])
+                        "pinned": pinned, "partial": partial, "checking": checking])
   }
 
   func open(_ entry: Fields, _ asset: Fields) throws -> Data {
-    let key = try request("open", ["entry": entry, "path": asset["path"]!]) as! String
-    return try Data(contentsOf: media.appendingPathComponent(key))
+    let copy = try request("open", ["entry": entry, "path": asset["path"]!]) as! [String: String]
+    return try Data(contentsOf: media.appendingPathComponent(copy["handle"]!))
   }
 
   func blob(_ data: Data, id: String = "blob") throws -> Fields {
@@ -73,7 +73,10 @@ private struct Fixture {
     try visibility(Fixture(directory: root.appendingPathComponent("offline"), media: media))
     try reuse(Fixture(directory: root.appendingPathComponent("cache"), media: media))
     try oversized(Fixture(directory: root.appendingPathComponent("oversized"), media: media, limit: 8))
+    try pendingFile(Fixture(directory: root.appendingPathComponent("file"), media: media))
     try pendingNotes(Fixture(directory: root.appendingPathComponent("pending"), media: media))
+    try fullDisk(Fixture(directory: root.appendingPathComponent("full"), media: media))
+    try leftovers(Fixture(directory: root.appendingPathComponent("leftovers"), media: media))
     try dashboardApprovals(Fixture(directory: root.appendingPathComponent("approvals"), media: media))
     print("Offline storage tests passed")
   }
@@ -94,6 +97,31 @@ private struct Fixture {
     try local.put(note, "refreshed")
     try fails(.missing) { _ = try local.request("auditResult", input) }
     try check(local.records()[0]["partial"] as? Bool == false)
+  }
+
+  // While the attachments of a new text are checked, those of the older one stay hidden and belong to no text.
+  static func leftovers(_ local: Fixture) throws {
+    let map = add(try local.blob(Data([1, 2]), id: "map"), ["file": "map-file"])
+    let known = add(map.filter { $0.key != "handle" }, ["pending": true])
+    func attached() throws -> [[String: Any]] {
+      (try local.request("read", ["entry": note]) as! Fields)["assets"] as! [[String: Any]]
+    }
+    try local.request("remember")
+    try local.put(note, "old text", [map])
+    try check(attached().count == 1)
+    try local.put(note, "new text", [], partial: true, checking: true)
+    try check(attached().isEmpty)
+    try check(local.count("assets") == 1)
+    // A hold does not turn the leftover into an attachment of the new text.
+    try local.request("pending", ["kind": "file", "ids": ["map-file"]])
+    try check(attached().isEmpty)
+    // The server did not answer about it, but the new text still shows it.
+    try local.put(note, "new text", [known], partial: true)
+    try check(attached().count == 1)
+    try local.put(note, "newer text", [], partial: true, checking: true)
+    try local.put(note, "newer text", [], partial: true)
+    try check(attached().isEmpty)
+    try check(local.count("assets") == 0)
   }
 
   static func dashboardApprovals(_ local: Fixture) throws {
@@ -132,6 +160,10 @@ private struct Fixture {
     let large = add(try local.blob(bytes, id: "large"), ["path": "Travel/Large.pdf", "kind": "pdf"])
     try local.put(note, "pinned")
     try check((local.records().first?["entry"] as? Fields)?["longNoteAssets"] as? Bool == true)
+    // A copy keeps where its links lead. A target without an entry has no ID.
+    let wiki: Fields = ["Pass": ["path": "Trip/Pass.pdf", "id": "file:3"], "attachments/a.png": ["path": "attachments/a.png"]]
+    try local.put(add(note, ["wiki": wiki]), "pinned")
+    try check((local.records().first?["entry"] as? Fields)?["wiki"] as? NSDictionary == wiki as NSDictionary)
     try local.put(image, NSNull(), [small], pinned: false)
     try local.put(pdf, NSNull(), [large], pinned: false)
     try check(local.request("hasAsset", small) as? Bool == true)
@@ -155,6 +187,44 @@ private struct Fixture {
     try check(local.count("assets") == 1)
   }
 
+  // A note keeps the files that it shows. The refusal of one of them hides it there too, and only there.
+  static func pendingFile(_ local: Fixture) throws {
+    let shown = add(try local.blob(Data([1]), id: "a"), ["file": "photo", "path": "Travel/A.png"])
+    let other = add(try local.blob(Data([2]), id: "b"), ["path": "Travel/B.png"])
+    try local.put(note, "text", [shown, other])
+    let copy = try local.request("open", ["entry": note, "path": "Travel/A.png"]) as! Fields
+    try check(copy["file"] as? String == "photo")
+    try check((local.request("open", ["entry": note, "path": "Travel/B.png"]) as! Fields)["file"] == nil)
+    var separate = local
+    separate.scope["vault"] = "other"
+    try separate.put(note, "text", [add(try local.blob(Data([1]), id: "a"), ["file": "photo", "path": "Travel/A.png"])])
+    try local.request("pending", ["kind": "file", "ids": ["unknown", "photo"]])
+    let row = try local.records()[0]
+    try check(row["pending"] as? Bool == false && row["partial"] as? Bool == true)
+    let assets = row["assets"] as! [Fields]
+    try check(assets.map { $0["file"] as? String } == ["photo", nil])
+    try check(assets.map { $0["pending"] as? Bool } == [true, false])
+    // The text names the files that it was saved with, and where its links lead.
+    let linked = add(note, ["wiki": ["B": ["path": "Travel/B.md", "id": "note:b"]]])
+    try local.put(linked, "text", [other])
+    let text = try local.request("read", ["entry": note]) as! Fields
+    try check((text["assets"] as! [Fields]).map { $0["path"] as? String } == ["Travel/B.png"])
+    try check((text["wiki"] as? [String: [String: String]])?["B"]?["id"] == "note:b")
+    try local.put(note, "text", [add(try local.blob(Data([1]), id: "a"), ["file": "photo", "path": "Travel/A.png"]), other])
+    try local.request("pending", ["kind": "file", "ids": [String]()])
+    try check(((local.request("read", ["entry": note]) as! Fields)["assets"] as! [Fields]).map { $0["file"] as? String } == ["photo", nil])
+    try local.request("pending", ["kind": "file", "ids": ["photo"]])
+    // The text says which of its files are hidden.
+    try check(((local.request("read", ["entry": note]) as! Fields)["assets"] as! [Fields]).map { $0["pending"] as? Bool } == [true, nil])
+    try fails(.missing) { _ = try local.open(note, shown) }
+    try check(local.open(note, other) == Data([2]))
+    try check(separate.open(note, shown) == Data([1]))
+    // A note with the same ID as the file is another document.
+    try local.put(note, "text", [add(try local.blob(Data([1]), id: "a"), ["file": "photo", "path": "Travel/A.png"])])
+    try local.request("pending", ["kind": "note", "ids": ["photo"]])
+    try check(local.open(note, shown) == Data([1]))
+  }
+
   static func pendingNotes(_ local: Fixture) throws {
     var other = local
     other.scope["vault"] = "other"
@@ -164,7 +234,7 @@ private struct Fixture {
     try local.put(second, "hidden again")
     try local.put(image, NSNull(), [asset])
     try other.put(note, "still visible")
-    try local.request("pendingNotes", ["noteIds": ["1", "second", "unknown", "1"]])
+    try local.request("pending", ["kind": "note", "ids": ["1", "second", "unknown", "1"]])
     try check(local.records("search", ["words": ["hidden"]]).isEmpty)
     try fails(.missing) { try local.request("read", ["entry": second]) }
     try fails(.missing) { _ = try local.open(note, asset) }
@@ -173,6 +243,71 @@ private struct Fixture {
     try check(other.records("search", ["words": ["still", "visible"]]).count == 1)
     try check(local.count("items") == 4)
     try check(local.count("assets") == 1)
+  }
+
+  // A trigger stands in for a write that finds no space.
+  static func fullDisk(_ local: Fixture) throws {
+    var other = local
+    other.scope["vault"] = "other"
+    let second = add(note, ["id": "second", "path": "second.md"]), map = try local.blob(Data([1]))
+    try local.put(note, "kept", [map])
+    try local.put(image, NSNull(), [map])
+    let own = add(try local.blob(Data([2]), id: "own"), ["path": "own.png"])
+    try local.put(second, "removed", [own])
+    try other.put(note, "cleared")
+    // A copy from version 0.0.1, which the app reads once more to see what it lacks.
+    let legacy: Fields = ["entry": note, "checkedAt": 123456789]
+    func found(_ asset: Fields) throws -> Bool { try local.request("hasAsset", asset) as? Bool == true }
+    let page: Fields = ["id":"plan", "path":"Plan.html", "digest":String(repeating:"a", count:64), "scripts":[String]()]
+    try other.request("approveDashboard", ["approval":page])
+    try local.request("approveDashboard", ["approval":page])
+    let db = try OfflineDatabase(directory: local.directory)
+    try db.execute("UPDATE items SET entry=? WHERE scope=(SELECT scope FROM vaults WHERE vault='other')",
+                   [String(decoding: try JSONSerialization.data(withJSONObject: note), as: UTF8.self)])
+    try check((other.request("auditRead", legacy) as? Fields)?["content"] as? String == "cleared")
+    try check(found(own) && found(map))
+    try db.script("CREATE TRIGGER clock BEFORE UPDATE OF lastUse ON items BEGIN SELECT RAISE(ABORT, 'full'); END")
+    try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
+    try check(local.open(note, map) == Data([1]))
+    // The deletion is recorded, but there is no space to carry it out.
+    try db.script("CREATE TRIGGER deletion BEFORE DELETE ON cleanup BEGIN SELECT RAISE(ABORT, 'full'); END")
+    try fails(.storage) { try local.request("remove", ["entry": second]) }
+    try fails(.storage) { try other.request("clearVault") }
+    try check(Set(local.records().compactMap { ($0["entry"] as? Fields)?["path"] as? String }) == [note["path"] as! String, image["path"] as! String])
+    try check(local.records("search", ["words": ["removed"]]).isEmpty)
+    try fails(.missing) { try local.request("read", ["entry": second]) }
+    try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
+    try check(other.records().isEmpty)
+    try fails(.missing) { try other.request("read", ["entry": note]) }
+    // Nothing else gives what waits to be deleted: not the text for the check of an old copy, not the bytes of a file.
+    try fails(.missing) { try other.request("auditRead", legacy) }
+    try check(!found(own) && found(map))
+    // Also when the caller does not say where the file is kept.
+    try check(!found(own.filter { $0.key != "path" }) && found(map.filter { $0.key != "path" }))
+    try fails(.missing) { try local.request("openVerified", own) }
+    // The approval of a page goes with its vault. Another vault keeps its own.
+    try check(other.records("dashboards").isEmpty)
+    try check(other.request("dashboardApproval", ["dashboard":"plan"]) is NSNull)
+    try check(local.records("dashboards").count == 1)
+    try check(!(local.request("dashboardApproval", ["dashboard":"plan"]) is NSNull))
+    try check(local.records("vaults").compactMap { $0["id"] as? String } == ["vault"])
+    try fails(.storage) { try other.put(note, "a new copy would be deleted too") }
+    try fails(.storage) { try local.request("revokeAsset", ["blob": "blob"]) }
+    try fails(.missing) { _ = try local.open(note, map) }
+    try fails(.missing) { _ = try local.open(image, map) }
+    // The text of the note says so too, like the list of copies.
+    let kept = (try local.request("read", ["entry": note]) as? Fields)?["assets"] as? [Fields]
+    try check(kept?.count == 1 && kept?.first?["pending"] as? Bool == true)
+    try check(!found(map))
+    try fails(.missing) { try local.request("openVerified", map) }
+    try check(local.records("search", ["words": ["map"]]).isEmpty)
+    let row = try local.records().first { ($0["entry"] as? Fields)?["kind"] as? String == "note" }
+    try check(row?["partial"] as? Bool == true && row?["pending"] as? Bool == false)
+    try check(local.count("items") == 4)
+    try db.script("DROP TRIGGER deletion")
+    try check(local.records().count == 1)
+    try check(local.count("items") == 1)
+    try check(local.count("cleanup") == 0)
   }
 
   static func migration(_ root: URL) throws {
@@ -184,20 +319,52 @@ private struct Fixture {
     try fails(.storage) { _ = try OfflineDatabase(directory: root) }
     // If any earlier DDL survived the collision, creating the library after removing it will fail.
     try check(sqlite3_exec(db, "DROP TABLE links", nil, nil, nil) == SQLITE_OK)
-    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 3)
+    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 4)
     try check(sqlite3_exec(db, """
       INSERT INTO vaults(base,account,vault,name) VALUES('https://example.invalid','one','saved','Preserved');
+      INSERT INTO items SELECT scope,'note','1','Plan.md','{"kind":"note","id":"1","name":"Plan.md","path":"Plan.md"}','text',4,'text',1,1,1,0,0 FROM vaults;
+      INSERT INTO assets SELECT scope,'a','\(SHA256.hash(data: Data([1])).map { String(format: "%02x", $0) }.joined())',1,'image',x'01' FROM vaults;
+      INSERT INTO links SELECT scope,'note','1','A.png','a',0,NULL FROM vaults;
+      ALTER TABLE links DROP COLUMN file;
+      PRAGMA user_version = 3;
+      """, nil, nil, nil) == SQLITE_OK)
+    let local = Fixture(directory: root, media: root.appendingPathComponent("media"),
+      scope: ["base": "https://example.invalid", "account": "one", "vault": "saved"])
+    let old: Fields = ["kind": "note", "id": "1", "name": "Plan.md", "path": "Plan.md"]
+    func preserved() throws -> Bool {
+      let rows = try local.records(), text = try local.request("read", ["entry": old]) as? Fields
+      return try rows.count == 1 && (rows[0]["entry"] as? Fields)?["path"] as? String == "Plan.md" && rows[0]["pending"] as? Bool == false
+        && (rows[0]["assets"] as? [Fields])?.first?["file"] == nil && text?["content"] as? String == "text"
+        && local.open(old, ["path": "A.png"]) == Data([1])
+    }
+    // Without space for the change it is readable all the same. No file of this process can grow here.
+    var space = rlimit()
+    getrlimit(RLIMIT_FSIZE, &space)
+    signal(SIGXFSZ, SIG_IGN)
+    var none = rlimit(rlim_cur: 0, rlim_max: space.rlim_max)
+    try check(setrlimit(RLIMIT_FSIZE, &none) == 0)
+    try check(local.records().count == 1)
+    try check((local.request("read", ["entry": old]) as? Fields)?["content"] as? String == "text")
+    try check(local.records("search", ["words": ["text"]]).count == 1)
+    try fails(.storage) { try local.request("pending", ["kind": "note", "ids": ["1"]]) }
+    try check(setrlimit(RLIMIT_FSIZE, &space) == 0)
+    // What version 0.0.1 saved is still there, and readable.
+    try check(preserved())
+    try check(sqlite3_exec(db, """
       DROP TABLE dashboardApprovals;
+      ALTER TABLE links DROP COLUMN file;
       PRAGMA user_version = 2;
       """, nil, nil, nil) == SQLITE_OK)
     try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM dashboardApprovals") == 0)
-    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 3)
+    try check(OfflineDatabase(directory: root).integer("PRAGMA user_version") == 4)
     try check(sqlite3_exec(db, """
       DROP TABLE cleanup;
+      ALTER TABLE links DROP COLUMN file;
       PRAGMA user_version = 1;
       """, nil, nil, nil) == SQLITE_OK)
     try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM cleanup") == 0)
     try check(OfflineDatabase(directory: root).integer("SELECT count(*) FROM vaults WHERE name='Preserved'") == 1)
+    try check(preserved())
     try check(sqlite3_exec(db, "PRAGMA user_version = 999", nil, nil, nil) == SQLITE_OK)
     try fails(.newerSchema) { _ = try OfflineDatabase(directory: root) }
   }
@@ -236,6 +403,9 @@ private struct Fixture {
     try check(local.count("assets") == 1)
     try check(local.open(note, asset) == bytes)
     try check(local.open(image, asset) == bytes)
+    // The answer names the version that was opened.
+    let copy = try local.request("open", ["entry": note, "path": asset["path"]!]) as! [String: String]
+    try check(copy["blob"] == asset["blob"] as? String && copy["digest"] == asset["digest"] as? String)
     try check(Data(contentsOf: local.media.appendingPathComponent(asset["handle"] as! String)) == bytes)
     try check(local.records("vaults").first?["name"] as? String == "Personal")
     try check(local.records("search", ["words": ["Genève", "CAFÉ"]]).count == 1)
@@ -284,7 +454,7 @@ private struct Fixture {
     try check(local.open(note, asset) == bytes)
     try fails(.missing) { _ = try local.open(image, asset) }
     try local.put(image, NSNull(), [reused])
-    try local.request("pending", ["entry": note])
+    try local.request("pending", ["kind": "note", "ids": [note["id"]!]])
     try fails(.missing) { _ = try local.open(note, asset) }
     try check(local.open(image, asset) == bytes)
     try local.request("remove", ["entry": note])

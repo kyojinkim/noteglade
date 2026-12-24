@@ -142,6 +142,18 @@ test.each([0, 1])('dropping the page or target at recheck closes the dashboard (
   await expect(bridge.request('vault.info')).rejects.toThrow('closed');
 });
 
+test.each([true, false])('a note that a list in several pages lacks is lost only if a second reading lacks it too (found: %s)', async found => {
+  const last = { id: 'doc-2', rel_path: 'Réunion.md' }, moved = { ...rows[1]!, rel_path: 'A/Moved.md' };
+  const pages = (start: object[]) => [response({ notes: [...start, rows[0]], nextAfter: rows[0]!.rel_path }), response({ notes: [last] })];
+  const { bridge, host, requests } = setup(false, notes, response(snapshot), response(page()), ...pages([]), ...pages(found ? [moved] : []));
+  const result = bridge.request('notes.read', entry.path);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow();
+  expect(requests).toHaveLength(7);
+  // A note that only moved ends the page, but nobody takes it for removed.
+  expect(host.onAccessError.mock.calls.flatMap(([, lost]) => lost ?? [])).toEqual(found ? [] : [entry]);
+});
+
 test('losing a previously displayed note invalidates the page before another request', async () => {
   const { bridge, host } = setup(false, notes, response(snapshot), response(page()), notes, response({ notes: [rows[0]] }));
   const result = bridge.request('notes.read', entry.path);
@@ -153,13 +165,69 @@ test('losing a previously displayed note invalidates the page before another req
   expect(host.open).not.toHaveBeenCalled();
 });
 
-test.each([403, 404])('a targeted snapshot failure (%i) holds only the requested note', async status => {
-  const { host, bridge } = setup(false, notes, response({}, status));
+test('a targeted snapshot failure holds only the requested note', async () => {
+  const { host, bridge } = setup(false, notes, response({ error: 'You do not have access to this attachment' }, 403));
   const result = bridge.request('notes.read', entry.path);
   bridge.decide(true);
   await expect(result).rejects.toThrow();
   expect(host.onAccessError).toHaveBeenCalledWith(expect.objectContaining({ confirmed: false }), [entry]);
   expect(host.invalidate).toHaveBeenCalledWith('access');
+});
+
+test.each([['notes.search', { q: 'plan' }], ['graph.edges', undefined]])('a dashboard goes on when an older server does not know %s', async (method, params) => {
+  const { host, bridge } = setup(false, notes, response('404 Not Found', 404));
+  const result = bridge.request(method, params);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow('Unsupported');
+  expect(host.notice).toHaveBeenCalledTimes(1);
+  expect(host.invalidate).not.toHaveBeenCalled();
+});
+
+test.each([403, 404])('a page of a proxy (%i) holds no note', async status => {
+  const { host, bridge } = setup(false, notes, response('<html>Sign in</html>', status));
+  const result = bridge.request('notes.read', entry.path);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow();
+  expect(host.onAccessError).not.toHaveBeenCalled();
+  expect(host.invalidate).toHaveBeenCalledWith('network');
+});
+
+test.each([
+  ['vault', 404, { error: 'Unknown vault' }], ['version', 426, { error: 'Update', code: 'client_outdated' }], ['deviceKey', 409, { error: 'Key', code: 'key_required' }],
+])('a refusal of the whole vault is passed on as one (%s)', async (kind, status, body) => {
+  const { host, bridge } = setup(false, notes, response(body, status));
+  const result = bridge.request('notes.read', entry.path);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow();
+  expect(host.onAccessError).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(host.onAccessError!).mock.calls[0]).toEqual([expect.objectContaining({ kind })]);
+  expect(host.invalidate).toHaveBeenCalledWith('access');
+});
+
+test.each(['Moved.md', '.trash/Moved.md'])('a note that moved to %s keeps its copy, and the dashboard does not read it', async path => {
+  const moved = response({ notes: [rows[0], { ...rows[1], rel_path: path }] });
+  const asked = setup(false, moved);
+  const early = asked.bridge.request('notes.read', { docId: entry.id });
+  asked.bridge.decide(true);
+  await expect(early).rejects.toThrow('listing changed');
+  expect(asked.host.invalidate).not.toHaveBeenCalled();
+  // The page already has text from the old path.
+  const read = setup(false, notes, response(snapshot), response(page()), notes, moved);
+  const result = read.bridge.request('notes.read', entry.path);
+  read.bridge.decide(true);
+  await expect(result).resolves.toBe(content);
+  await expect(read.bridge.request('app.open', html.path)).rejects.toThrow();
+  expect(read.host.invalidate).toHaveBeenCalledWith('access');
+  for (const { host } of [asked, read]) expect(host.onAccessError).not.toHaveBeenCalled();
+});
+
+test('a dashboard that moved closes and keeps its copy', async () => {
+  const { host, bridge } = setup(false, response({ notes: [{ ...rows[0], rel_path: 'Moved.html' }, rows[1]] }));
+  const result = bridge.request('notes.read', entry.path);
+  bridge.decide(true);
+  await expect(result).rejects.toThrow();
+  expect(host.invalidate).toHaveBeenCalledWith('access');
+  expect(host.onAccessError).not.toHaveBeenCalled();
 });
 
 test('a confirmed vault denial still reaches the vault cleanup path', async () => {
@@ -173,7 +241,7 @@ test('a confirmed vault denial still reaches the vault cleanup path', async () =
 
 test('session and transport failures stop the guest without forwarding server responses', async () => {
   for (const status of [401, 503, 500]) {
-    const { bridge, host } = setup(false, response({ error: 'SECRET' }, status));
+    const { bridge, host } = setup(false, response({ error: status === 401 ? 'Authentication required' : 'SECRET' }, status));
     const result = bridge.request('notes.read', entry.path);
     bridge.decide(true);
     await expect(result).rejects.toThrow(/closed|unavailable/);
@@ -190,13 +258,15 @@ test('graph and backlinks discard unresolved and inaccessible endpoints', async 
     { fromDoc: entry.id, toDocId: 'doc-2' },
     { fromDoc: entry.id, toDocId: null },
   ] });
-  const { bridge } = setup(false, notes, links, notes, notes, links, notes);
+  const renamed = response({ notes: [{ id: html.id, rel_path: html.path, title: ' New title ' }, { id: entry.id, rel_path: entry.path }] });
+  const { bridge } = setup(false, notes, links, notes, notes, links, notes, renamed, links, renamed);
   const edges = bridge.request('graph.edges');
   bridge.decide(true);
   expect(await edges).toEqual([{ source: html.id, target: entry.id }]);
   expect(await bridge.request('notes.backlinks', entry.path)).toEqual([
     { id: html.id, path: html.path, title: html.name, linkText: 'Réunion' },
   ]);
+  expect(await bridge.request('notes.backlinks', entry.path)).toMatchObject([{ title: 'New title' }]);
 });
 
 test('search preserves rank, filters unapproved hits, and refuses caps and missing snippets', async () => {

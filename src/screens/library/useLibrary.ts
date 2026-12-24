@@ -15,7 +15,7 @@ export interface LibraryProps {
   local?: Scope;
   searchFolder?: string;
   savedSearch?: { scope: Scope; items: SavedItem[] };
-  vaultDenied?: (reason: ReaderError) => void;
+  refused?: (reason: ReaderError, entry?: Entry) => void;
   mode: Mode; data: Catalog; client: Client; active: boolean; recent: Entry[];
   open: (item: Entry) => void; reload: () => void; expired: () => void;
   reset: number; previews: ReadonlyMap<string, string>;
@@ -83,18 +83,22 @@ export function useLibrary(props: LibraryProps, sharedTree?: ReturnType<typeof d
     return visible([...tree.docs.values()], tree.docs, searchFolder).filter(item => matchesFilter(item, filter));
   }, [query, searchFolder, filter, tree]);
   const search = useSearch({ ...props, term: query, scope });
-  const { hits } = search;
+  const savedDocs = savedSearch?.items;
+  const hits = useMemo(() => {
+    if (!savedDocs) return search.hits;
+    // An older result can name a copy that was stored again under another path.
+    const paths = new Map(savedDocs.map(({ entry }) => [keyOf(entry), entry.path]));
+    return search.hits.filter(hit => paths.get(keyOf(hit)) === hit.path);
+  }, [search.hits, savedDocs]);
   const docs = useMemo(() => {
     if (browseRoot) return here.documents;
     if (!query && searching) return recentDocs.slice(0, SUGGESTED);
-    const matches = savedSearch
-      ? hits.filter(hit => tree.docs.get(keyOf(hit))?.path === hit.path) : hits;
-    let found = query ? visible(matches, tree.docs, searchFolder)
+    let found = query ? visible(hits, tree.docs, searchFolder)
       : folder ? here.documents : history ? recentDocs : [...tree.docs.values()];
     if (picker) return found.filter(doc => doc.kind === 'note');
     if (filter !== 'All types') found = found.filter(item => matchesFilter(item, filter));
     return gallery ? sortGallery(found, galleryOrder, galleryRank ?? recentDocs) : found;
-  }, [browseRoot, here, query, searching, folder, searchFolder, savedSearch, recentDocs, hits, tree, history, picker, filter, gallery, galleryOrder, galleryRank]);
+  }, [browseRoot, here, query, searching, folder, searchFolder, recentDocs, hits, tree, history, picker, filter, gallery, galleryOrder, galleryRank]);
 
   // A folder opens in Browse, which shows more than the saved items unless the phone is offline.
   const foldersMatch = !!query && searching && filter === 'All types' && (!savedSearch || !!props.local);

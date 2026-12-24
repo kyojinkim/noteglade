@@ -3,11 +3,25 @@ import Foundation
 // This service never accepts an absolute path. Only ReaderIO's short-lived UUID handles
 // can cross between its protected transfer directory and this library.
 struct OfflineLibrary {
+  // A deletion counts from the moment it is recorded, also while a full disk keeps it from being carried out.
+  static let deleted = """
+    EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=i.scope AND (c.operation IN ('clearAccount','clearVault')
+      OR (c.operation='remove' AND c.kind=i.kind AND c.subject=i.item)))
+    """
+  // The same for the bytes of a file, whatever copy asks for them: `a` is one of `assets`, `l` one of `links`.
+  static let erased = """
+    EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=a.scope AND (c.operation IN ('clearAccount','clearVault')
+      OR (c.operation='revokeAsset' AND c.subject=a.blob)))
+    """
+  static let unlinked = "EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=l.scope AND c.operation='remove' AND c.kind=l.kind AND c.subject=l.item)"
+  static let revoked = "EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=l.scope AND c.operation='revokeAsset' AND c.subject=l.blob)"
   // Access is confirmed and the user asked to keep it.
   static let visible = """
-    i.pinned=1 AND i.pending=0 AND (i.kind='note' OR EXISTS
-      (SELECT 1 FROM links l WHERE l.scope=i.scope AND l.kind=i.kind AND l.item=i.item AND l.pending=0))
+    i.pinned=1 AND i.pending=0 AND NOT \(deleted) AND (i.kind='note' OR EXISTS
+      (SELECT 1 FROM links l WHERE l.scope=i.scope AND l.kind=i.kind AND l.item=i.item AND l.pending=0 AND NOT \(revoked)))
     """
+  static let reads: Set = ["vaultIds", "vaults", "items", "read", "auditRead", "open", "search", "hasAsset", "openVerified",
+    "dashboards", "dashboardApproval"]
 
   let db: OfflineDatabase
   let media: URL
@@ -31,6 +45,13 @@ struct OfflineLibrary {
     if command.op == "put" || command.op == "unpin" {
       db.releaseSpace()
     }
+    // Only decides which temporary copy goes first. On a full disk it fails, and the copy is read all the same.
+    if command.op == "read" || command.op == "open", let entry = command.entry, let vault = command.vault {
+      try? db.execute("""
+        UPDATE items SET lastUse=? WHERE kind=? AND item=?
+          AND scope=(SELECT scope FROM vaults WHERE base=? AND account=? AND vault=?)
+        """, [now, entry.kind, entry.id] + account + [vault])
+    }
     return result
   }
 
@@ -49,7 +70,7 @@ struct OfflineLibrary {
         """, account) { ["id": $0.text(0), "name": $0.text(1)] })
     case "pendingAccount":
       try db.execute("UPDATE items SET pending=1 WHERE " + accountWhere, account)
-      try db.execute("UPDATE links SET pending=1 WHERE " + accountWhere, account)
+      try db.execute("UPDATE links SET pending=max(pending,1) WHERE " + accountWhere, account)
       return "null"
     default: break
     }
@@ -69,22 +90,20 @@ struct OfflineLibrary {
       return try dashboardCommand(command, scope: scope)
     case "items":
       return try encodeJSON(savedItems(scope))
-    case "pendingNotes":
-      guard let ids = command.noteIds else { throw OfflineFailure.storage }
-      // A dashboard may have seen an entire graph. Bind one array so the
-      // access change is atomic even for more IDs than SQLite's bind limit.
-      let filter = " WHERE scope=? AND kind='note' AND item IN (SELECT value FROM json_each(?))"
-      let args: [Any] = [scope, try encodeJSON(ids)]
-      try db.execute("UPDATE items SET pending=1" + filter, args)
-      try db.execute("UPDATE links SET pending=1" + filter, args)
     case "pending":
-      if let entry = command.entry {
-        let key: [Any] = [scope, entry.kind, entry.id]
-        try db.execute("UPDATE items SET pending=1 WHERE scope=? AND kind=? AND item=?", key)
-        try db.execute("UPDATE links SET pending=1 WHERE scope=? AND kind=? AND item=?", key)
+      if let ids = command.ids {
+        guard let kind = command.kind else { throw OfflineFailure.storage }
+        // A list can lack very many documents. Bind one array so the
+        // access change is atomic even for more IDs than SQLite's bind limit.
+        let list = try encodeJSON(ids), within = " IN (SELECT value FROM json_each(?))"
+        let filter = " WHERE scope=? AND kind=? AND item" + within
+        try db.execute("UPDATE items SET pending=1" + filter, [scope, kind, list])
+        try db.execute("UPDATE links SET pending=max(pending,1)" + filter, [scope, kind, list])
+        // A note that shows one of these files keeps a version of it too.
+        if kind == "file" { try db.execute("UPDATE links SET pending=max(pending,1) WHERE scope=? AND file" + within, [scope, list]) }
       } else {
         try db.execute("UPDATE items SET pending=1 WHERE scope=?", [scope])
-        try db.execute("UPDATE links SET pending=1 WHERE scope=?", [scope])
+        try db.execute("UPDATE links SET pending=max(pending,1) WHERE scope=?", [scope])
       }
     case "hasAsset", "openVerified":
       return try assetCommand(command, scope: scope)
@@ -99,16 +118,17 @@ struct OfflineLibrary {
   private func savedItems(_ scope: Int) throws -> [SavedItem] {
     var links = [Int: [StoredAsset]]()
     _ = try db.rows("""
-      SELECT i.rowid,l.path,l.blob,a.digest,a.size,a.kind,l.pending FROM items i
+      SELECT i.rowid,l.path,l.blob,a.digest,a.size,a.kind,max(l.pending,\(Self.revoked)),l.file FROM items i
       JOIN links l USING(scope,kind,item) JOIN assets a ON l.scope=a.scope AND l.blob=a.blob
       WHERE i.scope=? AND i.pinned=1 ORDER BY i.rowid,l.path
       """, [scope]) { row in
         links[row.number(0), default: []].append(StoredAsset(path: row.text(1), blob: row.text(2),
-          digest: row.text(3), size: row.number(4), kind: row.text(5), pending: row.number(6) != 0))
+          digest: row.text(3), size: row.number(4), kind: row.text(5), file: row.text(7).isEmpty ? nil : row.text(7),
+          pending: row.number(6) != 0))
       }
     return try db.rows("""
-      SELECT rowid, entry, checkedAt, bodySize, partial, pending FROM items
-      WHERE scope=? AND pinned=1 ORDER BY checkedAt DESC
+      SELECT i.rowid, i.entry, i.checkedAt, i.bodySize, i.partial, i.pending FROM items i
+      WHERE i.scope=? AND i.pinned=1 AND NOT \(Self.deleted) ORDER BY i.checkedAt DESC
       """, [scope]) { row in
         let entry = try decodeJSON(StoredEntry.self, row.text(1))
         let assets = links[row.number(0)] ?? []

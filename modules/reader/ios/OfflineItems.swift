@@ -46,8 +46,9 @@ extension OfflineLibrary {
         lastUse=excluded.lastUse,pinned=excluded.pinned,partial=excluded.partial,pending=0
       """, key + args)
 
-    // Old references remain hidden during partial revalidation. Each parent must
-    // be approved independently even if another saved note has the same blob.
+    // Old references remain hidden while the attachments of the new text are checked. Each
+    // parent must be approved independently even if another saved note has the same blob.
+    // They keep pending=2, because they do not belong to the text that is stored now.
     try db.execute("UPDATE links SET pending=2 WHERE scope=? AND kind=? AND item=?", key)
     for asset in assets {
       // A failed check can report the old digest after another item already replaced
@@ -60,12 +61,11 @@ extension OfflineLibrary {
       }
       try adopt(asset, scope)
       try db.execute("""
-        INSERT INTO links(scope,kind,item,path,blob,pending) VALUES(?,?,?,?,?,?)
-        ON CONFLICT(scope,kind,item,path) DO UPDATE SET blob=excluded.blob,pending=excluded.pending
-        """, key + [asset.path, asset.blob, asset.pending == true ? 1 : 0])
+        INSERT INTO links(scope,kind,item,path,blob,pending,file) VALUES(?,?,?,?,?,?,?)
+        ON CONFLICT(scope,kind,item,path) DO UPDATE SET blob=excluded.blob,pending=excluded.pending,file=excluded.file
+        """, key + [asset.path, asset.blob, asset.pending == true ? 1 : 0, asset.file as Any? ?? NSNull()])
     }
-    let prune = partial ? "UPDATE links SET pending=1" : "DELETE FROM links"
-    try db.execute(prune + " WHERE scope=? AND kind=? AND item=? AND pending=2", key)
+    if command.checking != true { try db.execute("DELETE FROM links WHERE scope=? AND kind=? AND item=? AND pending=2", key) }
     try pruneCache()
   }
 

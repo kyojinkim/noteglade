@@ -3,15 +3,24 @@ package io.github.noteglade.reader
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -69,10 +78,9 @@ private fun InlineImage(index: Int, caption: String, link: Int, images: org.json
   val file = images?.optJSONObject(index) ?: return
   val handle = file.optString("handle")
   val context = androidx.compose.ui.platform.LocalContext.current
-  // A refresh can replace an image at the same slot while both handles are empty.
-  val decoded by key(file.optString("path"), index, handle, file.has("error")) {
+  val decoded by key(file.optString("key"), index, handle, file.has("error")) {
     produceState<Result<Frame>?>(null) {
-      if (handle.isNotBlank()) value = withContext(Dispatchers.IO) { runCatching { decode(context,handle,0,1280) } }
+      if (handle.isNotBlank()) value = withContext(Dispatchers.IO) { runCatching { decode(MediaFiles.file(context, handle), 0, 1280) } }
       else if (!file.has("error")) send("load",index.toString(),"")
     }
   }
@@ -87,6 +95,35 @@ private fun InlineImage(index: Int, caption: String, link: Int, images: org.json
   }
 }
 
+// The mark of a link: "saved", "partial", "unsaved" or empty.
+private fun linkState(page: JSONObject, link: Int) = if (link < 0) "" else page.optJSONArray("links")?.optString(link) ?: ""
+private fun offline(page: JSONObject) = page.optJSONObject("info")?.optBoolean("offline") == true
+
+// A link alone on its line.
+@Composable
+private fun LinkRow(block: JSONObject, page: JSONObject, send: Send) {
+  val colors = MaterialTheme.colorScheme
+  val target = block.optInt("target", -1)
+  val state = linkState(page, target)
+  // Without a connection this document cannot open.
+  val closed = state == "unsaved" && offline(page)
+  Row(
+    Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp).fillMaxWidth()
+      .background(colors.surfaceContainerHigh, RoundedCornerShape(12.dp))
+      .clickable(role = Role.Button) { send("link", target.toString(), "") }
+      .heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+  ) {
+    val marker = block.optString("marker")
+    if (marker.isNotEmpty() && marker != "•") Text(marker, color = colors.onSurfaceVariant)
+    Glyph("file", if (closed) colors.onSurfaceVariant else colors.primary, 18)
+    Text(block.optString("text"), Modifier.weight(1f), color = if (closed) colors.onSurfaceVariant else colors.onSurface,
+      style = MaterialTheme.typography.bodyLarge.copy(fontSize = page.optInt("fontSize", 17).sp, fontWeight = FontWeight.Medium))
+    if (state == "unsaved") Text("Not saved", Modifier.semantics { contentDescription = "Not saved offline" },
+      color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    else SavedMark(state, 18)
+  }
+}
 
 @Composable
 private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.JSONArray?, send: Send, header: Boolean = false) {
@@ -97,19 +134,40 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   }
   val kind = block.getString("kind")
   if (kind == "rule") { HorizontalDivider(); return }
+  if (kind == "link" && !block.optBoolean("quote")) { LinkRow(block,page,send); return }
+  val gray = MaterialTheme.colorScheme.onSurfaceVariant
+  val away = offline(page)
+  val closed = mutableListOf<String>()
   val text = buildAnnotatedString {
     fun part(run: JSONObject, link: Int) {
       val label = (if (run.has("image") || kind == "image") "[Image] " else "") + run.optString("text")
-      if (link >= 0) {
+      val missing = run.optBoolean("missing")
+      if (away && (missing || linkState(page, link) == "unsaved")) {
+        // Not on this phone, or not in the vault: offline they look the same. A tap says so.
+        closed += label
+        withLink(LinkAnnotation.Clickable("missing", TextLinkStyles(SpanStyle(color = gray))) {
+          send("link", if (link >= 0) link.toString() else "missing", "")
+        }) { append(label) }
+      } else if (link >= 0) {
         withLink(LinkAnnotation.Clickable(link.toString(), TextLinkStyles(
           SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
         )) { send("link", link.toString(), "") }) { append(label) }
-      } else append(label)
+      } else if (missing) withStyle(SpanStyle(color = gray)) { append(label) }
+      else append(label)
+    }
+    // The space does not break, so the mark stays on the line of its link.
+    // Offline the gray link says enough, and a cloud would claim that the document is on the server.
+    fun mark(link: Int) {
+      val state = linkState(page, link)
+      if (state.isEmpty() || (away && state == "unsaved")) return
+      append("\u00A0"); appendInlineContent(state, " ")
     }
     if (block.optBoolean("quote")) append("│  ")
     if (block.has("checked")) append(if (block.getBoolean("checked")) "☑  " else "☐  ")
     else if (block.has("marker")) append(block.getString("marker") + "  ")
-    part(block, block.optInt(if (kind == "link") "target" else "link", -1))
+    val own = block.optInt(if (kind == "link") "target" else "link", -1)
+    part(block, own)
+    mark(own)
     val runs = block.optJSONArray("runs")
     if (runs != null) for (j in 0 until runs.length()) {
       val run = runs.getJSONObject(j)
@@ -119,6 +177,9 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
         fontFamily = if (run.optBoolean("code")) FontFamily.Monospace else null,
         textDecoration = if (run.optBoolean("strike")) TextDecoration.LineThrough else null
       )) { part(run, run.optInt("link", -1)) }
+      // One link can have several styles. Its mark comes after the last one.
+      val link = run.optInt("link", -1)
+      if (runs.optJSONObject(j + 1)?.optInt("link", -1) != link) mark(link)
     }
   }
   val type = MaterialTheme.typography
@@ -128,5 +189,17 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
     kind == "code" || kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     else -> type.bodyLarge.copy(fontSize = page.optInt("fontSize",17).sp)
   }
-  Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp), style = if (header) style.copy(fontWeight = FontWeight.Bold) else style)
+  // TalkBack cannot see that a link is gray.
+  Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp)
+    .semantics { if (closed.isNotEmpty()) stateDescription = "Not saved offline: " + closed.joinToString() },
+    inlineContent = linkMarks, style = if (header) style.copy(fontWeight = FontWeight.Bold) else style)
+}
+
+private val linkMarks = listOf("saved", "partial", "unsaved").associateWith { state ->
+  InlineTextContent(Placeholder(0.9.em, 0.9.em, PlaceholderVerticalAlign.TextCenter)) {
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) { LocalTextStyle.current.fontSize.toDp() * 0.9f }
+    if (state == "unsaved") Glyph("cloud", MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.fillMaxSize().semantics { contentDescription = "Not saved offline" })
+    else SavedMark(state, size.value.toInt())
+  }
 }

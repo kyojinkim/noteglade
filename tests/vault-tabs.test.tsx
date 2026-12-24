@@ -116,6 +116,16 @@ test('suggestions respect scope and a stale local search hit cannot match a diff
   expect(server.requests).toHaveLength(0);
 });
 
+test('a saved document that moved is found by the copy on this phone', async () => {
+  const old = { ...entry, path: 'previous/file.md' };
+  jest.mocked(searchSaved).mockResolvedValue([old]);
+  await render(<App items={[{ ...downloaded[0]!, entry: old }]} remote={server} />);
+  await send('search', 'select');
+  await send('search', 'scope', 'saved');
+  await send('search', 'query', 'prior text');
+  await waitFor(() => expect(page('results').count).toBe(1));
+});
+
 test('dismissing the keyboard under a full-screen result keeps the search ready for Back', async () => {
   jest.mocked(searchSaved).mockResolvedValue([entry]);
   await render(<App remote={server} />);
@@ -320,4 +330,28 @@ test('Android Back returns from Recent to the original browse folder', async () 
     listen.mockRestore();
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
   }
+});
+
+test('lists mark the documents saved on this phone, and only the partial ones where every row is saved', async () => {
+  // In catalog order: a whole copy, a partial one and one that waits for its access check.
+  const items = downloaded.flatMap(copy => data.entries.map((item, index) =>
+    ({ ...copy, entry: item, partial: index === 1, pending: index === 2 })));
+  const marks = (prop: string) => Object.fromEntries((page(prop).rows as { item?: { id: string; saved?: string }; other?: { id: string; saved?: string } }[])
+    .flatMap(row => [row.item, row.other]).filter(doc => !!doc).map(doc => [doc.id, doc.saved]));
+  const remote = mockServer(response({ results: [] }));
+  const view = await render(<App remote={remote} items={items} />);
+  await send('gallery', 'select');
+  expect(marks('gallery')).toEqual({ 'note:doc-1': 'saved', 'note:doc-2': 'partial', 'file:file-1': undefined });
+  expect(marks('browse')).toEqual({ 'note:doc-2': 'partial' });
+  await view.rerender(<App remote={remote} items={[]} />);
+  expect(marks('gallery')).toEqual({ 'note:doc-1': undefined, 'note:doc-2': undefined, 'file:file-1': undefined });
+  await view.rerender(<App remote={remote} items={items} />);
+  jest.mocked(searchSaved).mockResolvedValue(data.entries);
+  await send('search', 'select');
+  await send('search', 'scope', 'saved');
+  await send('search', 'query', 'Réunion');
+  await waitFor(() => expect(page('results').count).toBe(2));
+  expect(marks('results')).toEqual({ 'note:doc-1': undefined, 'note:doc-2': 'partial' });
+  await view.rerender(<App items={items} />);
+  expect(marks('gallery')).toEqual({ 'note:doc-1': undefined, 'note:doc-2': 'partial', 'file:file-1': undefined });
 });
