@@ -176,10 +176,10 @@ test.each(['notification', 'wake'])('Android resumes the authorized vault after 
   }
 });
 
-test('Android keeps the one-shot reading position when reconnect interrupts restoration', async () => {
+test.each(['android', 'ios'])('%s keeps the one-shot reading position when reconnect interrupts restoration', async os => {
   const original = Platform.OS;
   try {
-    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
     jest.mocked(savedItems).mockResolvedValue([]);
     let finish!: (place: { tab: string; docs: [] }) => void;
     jest.mocked(takePlace).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -187,7 +187,7 @@ test('Android keeps the one-shot reading position when reconnect interrupts rest
     await waitFor(() => expect(takePlace).toHaveBeenCalledTimes(1));
     await notify(true);
     await act(async () => { finish({ tab: 'gallery', docs: [] }); });
-    await waitFor(() => expect(screenPage('tabs').selected).toBe('gallery'));
+    await waitFor(() => expect((os === 'android' ? screenPage('tabs') : tabs()).selected).toBe('gallery'));
     expect(takePlace).toHaveBeenCalledTimes(1);
   } finally {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original });

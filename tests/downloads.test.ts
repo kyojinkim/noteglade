@@ -2,7 +2,7 @@ import { discard } from '../src/platform/io';
 import { embedded, presentationMime } from '../src/reader/assets';
 import { ReaderError, type Reply } from '../src/server/client';
 import {
-  authorizedAsset, cacheFile, holdAccess, listVaults, loadCatalog, localFile, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
+  authorizedAsset, behind, cacheFile, holdAccess, listVaults, loadCatalog, localFile, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
 import { beginEntryCheck, reconcileSaved, watchHolds, watchVault } from '../src/storage/access';
 import {
@@ -62,6 +62,22 @@ test.each([true, false])('an unlisted image leaves its old reference as it was (
   expect(await saveCopy(access(gone), entry, gone.signal, previous, note)).toBe(true);
   expect(putItem).toHaveBeenLastCalledWith(scope, { ...entry, wiki: linked }, content, [], 100, true, true);
   expect(revokeAsset).toHaveBeenCalledWith(scope, old.blob);
+});
+
+test('a copy that lacks something is checked again at a return or a pull, whatever kept it away', async () => {
+  const copy = { ...first, partial: true };
+  expect(refreshQueue([first], true, data)).toEqual([]);
+  expect(refreshQueue([copy], true, data)).toEqual([copy]);
+  // The user turned the downloads off. Then only what the copy keeps hidden is asked about: it is no new download.
+  expect(refreshQueue([copy], false, data)).toEqual([]);
+  const hidden = { ...copy, assets: [{ path: image.relPath, blob: image.id, digest: image.sha256, size: 32, kind: 'image' as const, pending: true }] };
+  expect(refreshQueue([hidden], false, data)).toEqual([hidden]);
+  // The storage says what a check left: no answer, a refusal, a file that is too large, a name that leads nowhere.
+  for (const answers of [[response('<html>Gateway login</html>', 403)], [response({ error: 'You do not have access to this attachment' }, 403)]]) {
+    const server = mockServer(response({ blobs: [image] }), ...answers);
+    expect(await saveCopy(access(server), entry, server.signal, undefined, note)).toBe(true);
+    expect(jest.mocked(putItem).mock.calls.at(-1)![5]).toBe(true);
+  }
 });
 
 test('a file that is briefly missing or twice in the list keeps its copy', async () => {
@@ -245,6 +261,17 @@ test('a refusal of the page itself does not bring its saved file', async () => {
   const refused = mockServer(response({ error: 'Unknown vault' }, 404));
   await expect(pageAssets(access(refused), entry)(image.relPath, refused.signal)).rejects.toMatchObject({ kind: 'vault' });
   expect(openSaved).not.toHaveBeenCalled();
+});
+
+test('the file on screen is saved although the name of its vault could not be stored', async () => {
+  const file = data.entries.find(item => item.kind === 'file')!;
+  const shown = { path: file.path, blob: 'last', digest: image.sha256, size: 32, kind: 'pdf' as const, handle: 'shown' };
+  jest.mocked(rememberVault).mockRejectedValue(new ReaderError('storage'));
+  const server = mockServer();
+  expect(await saveCopy(access(server), file, server.signal, undefined, shown)).toBe(false);
+  expect(putItem).toHaveBeenCalledWith(scope, file, null, [shown], expect.any(Number), false, true);
+  jest.mocked(putItem).mockRejectedValue(new ReaderError('storage'));
+  await expect(saveCopy(access(server), file, server.signal, undefined, shown)).rejects.toMatchObject({ kind: 'storage' });
 });
 
 test('a full disk leaves the copy of a note as it is', async () => {
@@ -443,6 +470,31 @@ test('reconnect prioritizes the open document, preserves a missing ID and reject
   expect(clearVault).not.toHaveBeenCalled();
   const denied = mockServer(response({ code: 'not_a_member', error: 'Not a member of this vault' }, 403));
   await expect(recheckSaved(access(denied), [first], denied.signal)).rejects.toMatchObject({ confirmed: true });
+  expect(clearVault).toHaveBeenCalledWith(scope);
+});
+
+test('a hidden file of a copy is asked for again when another file has its path now', () => {
+  const asset = { path: image.relPath, file: 'old', blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const, pending: true };
+  // The rule for a copy that lacks something would bring it anyway. This is the file alone.
+  const copy = { ...first, assets: [asset] };
+  const at = (id: string, path: string) => ({ ...data, entries: [...data.entries, { kind: 'file' as const, id, path, name: 'x.png' }] });
+  expect(refreshQueue([copy], false, data)).toEqual([]);
+  expect(refreshQueue([copy], false, at('new', 'attachments/elsewhere.png'))).toEqual([]);
+  expect(refreshQueue([copy], false, at('new', image.relPath))).toEqual([copy]);
+  expect(refreshQueue([copy], false, at('old', 'attachments/elsewhere.png'))).toEqual([copy]);
+  expect(refreshQueue([{ ...copy, assets: [{ ...asset, pending: false }] }], false, at('new', image.relPath))).toEqual([]);
+});
+
+test('the look for newer versions of the files passes on the end of the membership or session, and nothing else', async () => {
+  const kept = { ...first, assets: [{ path: image.relPath, blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const }] };
+  const ask = (reply: Reply) => { const server = mockServer(reply); return behind(access(server), [kept], server.signal); };
+  await expect(ask(response({}, 503))).resolves.toEqual([]);
+  await expect(ask(response('<html>Gateway login</html>', 403))).resolves.toEqual([]);
+  expect(clearVault).not.toHaveBeenCalled();
+  expect(markPending).not.toHaveBeenCalled();
+  await expect(ask(response({ error: 'Authentication required' }, 401))).rejects.toMatchObject({ kind: 'session' });
+  expect(clearVault).not.toHaveBeenCalled();
+  await expect(ask(response({ code: 'not_a_member', error: 'Not a member of this vault' }, 403))).rejects.toMatchObject({ confirmed: true });
   expect(clearVault).toHaveBeenCalledWith(scope);
 });
 
@@ -866,6 +918,13 @@ test('the file of a note is found by its ID before its path, and the one to read
   expect(standsIn({}, { path: 'z.png', id: 'file:undefined' }, [])).toBe(false);
 });
 
+test('a hidden file without the ID of its document is asked for again when a file is at its path', () => {
+  const file = { kind: 'file' as const, id: 'photo', name: 'Photo.png', path: 'Photo.png' };
+  const hidden = { ...first, assets: [{ path: file.path, blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const, pending: true }] };
+  expect(refreshQueue([hidden], false, { ...data, entries: [entry, file] })).toEqual([hidden]);
+  expect(refreshQueue([hidden], false, { ...data, entries: [entry] })).toEqual([]);
+});
+
 describe('a file that is saved with a note', () => {
   const photo = { kind: 'file' as const, id: 'photo', name: 'Photo.png', path: 'Photo.png' }, listed = { ...data, entries: [entry, photo] };
   const shown: StoredAsset = { path: photo.path, blob: 'image', digest: image.sha256, size: 32, kind: 'image', file: photo.id };
@@ -923,7 +982,7 @@ describe('a file that is saved with a note', () => {
   });
 
   test('is checked again as soon as the server lists it again', () => {
-    const held = { ...holder, partial: true, assets: holder.assets.map(asset => ({ ...asset, pending: true })) };
+    const held = { ...holder, partial: false, assets: holder.assets.map(asset => ({ ...asset, pending: true })) };
     expect(refreshQueue([held], false, listed)).toEqual([held]);
     expect(refreshQueue([held], false, { ...data, entries: [entry] })).toEqual([]);
     expect(refreshQueue([holder], false, listed)).toEqual([]);
@@ -1029,6 +1088,270 @@ describe('a file that is saved with a note', () => {
     const { assets } = { assets: jest.mocked(putItem).mock.calls.at(-1)![3] };
     expect(assets).toEqual(stays ? [{ ...shown, pending: true }] : []);
     expect(refreshQueue([{ ...known, assets }], false, listed)).toHaveLength(Number(stays));
+  });
+});
+
+// A copy that shows the file of an older version, after the server did not give the new one.
+test.each([
+  ['refuses', [response({ error: 'Blob not found' }, 404)], false],
+  ['fails to give', [response({}, 500), ...healthy], true],
+  ['is too busy to give', [response({}, 503)], true],
+])('a new version that the server %s: the same list of versions brings its check again: %s', async (_, replies, again) => {
+  const old = { path: image.relPath, blob: 'older', digest: image.sha256, kind: 'image' as const, size: 32 };
+  jest.mocked(openSaved).mockResolvedValue(opened('old', 'older', image.sha256));
+  const previous = { ...first, assets: [old] };
+  const server = mockServer(response({ blobs: [image] }), ...replies, response({ direct: false }));
+  expect(await saveCopy(access(server), entry, server.signal, previous, note)).toBe(false);
+  const copy = { ...previous, assets: jest.mocked(putItem).mock.calls.at(-1)![3] };
+  expect(copy.assets[0]!.blob).toBe('older');
+  const same = mockServer(response({ blobs: [image] }));
+  expect(await behind(access(same), [copy], server.signal)).toEqual(again ? [copy] : []);
+  // Another version after that one is worth a check.
+  const next = mockServer(response({ blobs: [{ ...image, id: 'b'.repeat(image.id.length) }] }));
+  expect(await behind(access(next), [copy], server.signal)).toEqual([copy]);
+});
+// What a copy lacks comes back at a return or a pull, whatever kept it away at the last check.
+describe('a copy that lacks a file is checked again',()=>{
+ const photo={kind:'file' as const,id:'photo',name:'Photo.png',path:'Photo.png'};
+ const row={...image,docId:photo.id,relPath:photo.path};
+ const shown={path:photo.path,blob:image.id,digest:image.sha256,size:32,kind:'image' as const,file:photo.id};
+ const text={...note,content:'![[Photo.png]]'};
+ const holder={...first,assets:[{...shown,pending:true}],partial:true};
+ const catalog=(file=photo)=>({...data,entries:[entry,file]});
+ async function selected(copy:SavedItem,file=photo,blob=row){
+  const server=mockServer(response({blobs:[blob]})),data=catalog(file);
+  return refreshQueue([copy],true,data).length || (await behind({...access(server),data},[copy],server.signal)).length;
+ }
+ async function hidden(file=photo,previous:SavedItem|undefined=holder){
+  const server=mockServer(response({blobs:[{...row,relPath:file.path,status:'pending'}]}),response({direct:false}));
+  jest.mocked(savedItems).mockResolvedValue([previous]);
+  await saveCopy({...access(server),data:catalog(file)},entry,server.signal,previous,text);
+  return {...holder,assets:jest.mocked(putItem).mock.calls.at(-1)![3]};
+ }
+ test('a moved image that was on its way to the server is ready at its new path',async()=>{
+  const moved={...photo,path:'Trip/Photo.png'};
+  const copy=await hidden(moved);
+  expect(copy.assets[0]!.path).toBe(photo.path);
+  expect(await selected(copy,moved,{...row,relPath:moved.path})).toBe(1);
+ });
+ test('an image of a first copy was on its way to the server and is ready',async()=>{
+  const copy=await hidden(photo,first);
+  expect(copy.assets).toEqual([]);
+  expect(await selected(copy)).toBe(1);
+ });
+ test('an image that was hidden, shown, and hidden again is listed again',async()=>{
+  const old=await hidden();
+  expect(await selected(old)).toBe(1);
+  const server=mockServer(response({blobs:[row]}));
+  jest.spyOn(server.client,'download').mockResolvedValue('h');
+  expect(await saveCopy({...access(server),data:catalog()},entry,server.signal,old,text)).toBe(false);
+  jest.mocked(savedItems).mockResolvedValue([{...first,assets:[shown]}]);
+  await reconcileSaved(scope,'file',[],server.signal);
+  expect(setPending).toHaveBeenCalledWith(scope,'file',[photo.id]);
+  expect(await selected(holder)).toBe(1);
+ });
+ test('a refusal of its file came while the copy was stored',async()=>{
+  const server=mockServer(response({blobs:[row,{...image,id:'b',relPath:'attachments/b.png'}]}));
+  jest.spyOn(server.client,'download').mockResolvedValueOnce('h').mockImplementationOnce(async()=>{
+    await holdAccess(scope,photo,new ReaderError('missing'),server.signal);return 'b';
+  });
+  await saveCopy({...access(server),data:catalog()},entry,server.signal,undefined,{...text,content:text.content+' ![](../attachments/b.png)'});
+  const assets=jest.mocked(putItem).mock.calls.at(-1)![3];
+  expect(assets[0]!.pending).toBe(true);
+  expect(await selected({...holder,assets})).toBe(1);
+ });
+});
+test('a new version of a saved file that the server refuses does not bring the same check again and again',async()=>{
+ const file=data.entries[2]!;
+ const pdf={...first,entry:file,assets:[{path:file.path,blob:'old',digest:image.sha256,size:32,kind:'pdf' as const,file:file.id}]};
+ const manifest=response({blobs:[{...image,docId:file.id,relPath:file.path}]});
+ const server=mockServer(manifest,response({error:'Blob not found'},404),manifest);
+ await recheckSaved(access(server),[pdf],server.signal);
+ expect(revokeAsset).toHaveBeenCalledWith(scope,image.id);
+ expect(await behind(access(server),[pdf],server.signal)).toEqual([]);
+});
+test('a check that ends after the text was stored and before the files is made again',async()=>{
+ const a=mockServer(response({blobs:[image]}));
+ jest.spyOn(a.client,'download').mockResolvedValue('h');
+ await saveCopy(access(a),entry,a.signal,undefined,note);
+ const pending={...first,pending:true,assets:[{path:image.relPath,blob:image.id,digest:image.sha256,size:32,kind:'image' as const,pending:true}]};
+ const b=mockServer(response({blobs:[image]}));
+ jest.spyOn(b.client,'download').mockResolvedValue('h');
+ jest.mocked(putItem).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ReaderError('storage'));
+ await expect(saveCopy(access(b),entry,b.signal,pending,note)).rejects.toMatchObject({kind:'storage'});
+ expect(jest.mocked(putItem).mock.calls.at(-2)![7]).toBe(true);
+ const copy={...pending,pending:false,partial:true};
+ const c=mockServer(response({blobs:[image]}));
+ expect([...refreshQueue([copy],true,data),...await behind(access(c),[copy],c.signal)]).toHaveLength(1);
+});
+test('a script of a first copy of a page was on its way to the server and is ready',async()=>{
+ const html={...entry,id:'page38',path:'page.html'};
+ const file={kind:'file' as const,id:'script38',name:'a.js',path:'a.js'};
+ const catalog={...data,entries:[html,file]},row={...image,docId:file.id,relPath:file.path};
+ const a=mockServer(response({blobs:[{...row,status:'pending'}]}));
+ jest.mocked(savedItems).mockResolvedValue([]);
+ expect(await saveCopy({...access(a),data:catalog},html,a.signal,undefined,{...note,path:html.path,content:'<script src="a.js"></script>'})).toBe(true);
+ const copy={...first,entry:html,assets:jest.mocked(putItem).mock.calls.at(-1)![3],partial:true};
+ const b=mockServer(response({blobs:[row]}));
+ expect([...refreshQueue([copy],true,catalog),...await behind({...access(b),data:catalog},[copy],b.signal)]).toHaveLength(1);
+});
+
+// Whatever kept a file away from a copy, the copy is asked about again when the file can be there.
+describe('a copy that lacks a file is checked again, also',()=>{
+ const photo={kind:'file' as const,id:'photo39',name:'Photo.png',path:'Trip/Photo.png'};
+ const row={...image,docId:photo.id,relPath:photo.path};
+ const catalog={...data,entries:[...data.entries,photo]};
+ async function attempts(copy:SavedItem,entries=catalog,blob=row){
+  const server=mockServer(response({blobs:[blob]}));
+  return refreshQueue([copy],true,entries).length || (await behind({...access(server),data:entries},[copy],server.signal)).length;
+ }
+ test('the name of an image led nowhere at the first copy and leads to a file now',async()=>{
+  const server=mockServer();
+  const e={...entry,id:'wiki39'};
+  const before={...data,entries:[e]};
+  expect(await saveCopy({...access(server),data:before},e,server.signal,undefined,{...note,content:'![[Photo.png]]'})).toBe(true);
+  const copy={...first,entry:e,partial:true,assets:jest.mocked(putItem).mock.calls.at(-1)![3]};
+  expect(copy.assets).toEqual([]);
+  const after={...before,entries:[e,photo]};
+  expect([...embedded(e.path,'![[Photo.png]]',after.entries).paths]).toEqual([photo.path]);
+  expect(await attempts(copy,after)).toBe(1);
+ });
+ test('the first check after a start could not read the note',async()=>{
+  const copy={...first,entry:{...entry,id:'restart39'},partial:true};
+  const cat={...catalog,entries:[copy.entry,photo]};
+  const server=mockServer(response({},500),...healthy);
+  await recheckSaved({...access(server),data:cat},[copy],server.signal);
+  expect(server.requests).toHaveLength(3);
+  expect(putItem).not.toHaveBeenCalled();
+  expect(await attempts(copy,cat)).toBe(1);
+ });
+ test('the server deleted the old version before the new one was ready',async()=>{
+  const e={...entry,id:'gap39'};
+  const cat={...catalog,entries:[e,photo]};
+  const old={...first,entry:e,assets:[{path:photo.path,file:photo.id,blob:'old',size:32,digest:image.sha256,kind:'image' as const}]};
+  jest.mocked(savedItems).mockResolvedValue([old]);
+  const server=mockServer(response({blobs:[]}),response({error:'Blob not found'},404));
+  expect(await saveCopy({...access(server),data:cat},e,server.signal,old,{...note,content:'![[Photo.png]]'})).toBe(true);
+  expect(revokeAsset).toHaveBeenCalledWith(scope,'old');
+  const copy={...old,partial:true,assets:jest.mocked(putItem).mock.calls.at(-1)![3]};
+  expect(copy.assets).toEqual([]);
+  expect(await attempts(copy,cat)).toBe(1);
+ });
+});
+test('one list of versions that fails asks once whether the server is there, however many files the note has',async()=>{
+ const server=mockServer(response({},500),...Array(64).fill(healthy).flat());
+ const body=Array.from({length:64},(_,i)=>'![](../attachments/'+i+'.png)').join('\n\n');
+ await saveCopy(access(server),entry,server.signal,first,{...note,content:body});
+ expect(server.requests.filter(r=>r.url.includes('/health'))).toHaveLength(1);
+ expect(server.requests.length).toBe(3);
+});
+test.each(['integrity','limit'])('a file that could not be used is replaced by one that can (%s)',async kind=>{
+ const e={...entry,id:'bad39'+kind}, cat={...data,entries:[e]};
+ const a=mockServer(response({blobs:[kind==='limit'?{...image,size:129*1024*1024}:image]}),response({direct:true,url:'https://files.example.org/x'}),new ReaderError('integrity'));
+ expect(await saveCopy({...access(a),data:cat},e,a.signal,undefined,note)).toBe(true);
+ const copy={...first,entry:e,partial:true,assets:jest.mocked(putItem).mock.calls.at(-1)![3]};
+ expect(copy.assets).toEqual([]);
+ const b=mockServer(response({blobs:[{...image,id:'smaller'}]}));
+ expect([...refreshQueue([copy],true,cat),...await behind({...access(b),data:cat},[copy],b.signal)]).toHaveLength(1);
+});
+test('a version that the server refused is not looked for again until the server gives it, or after a new connection',async()=>{
+ const old={...first,assets:[{path:image.relPath,blob:'old',size:32,digest:image.sha256,kind:'image' as const}]};
+ const c=mockServer(response({blobs:[image]}),response({blobs:[image]}),response({blobs:[image]}));
+ await holdAccess(scope,entry,new ReaderError('denied',1000,false,image.id),c.signal);
+ expect(await behind(access(c),[old],c.signal)).toEqual([]);
+ expect(await behind(access(c),[old],new AbortController().signal)).toEqual([old]);
+ beginEntryCheck(c.signal).authorize({blob:image.id});
+ expect(await behind(access(c),[old],c.signal)).toEqual([old]);
+});
+test('a file of a page that the server deleted is replaced by a new one',async()=>{
+ const e={...entry,id:'html39',path:'index.html'};
+ const cat={...data,entries:[e]};
+ const old={...first,entry:e,assets:[{path:image.relPath,blob:'old',size:32,digest:image.sha256,kind:'asset' as const}]};
+ jest.mocked(savedItems).mockResolvedValue([old]);
+ const server=mockServer(response({blobs:[]}),response({error:'Blob not found'},404),response({blobs:[image]}));
+ await saveCopy({...access(server),data:cat},e,server.signal,old,{...note,path:e.path,content:'<img src="attachments/test.png">'});
+ const copy={...old,partial:true,assets:jest.mocked(putItem).mock.calls.at(-1)![3]};
+ expect(copy.assets).toEqual([]);
+ expect([...refreshQueue([copy],true,cat),...await behind({...access(server),data:cat},[copy],server.signal)]).toHaveLength(1);
+});
+
+// The server can stop a check at any point. What it stops must not be the same copies each time.
+describe('the check of many copies', () => {
+  const third = { ...first, entry: { ...entry, id: 'third', path: 'Third.md' } };
+  // The storage keeps what a check stored, and gives the latest first.
+  function store(saved: SavedItem[]) {
+    for (const [, item, , assets, checkedAt, partial] of jest.mocked(putItem).mock.calls) {
+      saved = saved.map(old => old.entry.id === item.id ? { ...old, assets, checkedAt, partial, pending: false } : old);
+    }
+    return saved.sort((a, b) => b.checkedAt - a.checkedAt);
+  }
+
+  // Each round the server gives some notes and then counts too many requests, or one note never gets an answer.
+  async function rounds(saved: SavedItem[], count: number, allowed: number, never?: string, broken: string[] = []) {
+    const next = { ...data, entries: saved.map(item => item.entry) }, { client } = mockServer();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    const done: string[][] = [];
+    for (let round = 1; round <= count; round++) {
+      let clock = round * 1000;
+      now.mockImplementation(() => clock++);
+      const answered: string[] = [];
+      jest.spyOn(client, 'snapshot').mockImplementation(async (_, [id]) => {
+        if (answered.length === allowed || id === never) throw new ReaderError('busy', Infinity);
+        answered.push(id!);
+        if (broken.includes(id!)) throw new ReaderError('invalid');
+        const server = mockServer(response(snapshot), response(page(update('![[missing.png]]'), next.entries.find(item => item.id === id)!)));
+        jest.spyOn(client, 'page').mockImplementation((...args) => server.client.page(...args));
+        return server.client.snapshot(next.vault.id, [id!], server.signal);
+      });
+      jest.mocked(putItem).mockClear();
+      const { signal } = mockServer();
+      await recheckSaved({ scope, client, data: next, offline: false }, refreshQueue(saved, true, next), signal).catch(() => {});
+      saved = store(saved);
+      done.push(answered);
+    }
+    now.mockRestore();
+    return { done, saved };
+  }
+  const lacking = [{ ...first, partial: true, checkedAt: 3 }, { ...second, partial: true, checkedAt: 2 }];
+
+  test('starts with the hidden copy, before those that lack a file for good', async () => {
+    const { done, saved } = await rounds([...lacking, { ...third, pending: true, checkedAt: 9 }], 1, 1);
+    expect(done).toEqual([[third.entry.id]]);
+    expect(saved.some(item => item.pending)).toBe(false);
+  });
+
+  test.each([[2, 1], [3, 1], [3, 2]])('reaches each of %i copies when the server allows %i a time', async (count, allowed) => {
+    const { done } = await rounds([...lacking, { ...third, partial: true, checkedAt: 1 }].slice(0, count), 6, allowed);
+    const seen = done.flat();
+    for (const item of [first, second, third].slice(0, count)) {
+      expect(seen.filter(id => id === item.entry.id).length).toBeGreaterThanOrEqual(Math.floor(6 * allowed / count));
+    }
+  });
+
+  test('is not held up by copies whose answers cannot be used', async () => {
+    const { done } = await rounds([...lacking, { ...third, partial: true, checkedAt: 1 }], 2, 2, undefined, [third.entry.id, second.entry.id]);
+    expect(done).toEqual([[third.entry.id, second.entry.id], [entry.id, third.entry.id]]);
+  });
+
+  test('is not held up by a copy that never gets an answer', async () => {
+    const { done } = await rounds([...lacking, { ...third, pending: true }], 6, 5, third.entry.id);
+    expect(done.filter(ids => ids.includes(entry.id) && ids.includes(second.entry.id)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  test.each([['too many requests', 429], ['a server that is busy', 503]])('ends at the list of versions, which every file needs (%s)', async (_, status) => {
+    const files = Array.from({ length: 5 }, (_, i) => ({ ...data.entries[2]!, id: 'doc' + i, path: i + '.pdf' }));
+    const server = mockServer(...files.map(() => response({}, status)));
+    const items = files.map(entry => ({ ...first, entry, pending: true }));
+    await expect(recheckSaved({ ...access(server), data: { ...data, entries: files } }, items, server.signal)).rejects.toMatchObject({ kind: 'busy' });
+    expect(server.requests).toHaveLength(1);
+  });
+
+  test('asks for no more files of a note after the server counted too many requests', async () => {
+    const images = Array.from({ length: 5 }, (_, i) => ({ ...image, id: 'b' + i, relPath: `attachments/${i}.png` }));
+    const server = mockServer(response({ blobs: images }), response({}, 429));
+    const body = images.map(({ relPath }) => `![](../${relPath})`).join('\n\n');
+    expect(await saveCopy(access(server), entry, server.signal, undefined, { ...note, content: body })).toBe(true);
+    expect(server.requests).toHaveLength(2);
   });
 });
 

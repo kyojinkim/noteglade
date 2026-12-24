@@ -3,7 +3,7 @@ import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
-import { active, check, closing, problem, ReaderError, refusing, type Client } from '../server/client';
+import { active, check, closing, limited, problem, ReaderError, refusing, type Client } from '../server/client';
 import { answers, PATIENCE, type Session } from '../server/session';
 import { beginEntryCheck, closeVaults, denyAsset, denyVault, holdAccess, knownDocuments, reconcileSaved, suspendAccount, suspendVault, versionKeys } from './access';
 import {
@@ -57,12 +57,16 @@ export async function loadCatalog(session: Session, vault: Vault, signal: AbortS
     active(signal);
     return known ? { ...data, home: data.entries.find(entry => entry.kind === 'note' && entry.id === known) } : data;
   } catch (error) {
-    const reason = problem(error);
-    if (!signal.aborted && refusing(reason)) {
-      await Promise.all([reason.confirmed && denyVault(scope, signal), suspendVault(scope, reason.message)]);
-    }
+    await refusedVault(scope, error, signal);
     throw error;
   }
+}
+
+// The refusal of a list is that of its vault: its copies wait for the next check, or go with the membership.
+async function refusedVault(scope: Scope, error: unknown, signal: AbortSignal) {
+  const reason = problem(error);
+  if (signal.aborted || !refusing(reason)) return;
+  await Promise.all([reason.confirmed && denyVault(scope, signal), suspendVault(scope, reason.message)]);
 }
 
 export interface Access {
@@ -317,7 +321,9 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
   if (entry.kind === 'file' && current && 'blob' in current && current.path === entry.path) {
     guard.require(current);
     // The viewer discards its file when it closes. The storage works in order, so nothing may come before this.
-    await Promise.all([putItem(scope, entry, null, [current], Date.now(), false, true), rememberVault(scope, data.vault.name)]);
+    // The name of the vault is also stored at every check of it, so the copy counts without it.
+    const [stored] = await Promise.allSettled([putItem(scope, entry, null, [current], Date.now(), false, true), rememberVault(scope, data.vault.name)]);
+    if (stored.status === 'rejected') throw stored.reason;
     return false;
   }
   try {
@@ -351,6 +357,9 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
     let manifest: Promise<Rows> | undefined;
     // The list can have lacked the file before. That hides a version and does not refuse it.
     const decided = new Set<StoredAsset>();
+    // One list of versions that fails says the same for every file, so the server is asked once whether it is there.
+    const asked = new Map<ReaderError, Promise<void>>();
+    let full: ReaderError | undefined;
     const refused = ({ blob }: StoredAsset) => !guard.available({ blob });
     const stillGiven = async (asset: StoredAsset) => !refused(asset) && !await checkMissing(access, asset, signal);
     async function add(asset: Asset) {
@@ -365,11 +374,13 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
     for (const path of deps.paths) {
       guard.require();
       try {
+        if (full) throw full;
         manifest ??= listing(client, 'blobs', scope.vault, signal);
         await add(await authorizedAsset(access, { path }, signal, deps.html, manifest, remaining));
       } catch (error) {
         const reason = problem(error);
         if (closing(reason) || ['session', 'cancelled', 'storage'].includes(reason.kind)) throw error;
+        if (limited(reason)) full = reason;
         // The file can have moved since. Another one that took its path is not a new version of it.
         const old = previous && assetOf(previous.assets, settle({ path }, data.entries));
         if (old) decided.add(old);
@@ -380,7 +391,8 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
         if (previous && !previous.pending && (lost || !refusing(reason))) {
           // Without a server the last copy stays whole. Otherwise the new text
           // is stored, with the attachment as it was saved before.
-          await present(access, reason, signal);
+          if (!asked.has(reason)) asked.set(reason, present(access, reason, signal));
+          await asked.get(reason);
           const kept = usable && !old.pending && old.size <= remaining && standsIn(old, { path }, data.entries) ? await openSaved(scope, previous.entry, old.path).catch(error => {
             // A full disk says nothing about the file, so the copy stays as it is.
             if (problem(error).kind === 'storage') throw error;
@@ -415,16 +427,73 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
 }
 
 // An edited or moved document keeps its last copy until the new one is stored.
-// An unchanged legacy copy can need new attachments without losing access
-// to its saved text. Respect the vault's download preference for this repair.
+// A copy that lacks something is asked about again, whatever kept it away at the last check: the file can have come
+// to the server since, in another version or at another place. Nothing remembers a check to spare the next one,
+// because a wrong note of that kind costs the reader a file. A vault that downloads nothing by itself only gets the
+// check of what its copies hide. An unchanged legacy copy can need new attachments without losing access to its
+// saved text.
 export function refreshQueue(items: SavedItem[], allowed: boolean, data: Catalog) {
   const live = new Map(data.entries.map(entry => [entry.kind + ':' + entry.id, entry]));
   // The server lists a file again that a note keeps, or it is there again after a damaged answer.
-  const back = ({ pending, file }: StoredAsset) => pending && live.has('file:' + file);
-  return items.filter(({ pending, entry, assets }) => {
+  // A copy from an older version of the app does not say which file it is, so its path stands for it.
+  const files = new Set(data.entries.filter(entry => entry.kind === 'file').map(entry => entry.path));
+  // Another file can also have taken the path of the one that is gone. The text still names that path.
+  const back = ({ pending, file, path }: StoredAsset) => pending && ((!!file && live.has('file:' + file)) || files.has(path));
+  return items.filter(({ pending, partial, entry, assets }) => {
     const { path, updatedAt } = live.get(entry.kind + ':' + entry.id) ?? {};
-    return pending || assets.some(back) || (allowed && entry.longNoteAssets === false) || path !== entry.path || updatedAt !== entry.updatedAt;
+    const lacking = partial && (allowed || assets.some(asset => asset.pending));
+    const again = lacking || (allowed && entry.longNoteAssets === false);
+    return pending || assets.some(back) || again || path !== entry.path || updatedAt !== entry.updatedAt;
   });
+}
+
+// The date of a file stays when its content is replaced, so only the list of versions tells that a copy is behind.
+// A file that is not listed for the moment is not behind. Without an answer, the next check asks again.
+export async function behind({ client, data, scope }: Access, items: SavedItem[], signal: AbortSignal) {
+  const kept = items.filter(item => item.assets.some(asset => !asset.pending));
+  if (!kept.length) return [];
+  const rows = await listing(client, 'blobs', scope.vault, signal).catch(async error => {
+    // Only what closes the vault or the session counts here. The caller ends them as after its own lists.
+    const reason = problem(error);
+    if (signal.aborted || (reason.kind !== 'session' && !closing(reason))) return undefined;
+    await refusedVault(scope, error, signal);
+    throw error;
+  });
+  if (!rows) return [];
+  const guard = beginEntryCheck(signal);
+  const listed = ({ path, kind }: StoredAsset) => {
+    try { return resolveBlob(data, path, rows, kind === 'asset').blob; } catch { return undefined; }
+  };
+  return kept.filter(item => item.assets.some(asset => {
+    const now = asset.pending ? undefined : listed(asset);
+    // The server refused that version already, and the copy keeps the one before it.
+    return now !== undefined && now !== asset.blob && guard.available({ blob: now });
+  }));
+}
+
+// When the server was last asked about a copy without storing it, in this session. This only sets the order, and
+// never leaves a copy out.
+const tried = new WeakMap<Client, Map<string, number>>();
+
+// The server can stop a check before its end. So the copy that waits longest comes first, and goes behind the others
+// once it got its answer, whatever that was. A copy at which the check stops keeps its place, because others used up
+// what the server allows. Only the first one of a check cannot blame others, and must not hold them up again.
+// A hidden copy cannot be read until its check, so it does not wait for the readable ones.
+function inTurn({ client, scope }: Access, items: readonly SavedItem[]) {
+  const times = tried.get(client) ?? new Map<string, number>();
+  tried.set(client, times);
+  const id = ({ entry }: SavedItem) => [scope.vault, entry.kind, entry.id].join('\n');
+  const since = (item: SavedItem) => times.get(id(item)) ?? (item.pending ? 0 : item.checkedAt);
+  let begun = false;
+  return {
+    queue: [...items].sort((a, b) => since(a) - since(b)),
+    answered(item: SavedItem, stored = false) {
+      begun = true;
+      if (stored) times.delete(id(item));
+      else times.set(id(item), Date.now());
+    },
+    stopped(item: SavedItem) { if (!begun) times.set(id(item), Date.now()); },
+  };
 }
 
 export async function recheckSaved(access: Access, items: SavedItem[], signal: AbortSignal, priority?: Entry,
@@ -432,18 +501,25 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
   check(!access.offline, 'offline');
   const first = (item: SavedItem) => Number(item.entry.kind === priority?.kind && item.entry.id === priority.id);
   const rows = new Map(access.data.entries.map(e => [e.kind + ':' + e.id, e]));
-  for (const item of [...items].sort((a, b) => first(b) - first(a))) {
+  const turn = inTurn(access, items);
+  for (const item of turn.queue.sort((a, b) => first(b) - first(a))) {
     active(signal);
     const entry = rows.get(item.entry.kind + ':' + item.entry.id);
+    // Whether the server is now asked for the file itself.
+    let file = false;
     try {
       if (!entry) {
         const previous = item.entry.kind === 'file' && item.assets[0];
-        if (previous && await checkMissing(access, previous, signal)) await changed?.();
+        if (!previous) continue;
+        const gone = await checkMissing(access, previous, signal);
+        turn.answered(item);
+        if (gone) await changed?.();
         continue;
       }
       // This is the access check, so a document that the server gives again is no longer held.
       if (entry.kind === 'file') {
-        const asset = await authorizedAsset(access, targetOf(entry), signal);
+        const manifest = listing(access.client, 'blobs', access.scope.vault, signal).then(rows => { file = true; return rows; });
+        const asset = await authorizedAsset(access, targetOf(entry), signal, false, manifest);
         try { await saveCopy(access, entry, signal, item, asset); }
         finally { await discard(asset.handle); }
       } else {
@@ -461,15 +537,18 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     catch (error) {
       active(signal);
       const reason = problem(error);
+      turn.stopped(item);
       // An open document and its preview follow this hold.
       await holdAccess(access.scope, item.entry, reason, signal);
       // A busy file host concerns one file. A busy server concerns every document.
-      if (closing(reason) || reason.kind === 'session' || (reason.kind === 'busy' && entry?.kind !== 'file')) throw error;
+      if (closing(reason) || reason.kind === 'session' || (reason.kind === 'busy' && (!file || limited(reason)))) throw error;
       // One document that fails must not keep the others from their check, unless the server is gone.
       await present(access, reason, signal);
+      turn.answered(item);
       if (refusing(reason) || reason.kind === 'unlisted' || reason.kind === 'pending') await changed?.();
       continue;
     }
+    turn.answered(item, true);
     active(signal);
     await changed?.();
   }

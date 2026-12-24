@@ -241,6 +241,39 @@ test.each(['browse', 'gallery'] as const)('%s pull keeps rows until the replacem
   expect(names(tab)).toEqual(['Updated']);
 });
 
+test.each([['another', 'new', 1], ['the same', 'old', 0]] as const)(
+  'a pull finds a file that has %s version at its path, although its date did not change', async (_, listed, saves) => {
+  const file = data.entries[2]!, digest = 'a'.repeat(64);
+  const copy: SavedItem = { entry: file, checkedAt: 1, bytes: 9, partial: false, pending: false,
+    assets: [{ path: file.path, blob: 'old', digest, size: 9, kind: 'pdf', file: file.id }] };
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  jest.mocked(putItem).mockClear();
+  const asked: string[] = [];
+  const client = new Client(base, async ({ url }) => {
+    const route = url.slice(base.length).split('?')[0]!;
+    asked.push(route);
+    switch (route) {
+      case '/api/folders': return response({ folders: [{ path: 'Journée', id: 'folder' }] });
+      case '/api/notes': return response({ notes: [] });
+      case '/api/files': return response({ files: [{ id: file.id, path: file.path }] });
+      case '/api/vaults/personal/blobs': return response({ blobs: [{ id: listed, docId: file.id, sha256: digest, size: 9, relPath: file.path }] });
+      case '/api/blobs/new/url': return response({ direct: false });
+      case '/api/blobs/new': return { ...response(''), handle: 'fresh' };
+      default: throw new Error('Unexpected request ' + route);
+    }
+  }, 'test-token');
+  await render(<Documents {...common} session={{ ...session(mockServer()), client }} />);
+  await unavailable();
+  await go('browse');
+  expect(asked).toEqual([]);
+  await vault('browse', 'refresh', 'pull');
+  await waitFor(() => expect(tabs().refreshDone).toBe('pull'));
+  await waitFor(() => expect(putItem).toHaveBeenCalledTimes(saves));
+  if (saves) expect(jest.mocked(putItem).mock.calls[0]![3]).toEqual([expect.objectContaining({ blob: 'new', handle: 'fresh' })]);
+  expect(asked.filter(route => route === '/api/vaults/personal/blobs')).toHaveLength(1 + saves);
+  jest.mocked(savedItems).mockResolvedValue([]);
+});
+
 test('a temporary pull failure keeps the gallery and reports the error', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const api = mockServer(response({}, 503), response({ notes: [] }), response({ files: [] }));

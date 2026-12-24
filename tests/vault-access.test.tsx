@@ -33,6 +33,8 @@ beforeEach(() => {
     if (cmd.op !== 'vaultIds' && cmd.vault !== data.vault.id) throw new Error('Unexpected vault');
     switch (cmd.op) {
       case 'items': return JSON.stringify(saved);
+      // A copy from an older version of the app is looked through once. This one has no images.
+      case 'auditRead': return JSON.stringify({ content: '' });
       case 'vaultIds': return JSON.stringify([data.vault.id]);
       case 'clearVault': saved = []; break;
       case 'pending':
@@ -323,9 +325,12 @@ test('a note that is gone stays closed offline when the disk is too full to stor
 
 test('a full disk hides only the document that is gone, not the whole vault', async () => {
   const other = data.entries[1]!;
+  // A full disk cannot look through a copy of an older version of the app. Such a copy then counts as one that
+  // lacks something, so its note is read again: at the start, and after the pull.
   saved = [pin, { ...pin, entry: other }];
   fillDisk();
-  const api = mockServer(response({ folders: [] }), response({ notes: [{ id: entry.id, rel_path: entry.path }] }), response({ files: [] }));
+  const text = [response(snapshot), response(page(update('# Text')))];
+  const api = mockServer(...text, response(snapshot), response(page(update('# Text'), other)), response({ folders: [] }), response({ notes: [{ id: entry.id, rel_path: entry.path }] }), response({ files: [] }), ...text);
   await render(<Documents {...common} session={session(api)} />);
   await homeless();
   await go('browse');

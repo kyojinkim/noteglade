@@ -45,6 +45,9 @@ export function passing(error: ReaderError) {
     ['network', 'timeout', 'busy', 'redirect', 'invalid', 'incompatible'].includes(error.kind));
 }
 
+// The server counts too many requests, whatever they ask for. Each further one gets the same answer.
+export const limited = ({ kind, retryMs }: ReaderError) => kind === 'busy' && retryMs === Infinity;
+
 // This app cannot use what it got. Asking again brings the same.
 export function unusable({ kind }: ReaderError) {
   return kind === 'limit' || kind === 'integrity' || kind === 'media';

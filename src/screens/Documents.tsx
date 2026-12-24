@@ -14,7 +14,7 @@ import {
 } from '../storage/secrets';
 import { CopyContext, useCopies } from '../storage/Copies';
 import { beginEntryCheck, shownBy, versionKeys, watchHolds, watchVault } from '../storage/access';
-import { loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
+import { behind, loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
 import { rememberVault, savedItems, type SavedItem, type StoredAsset } from '../storage/library';
 import { useRecent } from '../storage/useRecent';
 import { preview as summary } from '../viewers/blocks';
@@ -145,15 +145,27 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   // The closing reader clears its trail right after this.
   useLayoutEffect(() => keepTrail(), [client, offline]);
 
+  // What can be read without the server. Asked also later, when the list of copies can be another one.
+  const copied = useRef(items);
+  useLayoutEffect(() => { copied.current = items; }, [items]);
+  const kept = () => new Set(copied.current.filter(item => !item.pending).map(item => keyOf(item.entry)));
+  // Every open document has a copy, and there is one at all.
+  const covered = () => kept().size > 0 && trail.current.every(item => kept().has(keyOf(item.entry)));
+  const reading = () => {
+    const open = trail.current.at(-1);
+    return !open || kept().has(keyOf(open.entry));
+  };
   // One failed request does not mean that the server is gone. Ask it before
   // leaving the vault.
   const asking = useRef(false);
-  async function doubt() {
+  // `still`: asked once more after the answer, because the user can open another document while it comes. The
+  // one that is read then needs a copy, or it would close.
+  async function doubt(still = reading) {
     if (asking.current || !unreachable) return;
     asking.current = true;
     const { signal } = lease.controller;
     try {
-      if (!await answers(client, signal)) unreachable();
+      if (!await answers(client, signal) && still()) unreachable();
     } catch {
       // Baalda is there, but the session is over.
       if (!signal.aborted) expired();
@@ -227,7 +239,11 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       setPreviews(items => new Map([...items].filter(([key]) => live.has(key))));
       setData(next);
       const vault = initial.vault.id, { checked } = session;
-      const pending = checked && !checked.has(vault) ? saved : refreshQueue(saved, allowed, next);
+      const every = checked && !checked.has(vault), queue = every ? saved : refreshQueue(saved, allowed, next);
+      const rest = saved.filter(item => !queue.includes(item));
+      const late = every ? [] : await behind({ data: next, client, scope, offline }, rest, signal);
+      if (signal.aborted) return;
+      const pending = saved.filter(item => queue.includes(item) || late.includes(item));
       if (pending.length) await recheckSaved({ data: next, client, scope, offline }, pending, signal, undefined, async () => {
         const updated = await savedItems(scope);
         if (!signal.aborted) setItems(updated);
@@ -239,6 +255,9 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       if (reason.kind === 'session') expired();
       else if (passing(reason)) {
         if (manual) Alert.alert('Couldn’t refresh', reason.message);
+        // Without the server the saved copies are what is left to read. An open
+        // document without a copy stays, because the change would close it.
+        if (covered()) void doubt(covered);
       } else {
         denied();
         setError(reason.message);
@@ -290,7 +309,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
           setFull(false);
         }
         setSyncing(false);
-        if (resuming.current && (Platform.OS !== 'android' || !pendingPlace.current)) {
+        if (resuming.current && !pendingPlace.current) {
           pendingPlace.current = takePlace(credentials, initial.vault.id).catch(() => undefined);
         }
         const list = !offline && again ? loadCatalog(session, initial.vault, signal) : Promise.resolve(initial);
