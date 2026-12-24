@@ -48,11 +48,12 @@ export async function loadCatalog(session: Session, vault: Vault, signal: AbortS
   const scope = scopeFor(session.credentials, vault);
   if (session.offline) return localCatalog(vault, await savedItems(scope));
   try {
-    const data = await catalog(session.client, vault, signal, async (kind, entries) => {
+    const { homeKnown, ...data } = await catalog(session.client, vault, signal, async (kind, entries) => {
       if (kind !== 'folder') await reconcileSaved(scope, kind, entries, signal);
     }, kind => knownDocuments(scope, kind));
     // A vault that was chosen from the saved ones does not name its organization, so its Home was not asked for.
-    const known = vault.org ? undefined : await lastVaultHome(session.credentials, vault.id).catch(() => undefined);
+    // Then, and when no answer came about it, the Home stays the one that this phone remembers.
+    const known = homeKnown ? undefined : await lastVaultHome(session.credentials, vault.id).catch(() => undefined);
     active(signal);
     return known ? { ...data, home: data.entries.find(entry => entry.kind === 'note' && entry.id === known) } : data;
   } catch (error) {

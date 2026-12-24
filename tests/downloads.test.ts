@@ -707,6 +707,30 @@ test.each([
   expect(listed.entries.find(item => item.id === entry.id)?.path).toBe(found ? 'A/Plan.md' : undefined);
 });
 
+test('a second reading in one answer is the whole list', async () => {
+  jest.mocked(savedItems).mockResolvedValue([first, second]);
+  const row = (id: string, path: string) => ({ id, rel_path: path }), other = row(second.entry.id, 'B/Other.md');
+  // The first document is gone. The other one is removed before the second reading, which fits in one answer.
+  const { client, signal } = mockServer(response({ folders: [] }), response({ notes: [other, row('a', 'M/0999.md')], nextAfter: 'M/0999.md' }),
+    response({ files: [] }), response({ notes: [row('z', 'Z/Last.md')] }), response({ notes: [row('a', 'M/0999.md'), row('z', 'Z/Last.md')] }));
+  const listed = await loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal);
+  expect(listed.entries.map(item => item.id).sort()).toEqual(['a', 'z']);
+});
+
+test.each([
+  ['is gone', false], ['moved while the second list was read', true],
+])('a document that only the first of two lists in several pages holds gets a third reading (%s)', async (_, found) => {
+  jest.mocked(savedItems).mockResolvedValue([first, second]);
+  const row = (id: string, path: string) => ({ id, rel_path: path }), other = row(second.entry.id, 'B/Other.md');
+  const pages = (start: object[]) => [response({ notes: [...start, row('a', 'M/0999.md')], nextAfter: 'M/0999.md' }), response({ notes: [row('z', 'Z/Last.md')] })];
+  // The first document is gone, so the list is read again. The second reading lacks the other one.
+  const [one, two] = pages([other]);
+  const { client, signal, requests } = mockServer(response({ folders: [] }), one!, response({ files: [] }), two!, ...pages([]), ...pages(found ? [other] : []));
+  const listed = await loadCatalog({ credentials, client, server: { base, features: [] } }, data.vault, signal);
+  expect(requests).toHaveLength(8);
+  expect(listed.entries.map(item => item.id).sort()).toEqual(found ? ['a', second.entry.id, 'z'].sort() : ['a', 'z']);
+});
+
 test('a vault that was chosen from the saved ones keeps the Home that this phone knows', async () => {
   jest.mocked(savedItems).mockResolvedValue([]);
   jest.mocked(lastVaultHome).mockResolvedValue(entry.id);
@@ -717,7 +741,13 @@ test('a vault that was chosen from the saved ones keeps the Home that this phone
   };
   expect((await load(data.vault)).home?.id).toBe(entry.id);
   // The server says that there is none.
-  expect((await load({ ...data.vault, org: 'org' }, response({ settings: {} }))).home).toBeUndefined();
+  const org = { ...data.vault, org: 'org' };
+  expect((await load(org, response({ settings: {} }))).home).toBeUndefined();
+  // A proxy answers in its place, or the server does not know the request. That says nothing about the Home.
+  for (const answer of [response('<html>Blocked</html>', 403), response({ error: 'Not found' }, 404)]) {
+    expect((await load(org, answer)).home?.id).toBe(entry.id);
+  }
+  expect(await load(org, response({ settings: {} }))).not.toHaveProperty('homeKnown');
 });
 
 test('a file from the viewer is stored before anything else, because the viewer discards it when it closes', async () => {

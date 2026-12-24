@@ -11,7 +11,8 @@ export interface Catalog { vault: Vault; entries: Entry[]; home?: Entry }
 type Known = () => Iterable<string> | Promise<Iterable<string>>;
 
 // A list in several pages is no snapshot: a document that moves between two requests can be in none of them.
-// So when it lacks a known document, a second reading decides. A document counts as listed if either one holds it.
+// So when it lacks a known document, a second reading decides. A document is gone when two readings in a row
+// lack it: what only the first one held gets a third reading, and that is the last one.
 export async function listing(client: Client, name: Listing, vault: string | undefined, signal: AbortSignal, known?: Known) {
   const first = await read(client, name, vault, signal);
   if (!first.paged || !known) return first.rows;
@@ -19,7 +20,13 @@ export async function listing(client: Client, name: Listing, vault: string | und
   const expected = await Promise.resolve().then(known).catch(() => undefined);
   if (expected && [...expected].every(id => first.ids.has(id))) return first.rows;
   const again = await read(client, name, vault, signal);
-  return [...again.rows, ...first.rows.filter(row => !again.ids.has(row.id as string))];
+  // One answer holds the whole list, so what it lacks is gone.
+  if (!again.paged) return again.rows;
+  const within = (earlier: typeof first, later: typeof first) =>
+    [...later.rows, ...earlier.rows.filter(row => !later.ids.has(row.id as string))];
+  if (first.rows.every(row => again.ids.has(row.id as string))) return again.rows;
+  const last = await read(client, name, vault, signal);
+  return last.paged ? within(again, last) : last.rows;
 }
 
 async function read(client: Client, name: Listing, vault: string | undefined, signal: AbortSignal) {
@@ -112,7 +119,7 @@ async function together<T extends unknown[]>(...lists: { [K in keyof T]: Promise
 type Listed = (kind: Entry['kind'], entries: Entry[]) => Promise<void>;
 
 export async function catalog(client: Client, vault: Vault, signal: AbortSignal, listed?: Listed,
-  known?: (kind: Entry['kind']) => ReturnType<Known>): Promise<Catalog> {
+  known?: (kind: Entry['kind']) => ReturnType<Known>): Promise<Catalog & { homeKnown: boolean }> {
   async function list(kind: Entry['kind'], name: Listing) {
     const entries = (await listing(client, name, vault.id, signal, known && (() => known(kind)))).map(row => entry(kind, row));
     await listed?.(kind, entries);
@@ -122,11 +129,13 @@ export async function catalog(client: Client, vault: Vault, signal: AbortSignal,
     list('folder', 'folders'),
     list('note', 'notes'),
     list('file', 'files'),
-    vault.org ? client.home(vault.org, signal).catch(error => {
-      if (['missing', 'denied'].includes(problem(error).kind)) return undefined;
-      throw error;
+    // Without an answer of Baalda the Home is not known. A proxy that answers in its place says nothing about it.
+    vault.org ? client.home(vault.org, signal).then(id => ({ id }), error => {
+      const reason = problem(error);
+      if (!['missing', 'denied'].includes(reason.kind)) throw error;
+      return reason.foreign ? undefined : { id: undefined };
     }) : Promise.resolve(undefined),
   );
   const entries = [...folders, ...notes, ...files];
-  return { vault, entries, home: entries.find(e => e.kind === 'note' && e.id === home) };
+  return { vault, entries, home: entries.find(e => e.kind === 'note' && e.id === home?.id), homeKnown: !!home };
 }

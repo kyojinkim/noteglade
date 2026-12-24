@@ -117,6 +117,13 @@ describe('text inside documents', () => {
     expect(refused).not.toHaveBeenCalled();
   });
 
+  test('asks once when a proxy answers in place of the server', async () => {
+    const notes = Array.from({ length: 40 }, (_, i) => note('n' + i, i + '.md'));
+    const s = mockServer(...notes.map(() => response('<html>Not found</html>', 404)));
+    await expect(scanNotes(s.client, vault(...notes), notes, 'bistrós', s.signal)).rejects.toMatchObject({ kind: 'missing', foreign: true });
+    expect(s.requests).toHaveLength(1);
+  });
+
   test('stops instead of retrying note by note when none can be read', async () => {
     const other = note('gone', 'gone.md');
     const none = response({ ...snapshot, docs: 0 });

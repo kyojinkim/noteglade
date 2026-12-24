@@ -52,7 +52,8 @@ async function load(client: Client, data: Catalog, notes: Entry[], signal: Abort
   } catch (error) {
     // One oversized, damaged or deleted note must not hide matches in the others.
     const reason = problem(error), [only] = notes;
-    if (signal.aborted || !['limit', 'invalid', 'missing'].includes(reason.kind)) throw error;
+    // The answer of a proxy says nothing about any note, so reading them one by one brings it again each time.
+    if (signal.aborted || reason.foreign || !['limit', 'invalid', 'missing'].includes(reason.kind)) throw error;
     if (only && notes.length === 1) {
       if (refusing(reason)) refused?.(only, reason);
       return new Map([[only, undefined]]);
