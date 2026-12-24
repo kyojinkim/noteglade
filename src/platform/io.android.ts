@@ -29,7 +29,7 @@ export const transfer: Transport = async (request, signal) => {
   } catch (error) {
     active(signal);
     const code = (error as { code?: string }).code;
-    throw new ReaderError(code === 'INTEGRITY' ? 'integrity' : code === 'LIMIT' ? 'limit' : 'network');
+    throw new ReaderError(code === 'INTEGRITY' ? 'integrity' : code === 'LIMIT' ? 'limit' : code === 'MEDIA' ? 'media' : 'network');
   } finally {
     signal.removeEventListener('abort', cancel);
     cancel();

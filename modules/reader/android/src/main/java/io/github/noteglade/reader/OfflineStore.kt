@@ -52,9 +52,16 @@ internal object OfflineStore {
       "remember" -> vaults.put(id, vault.put("name", c.getString("name")))
       "clearVault" -> vaults.remove(id)
       "pendingAccount" -> vaults.objects().forEach { v -> v.getJSONObject("items").objects().forEach(::pending) }
-      "pending" -> if (entry == null) items.objects().forEach(::pending) else previous?.let(::pending)
-      "pendingNotes" -> c.getJSONArray("noteIds").let { ids ->
-        for (i in 0 until ids.length()) items.optJSONObject("note:" + ids.getString(i))?.let(::pending)
+      "pending" -> if (!c.has("ids")) items.objects().forEach(::pending) else {
+        val kind = c.getString("kind")
+        val ids = c.getJSONArray("ids").let { list -> (0 until list.length()).mapTo(mutableSetOf()) { list.getString(it) } }
+        ids.forEach { items.optJSONObject("$kind:$it")?.let(::pending) }
+        // A note that shows one of these files keeps a version of it too.
+        if (kind == "file") for (item in items.objects()) {
+          val shown = item.assets().filter { it.optString("file") in ids }
+          shown.forEach { it.put("pending", true) }
+          if (shown.isNotEmpty()) item.put("partial", true)
+        }
       }
       "items" -> return JSONArray(items.objects().filter { it.optBoolean("pinned") }.sortedByDescending { it.getLong("checkedAt") }).toString()
       "dashboards" -> return JSONArray(approvals.objects().map { JSONObject().put("id", it.getString("id")).put("path", it.getString("path")) }).toString()
@@ -88,14 +95,23 @@ internal object OfflineStore {
               (c.getString("kind") == "asset" && it.getString("kind") == "image" && it.getLong("size") <= 8388608))
         }
         if (op == "hasAsset") return (found != null && files.blob(found.getString("digest")).exists()).toString()
-        return files.export(found ?: failure("MISSING"))
+        if (found == null) failure("MISSING")
+        // Version 0.0.1 also kept files that cannot be shown. The download that follows says so.
+        val kind = c.getString("kind")
+        val file = files.blob(found.getString("digest"))
+        if (kind != "asset" && file.exists() && !opens(file, kind)) failure("MISSING")
+        return JSONObject.quote(files.export(found))
       }
       "read", "open" -> {
         val item = previous?.takeIf { it.visible() && it.entry().getString("path") == entry?.getString("path") } ?: failure("MISSING")
         if (op == "read") return JSONObject().put("content", files.body(item)).put("path", item.entry().getString("path"))
-          .put("checkedAt", item.getLong("checkedAt")).toString()
-        return files.export(item.assets().firstOrNull { !it.optBoolean("pending") && it.getString("path") == c.getString("path") }
-          ?: failure("MISSING"))
+          .put("checkedAt", item.getLong("checkedAt"))
+          // The app reads these together with the text, because a newer copy can follow.
+          .put("assets", JSONArray(item.assets().filter { !it.optBoolean("old") })).putOpt("wiki", item.entry().opt("wiki")).toString()
+        val asset = item.assets().firstOrNull { !it.optBoolean("pending") && it.getString("path") == c.getString("path") }
+          ?: failure("MISSING")
+        return JSONObject().put("handle", files.export(asset)).put("blob", asset.getString("blob"))
+          .put("digest", asset.getString("digest")).putOpt("file", asset.opt("file")).toString()
       }
       "search" -> {
         val input = c.getJSONArray("words")
@@ -136,18 +152,19 @@ internal object OfflineStore {
         if (bytes.size > 10485760) failure("LIMIT")
         // A partial refresh publishes the text before the attachment checks
         // finish. Preserve old links privately, without granting offline access.
+        // They are marked as old, because they do not belong to the new text.
         val old = previous?.assets().orEmpty().associateBy { it.getString("path") }
         val assets = c.assets().mapNotNull { asset ->
           if (asset.has("handle")) asset
           else {
             if (!asset.optBoolean("pending")) failure("MISSING")
             old[asset.getString("path")]?.takeIf { it.getString("blob") == asset.getString("blob") }
-              ?.put("pending", true)
+              ?.put("pending", true)?.apply { remove("old") }
           }
         }.toMutableList()
-        if (c.getBoolean("partial")) {
+        if (c.optBoolean("checking")) {
           val paths = assets.mapTo(mutableSetOf()) { it.getString("path") }
-          for ((path, asset) in old) if (path !in paths) assets.add(asset.put("pending", true))
+          for ((path, asset) in old) if (path !in paths) assets.add(asset.put("pending", true).put("old", true))
         }
         val size = bytes.size + assets.distinctBy { it.getString("blob") }.sumOf { it.getLong("size") }
         if (!pinned && size > CACHE_BYTES) return "null"

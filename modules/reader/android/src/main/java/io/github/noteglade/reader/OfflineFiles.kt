@@ -64,7 +64,10 @@ internal class OfflineFiles(private val context: Context, private val dir: File)
     if (!file.exists()) failure("MISSING")
     if (file.length() != asset.getLong("size") || file.digest() != hash) failure("INTEGRITY")
     val temp = MediaFiles.create(context)
-    file.copyTo(temp)
-    return JSONObject.quote(temp.name)
+    try { file.copyTo(temp) } catch (error: Exception) {
+      temp.delete()
+      throw error
+    }
+    return temp.name
   }
 }

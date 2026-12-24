@@ -40,3 +40,10 @@ test('a completion racing with cancellation discards the temporary file', async 
   await expect(pending).rejects.toMatchObject({ kind: 'cancelled' });
   expect(io.discard).toHaveBeenCalledWith('late');
 });
+
+test.each([['INTEGRITY', 'integrity'], ['LIMIT', 'limit'], ['MEDIA', 'media'], ['CANCELLED', 'network']])(
+  'a failed download keeps its reason (%s)', async (code, kind) => {
+    io.prepareDownload.mockReturnValue('id');
+    io.download.mockRejectedValue(Object.assign(new Error('refused'), { code }));
+    await expect(transfer(request, new AbortController().signal)).rejects.toMatchObject({ kind });
+  });

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextDecoration
@@ -77,10 +78,9 @@ private fun InlineImage(index: Int, caption: String, link: Int, images: org.json
   val file = images?.optJSONObject(index) ?: return
   val handle = file.optString("handle")
   val context = androidx.compose.ui.platform.LocalContext.current
-  // A refresh can replace an image at the same slot while both handles are empty.
-  val decoded by key(file.optString("path"), index, handle, file.has("error")) {
+  val decoded by key(file.optString("key"), index, handle, file.has("error")) {
     produceState<Result<Frame>?>(null) {
-      if (handle.isNotBlank()) value = withContext(Dispatchers.IO) { runCatching { decode(context,handle,0,1280) } }
+      if (handle.isNotBlank()) value = withContext(Dispatchers.IO) { runCatching { decode(MediaFiles.file(context, handle), 0, 1280) } }
       else if (!file.has("error")) send("load",index.toString(),"")
     }
   }
@@ -137,12 +137,14 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   if (kind == "link" && !block.optBoolean("quote")) { LinkRow(block,page,send); return }
   val gray = MaterialTheme.colorScheme.onSurfaceVariant
   val away = offline(page)
+  val closed = mutableListOf<String>()
   val text = buildAnnotatedString {
     fun part(run: JSONObject, link: Int) {
       val label = (if (run.has("image") || kind == "image") "[Image] " else "") + run.optString("text")
       val missing = run.optBoolean("missing")
       if (away && (missing || linkState(page, link) == "unsaved")) {
         // Not on this phone, or not in the vault: offline they look the same. A tap says so.
+        closed += label
         withLink(LinkAnnotation.Clickable("missing", TextLinkStyles(SpanStyle(color = gray))) {
           send("link", if (link >= 0) link.toString() else "missing", "")
         }) { append(label) }
@@ -165,7 +167,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
     else if (block.has("marker")) append(block.getString("marker") + "  ")
     val own = block.optInt(if (kind == "link") "target" else "link", -1)
     part(block, own)
-    if (kind == "link") mark(own)
+    mark(own)
     val runs = block.optJSONArray("runs")
     if (runs != null) for (j in 0 until runs.length()) {
       val run = runs.getJSONObject(j)
@@ -177,7 +179,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
       )) { part(run, run.optInt("link", -1)) }
       // One link can have several styles. Its mark comes after the last one.
       val link = run.optInt("link", -1)
-      if (!run.has("image") && runs.optJSONObject(j + 1)?.optInt("link", -1) != link) mark(link)
+      if (runs.optJSONObject(j + 1)?.optInt("link", -1) != link) mark(link)
     }
   }
   val type = MaterialTheme.typography
@@ -187,7 +189,9 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
     kind == "code" || kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     else -> type.bodyLarge.copy(fontSize = page.optInt("fontSize",17).sp)
   }
-  Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp),
+  // TalkBack cannot see that a link is gray.
+  Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp)
+    .semantics { if (closed.isNotEmpty()) stateDescription = "Not saved offline: " + closed.joinToString() },
     inlineContent = linkMarks, style = if (header) style.copy(fontWeight = FontWeight.Bold) else style)
 }
 
