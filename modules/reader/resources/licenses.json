@@ -1178,13 +1178,13 @@
   },
   {
    "name": "entities",
-   "version": "6.0.1",
+   "version": "8.1.0",
    "license": "BSD-2-Clause",
    "text": 15
   },
   {
    "name": "entities",
-   "version": "8.1.0",
+   "version": "9.0.0",
    "license": "BSD-2-Clause",
    "text": 15
   },
@@ -1523,7 +1523,7 @@
   },
   {
    "name": "parse5",
-   "version": "7.3.0",
+   "version": "8.1.1",
    "license": "MIT",
    "text": 14
   },

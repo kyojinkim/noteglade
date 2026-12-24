@@ -1403,6 +1403,8 @@ test('a srcset with only space is read at once', () => {
 test.each([
   ['a srcset with many brackets', `<img srcset="${'( '.repeat(100_000)}">`],
   ['a srcset with many commas', `<img srcset="a${','.repeat(100_000)}b">`],
+  ['a page with deep nesting', '<div>'.repeat(100_000)],
+  ['a page with many different format tags', Array.from({ length: 50_000 }, (_, i) => `<b a=${i}>`).join('')],
   ['an address of codes that does not end', `<style>a { background: url(${'\\aa'.repeat(26)}" }</style>`],
 ])('a damaged page is read at once: %s', (_, html) => {
   const start = Date.now();
