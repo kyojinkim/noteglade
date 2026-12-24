@@ -76,7 +76,7 @@ function ReaderApp() {
 
   async function perform(action: (signal: AbortSignal) => Promise<Route>, session?: Session, vault?: Vault) {
     const job = scope.begin();
-    const slow = session && setTimeout(() => void stranded(session, job.signal), PATIENCE);
+    const slow = session && setTimeout(() => void stranded(session, job.signal, vault), PATIENCE);
     try {
       const next = await action(job.signal);
       if (job.current()) navigate(next);

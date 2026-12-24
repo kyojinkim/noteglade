@@ -31,7 +31,7 @@ export function VaultSwitch({ currentId, session, open, close, signOut, expired,
 
   async function load(vault?: Vault) {
     const job = scope.begin();
-    const slow = setTimeout(() => void stranded?.(session, job.signal), PATIENCE);
+    const slow = setTimeout(() => void stranded?.(session, job.signal, vault), PATIENCE);
     try {
       if (vault && vault.id !== currentId) {
         const next = await loadCatalog(session, vault, job.signal);

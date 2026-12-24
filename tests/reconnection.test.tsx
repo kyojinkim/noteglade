@@ -552,6 +552,30 @@ describe('a network without a way to the server', () => {
     untouched();
   });
 
+  test.each(['the switcher', 'the first list'])('%s opens the saved copies of a vault whose list is slow, until it is here', async place => {
+    let finish = () => {};
+    const held = new Promise<void>(resolve => { finish = resolve; });
+    two(async () => { await held; return response({ notes: [{ id: entry.id, rel_path: entry.path }] }); });
+    jest.mocked(lastVault).mockResolvedValue(place === 'the switcher' ? other.id : 'removed');
+    await render(<App />);
+    if (place === 'the switcher') {
+      await expectOnlineVault();
+      await switcher();
+    } else await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      await act(async () => { await jest.advanceTimersByTimeAsync(4000); });
+      expect(screen.queryByText(offline)).toBeNull();
+      await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+      expect(screen.getByText(offline)).toBeTruthy();
+      await act(async () => { finish(); await jest.advanceTimersByTimeAsync(1000); });
+      expect(screen.queryByText(offline)).toBeNull();
+      expect(tabs().browse).toBeDefined();
+    } finally { jest.useRealTimers(); }
+    untouched();
+  });
+
   test('a refusal of a vault that is no longer open leaves the open one alone', async () => {
     jest.mocked(savedVaults).mockResolvedValue([data.vault, other]);
     let finish = () => {};
