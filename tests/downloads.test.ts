@@ -942,3 +942,54 @@ describe('a file that is saved with a note', () => {
     expect(refreshQueue([{ ...known, assets }], false, listed)).toHaveLength(Number(stays));
   });
 });
+
+test('every address of a srcset is a file of the page, also next to a picture in the text itself', async () => {
+  const paths = (srcset: string) => [...embedded('View.html', `<img srcset="${srcset}">`).paths];
+  expect(paths('data:image/gif;base64,R0lGOD= 1x, photo.png 2x')).toEqual(['photo.png']);
+  expect(paths('a.png 1x,b.png 2x')).toEqual(['a.png', 'b.png']);
+  expect(paths('a.png, data:image/png;base64,AA, b.png 200w ')).toEqual(['a.png', 'b.png']);
+  expect(paths('data:image/png;base64,AA 1x')).toEqual([]);
+  // The page is not whole while that file is missing.
+  const html = { ...entry, path: 'index.html' };
+  const server = mockServer(response({ blobs: [] }));
+  const content = '<img srcset="data:image/gif;base64,R0lGOD= 1x, photo.png 2x">';
+  expect(await saveCopy({ ...access(server), data: { ...data, entries: [html] } }, html, server.signal, undefined, { ...note, path: html.path, content })).toBe(true);
+});
+
+test.each([
+  ['a picture in an SVG', '<svg><image href="photo.png"/><image xlink:href="old.png"/></svg>', ['photo.png', 'old.png']],
+  ['a script in an SVG', '<svg><script href="chart.js"></script></svg>', ['chart.js']],
+  ['a picture for each resolution', `<style>a { background: image-set("a.png" 1x, 'b.png' type("image/png"), url(c.png) 3x) }</style>`, ['a.png', 'b.png', 'c.png']],
+  ['a picture with an address for old browsers', '<svg><image xlink:href="old.png" href="new.png"/></svg>', ['new.png']],
+  ['a picture without a resolution', `<style>a { background: -webkit-image-set("a.png", "b.png" 2x) }</style>`, ['a.png', 'b.png']],
+  ['comments between the parts of a style', `<style>@import /* "x.css" */ "a.css"; b { background: url("b.png" /* url(y.png) */) }</style>`, ['a.css', 'b.png']],
+  ['escapes in a style', String.raw`<style>a { background: url("a\"b.png"), url(c\ d.png), url('\65 .png') }</style>`, ['a"b.png', 'c d.png', 'e.png']],
+  ['a space that is written as a code', String.raw`<style>a { background: url(photo\20 one.png) } b { background: url("photo\20 two.png") }</style>`, ['photo one.png', 'photo two.png']],
+  ['names that are written as codes', String.raw`<style>@\69 mport "a.css"; b { background: u\72 l(b.png), \55\52\4c("c.png"), image\2dset("d.png" 1x) }</style>`, ['a.css', 'b.png', 'c.png', 'd.png']],
+  ['a text in a style with a quote in it', String.raw`<style>a::after { content: "\"url(no.png)" } b { background: url(a.png) }</style>`, ['a.png']],
+  ['a name that looks like an address', '<style>@namespace svg url(http://www.w3.org/2000/svg); a { background: url(a.png) }</style>', ['a.png']],
+  ['a style that ends early', '<style>a { background: url(a.png</style>', ['a.png']],
+  ['a button with a picture', '<input type="image" src="photo.png"><input type="text" src="no.png">', ['photo.png']],
+  ['a style sheet that is loaded early', '<link rel="preload stylesheet" as="style" href="theme.css"><link rel="preload" href="no.css">', ['theme.css']],
+  ['the picture of a video, which itself never opens', '<video poster="photo.png" src="a.mp4"><source src="b.mp4"></video>', ['photo.png']],
+  ['an old background', '<body background="photo.png">', ['photo.png']],
+  ['a comment in a style', '<style>/* a { background: url(old.png) } */ b { color: red }</style><p>Hello</p>', []],
+  ['text in a style', `<style>a::after { content: "url(old.png)" } b { background: url( 'photo.png' ) }</style>`, ['photo.png']],
+  ['each way to import a style', `<style>@import url("a.css"); @import 'b.css' screen; @import url(c.css);</style>`, ['a.css', 'b.css', 'c.css']],
+])('a page is whole only with every file that it can load: %s', (_, html, files) => {
+  const deps = embedded('View.html', html);
+  expect([...deps.paths].sort()).toEqual([...files].sort());
+  expect(deps.partial).toBe(false);
+});
+
+test('a srcset with only space is read at once', () => {
+  const start = Date.now();
+  expect(embedded('View.html', `<img srcset="${' '.repeat(100_000)}">`).paths.size).toBe(0);
+  expect(Date.now() - start).toBeLessThan(1000);
+});
+
+test('a style sheet can have the line ends of Windows', () => {
+  const deps = embedded('View.html', '<link rel="stylesheet" href="css/theme.css">');
+  deps.addStylesheet('css/theme.css', 'a { background: url(photo\\20\r\none.png) }');
+  expect([...deps.paths]).toEqual(['css/theme.css', 'css/photo one.png']);
+});

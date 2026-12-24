@@ -20,8 +20,46 @@ export function presentationMime(path: string) {
   return type;
 }
 
+// The pieces of a style sheet, by the CSS syntax: a comment, space, a text in quotes, url() without quotes, a word with
+// the bracket that it opens, or one other character.
+const cssPieces = new RegExp([
+  /\/\*[\s\S]*?(?:\*\/|$)|\s+/,
+  /"((?:ESCAPE|[^"\\\n])*)"?|'((?:ESCAPE|[^'\\\n])*)'?/,
+  /URL\(\s*((?:ESCAPE|[^"'()\\\s])+)\s*(?:\)|$)/,
+  /@?(?:ESCAPE|[-\w\u0080-\uffff])+\(?/,
+  /[\s\S]/,
+].map(piece => piece.source).join('|')
+  // A letter can also stand as its code.
+  .replace('URL', String.raw`(?:\\?u|\\0{0,4}[57]5\s?)(?:\\?r|\\0{0,4}[57]2\s?)(?:\\?l|\\0{0,4}[46]c\s?)`)
+  .replaceAll('ESCAPE', String.raw`\\(?:[\da-f]{1,6}\s?|[\s\S])`), 'gi');
+const cssText = (text: string) => text.replace(/\\(?:([\da-f]{1,6})\s?|\n|([\s\S]))/gi, (_, code?: string, char = '') =>
+  code ? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff)) : char);
+
+// The files that a style sheet loads.
 function references(css: string, add: (src: string) => void) {
-  for (const match of css.matchAll(/(?:url\(\s*|@import\s+)["']?([^"')\s]+)["']?/gi)) add(match[1]!);
+  const open: string[] = [];
+  let rule = '', before = '';
+  for (const [piece, double, single, bare] of css.replace(/\r\n?|\f/g, '\n').matchAll(cssPieces)) {
+    if (piece.startsWith('/*') || !piece.trim()) continue;
+    const token = cssText(piece).toLowerCase(), text = double ?? single, inside = open.at(-1) ?? '';
+    // The address in @namespace is only a name.
+    if (rule !== '@namespace') {
+      if (bare) add(cssText(bare));
+      else if (text && (before === '@import' || /^(?:url|(?:-webkit-)?image-set)\($/.test(inside))) add(cssText(text));
+    }
+    if (text === undefined && !bare) {
+      if (token.endsWith('(')) open.push(token);
+      else if (token === ')') open.pop();
+      else if (token.startsWith('@')) rule = token;
+      else if (token === ';' || token === '{') rule = '';
+    }
+    before = text === undefined ? token : '';
+  }
+}
+
+// The addresses in a srcset, as a browser reads them: the comma inside an address, as in data:, does not end it.
+function candidates(srcset: string) {
+  return [...srcset.trim().matchAll(/[\s,]*(\S+)(?:(?<=,)|(?:\([^)]*\)|[^,(])*)/g)].map(match => match[1]!.replace(/,+$/, ''));
 }
 
 // Only explicit render dependencies. Anchors, SDK reads and linked PDFs require separate user actions.
@@ -32,8 +70,9 @@ export function embedded(path: string, content: string, entries: readonly Entry[
   let partial = false;
   let wiki: ReadonlyMap<string, Target> | undefined, unresolved: readonly string[] = [];
   function add(src?: string, from = path) {
+    src = src?.trim();
     if (!src || src.startsWith('#') || /^data:/i.test(src) || src === '/__baalda/sdk.js') return;
-    take(relativePath(from, src.trim()));
+    take(relativePath(from, src));
   }
   function take(target?: string) {
     try {
@@ -51,13 +90,18 @@ export function embedded(path: string, content: string, entries: readonly Entry[
       const node = pending.pop()!;
       if (!('childNodes' in node)) continue;
       if ('tagName' in node) {
-        const attr = (name: string) => node.attrs.find(a => a.name === name)?.value;
+        // In an SVG, xlink:href only counts without href.
+        const attr = (name: string) => (node.attrs.find(a => a.name === name && !a.prefix) ?? node.attrs.find(a => a.name === name))?.value;
         const tag = node.tagName;
-        if (tag === 'img' || tag === 'script' || tag === 'source') add(attr('src'));
-        if (tag === 'link' && attr('rel')?.toLowerCase() === 'stylesheet') add(attr('href'));
+        // The page can only load pictures, scripts, styles and fonts. A video or a frame never opens, saved or not.
+        if (tag === 'img' || tag === 'script' || (tag === 'input' && attr('type')?.toLowerCase() === 'image')) add(attr('src'));
+        if (tag === 'image' || tag === 'feImage' || (tag === 'script' && !attr('src'))) add(attr('href'));
+        if (tag === 'video') add(attr('poster'));
+        if (['body', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'].includes(tag)) add(attr('background'));
+        if (tag === 'link' && attr('rel')?.toLowerCase().split(/\s+/).includes('stylesheet')) add(attr('href'));
         if (tag === 'img' || tag === 'source') {
           const sources = attr('srcset');
-          if (sources && !sources.includes('data:')) for (const item of sources.split(',')) add(item.trim().split(/\s+/)[0]);
+          if (sources) for (const src of candidates(sources)) add(src);
         }
         if (tag === 'style') for (const child of node.childNodes) if ('value' in child) references(child.value, add);
         if (attr('style')) references(attr('style')!, add);
