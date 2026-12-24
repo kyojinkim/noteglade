@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'ReaderIO'
-  s.version = '0.0.1'
+  s.version = '0.0.2'
   s.summary = 'Bounded downloads and verified media for NoteGlade'
   s.author = 'NoteGlade contributors'
   s.homepage = 'https://github.com/kyojinkim/noteglade'

@@ -2,6 +2,7 @@ import { Alert, AppState, Platform } from 'react-native';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import * as Network from 'expo-network';
 import App from '../App';
+import { expo } from '../app.json';
 import { transfer } from '../src/platform/io';
 import { ReaderError, type Reply } from '../src/server/client';
 import {
@@ -254,7 +255,7 @@ describe('a network without a way to the server', () => {
     jest.mocked(transfer).mockImplementation(async (request, signal) => {
       if (down) throw new ReaderError('network');
       if (request.url.includes('/api/notes')) return response({ notes: [entry, second].map(item => ({ id: item.id, rel_path: item.path })) });
-      if (request.url.endsWith('/bootstrap?clientVersion=0.0.1')) return response(snapshot);
+      if (request.url.endsWith('/bootstrap?clientVersion=' + expo.version)) return response(snapshot);
       if (request.url.includes('/bootstrap/')) return response(page(update('Show the [pass](../' + second.path + ')')));
       return answer(request, signal);
     });
