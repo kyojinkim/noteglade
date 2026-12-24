@@ -56,12 +56,18 @@ function samePlaces(a: Entry[], b: Entry[]) {
 
 export function Viewer(props: ViewerProps) {
   const { client, data, entry, note, offline, approvals } = props;
-  const [scope, setScope] = useState({ client, approvals, entries: data.entries, content: note.content, revision: 0 });
-  if (client !== scope.client || !samePlaces(data.entries, scope.entries) || note.content !== scope.content || approvals !== scope.approvals) {
-    setScope({ client, approvals, entries: data.entries, content: note.content, revision: scope.revision + 1 });
+  // The list can name a newer version before its body is here. The page on screen
+  // is the version of the body, so it stays until that body comes.
+  const [scope, setScope] = useState({ client, approvals, entries: data.entries, note, entry, revision: 0 });
+  const read = note.content !== scope.note.content || note.checkedAt !== scope.note.checkedAt;
+  if (read || client !== scope.client || !samePlaces(data.entries, scope.entries) || approvals !== scope.approvals) {
+    // Only a body that was read says which version it is.
+    const version = read || entry.id !== scope.entry.id || entry.path !== scope.entry.path ? entry : scope.entry;
+    setScope({ client, approvals, entries: data.entries, note, entry: version, revision: scope.revision + 1 });
   }
-  const key = JSON.stringify([scope.revision, data.vault.id, entry.id, entry.path, entry.updatedAt, note.checkedAt, offline]);
-  return <Page key={key} {...props} />;
+  const shown = entry.id === scope.entry.id && entry.path === scope.entry.path ? scope.entry : entry;
+  const key = JSON.stringify([scope.revision, data.vault.id, entry.id, entry.path, offline]);
+  return <Page key={key} {...props} entry={shown} />;
 }
 
 function Page(props: ViewerProps) {

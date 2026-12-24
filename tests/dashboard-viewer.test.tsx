@@ -128,6 +128,39 @@ test('a new page version drops old replies even if its path and timestamp match'
   expect(p.requests).toHaveLength(0);
 });
 
+test('a newer version in the list leaves the page and its state until the new body is here', async () => {
+  const p = props();
+  const view = await render(<Viewer {...p} entry={{ ...html, updatedAt: 1 }} />);
+  await act(() => surface().onRequest('state.set', { key: 'filter', value: 'open' }));
+  const newer = { ...html, updatedAt: 2 };
+  await view.rerender(<Viewer {...p} entry={newer} data={{ ...p.data, entries: [entry, newer] }} />);
+  expect(mockMount).toHaveBeenCalledTimes(1);
+  expect(await surface().onRequest('state.get', { key: 'filter' })).toBe('open');
+  await view.rerender(<Viewer {...p} entry={newer} data={{ ...p.data, entries: [entry, newer] }} note={{ ...note, checkedAt: 43 }} />);
+  expect(mockMount).toHaveBeenCalledTimes(2);
+  expect(await surface().onRequest('state.get', { key: 'filter' })).toBeNull();
+});
+
+test('the page of an older version pauses when it asks for notes, until the body of the newer one is here', async () => {
+  const at = (day: number) => `2026-01-0${day}T00:00:00Z`;
+  const [old, newer] = [1, 2].map(day => ({ ...html, updatedAt: Date.parse(at(day)) })) as [typeof html, typeof html];
+  const rows = response({ notes: [html, entry].map(e => ({ id: e.id, rel_path: e.path, updated_at: at(2) })) });
+  const p = { ...props(), ...mockServer(rows, rows, rows) }, listed = { ...p.data, entries: [entry, newer] };
+  const more = { ...listed, entries: [...listed.entries, { ...entry, id: 'more', path: 'More.md' }] };
+  const view = await render(<Viewer {...p} entry={old} data={{ ...p.data, entries: [entry, old] }} />);
+  // Another catalog also keeps the version of the body.
+  await view.rerender(<Viewer {...p} entry={newer} data={listed} />);
+  await view.rerender(<Viewer {...p} entry={newer} data={more} />);
+  let asked!: Promise<unknown>;
+  await act(() => { asked = surface().onRequest('notes.read', entry.path).catch((e: Error) => e.message); });
+  await decide('allow');
+  await act(async () => { await asked; });
+  expect(screen.getByText('Access or the page has changed. Refresh to check again.')).toBeTruthy();
+  await view.rerender(<Viewer {...p} entry={newer} data={more} note={{ ...note, checkedAt: 43 }} />);
+  expect(screen.queryByText('Dashboard paused')).toBeNull();
+  expect(screen.getByTestId('interactive')).toBeTruthy();
+});
+
 test('a newer catalog reloads the page only when items were added, moved or removed', async () => {
   const p = props();
   const view = await render(<Viewer {...p} />);

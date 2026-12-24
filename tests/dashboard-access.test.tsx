@@ -164,3 +164,41 @@ test('a delayed download cannot undo a dashboard hold until a new access check',
   await saveCopy({ ...access, client: fresh.client }, entry, fresh.signal);
   expect(commands().filter(row => row.op === 'put')).toEqual([expect.objectContaining({ content: 'New content' })]);
 });
+
+test('a note that the server leaves out of a later folder query is held and closes the dashboard, also when the list fails after it', async () => {
+  const home = { ...entry, name: 'Home.html', path: 'Journée/Home.html', id: 'home' };
+  const file = { ...data.entries[2]!, id: entry.id };
+  const catalog = { ...data, entries: [home, entry, file] };
+  const items: SavedItem[] = catalog.entries.map(entry =>
+    ({ entry, checkedAt: 1, bytes: 10, partial: false, pending: false, assets: [] }));
+  const rows = [home, entry].map(note =>
+    ({ id: note.id, rel_path: note.path, updated_at: '2026-01-01T00:00:00Z' }));
+  const notes = response({ notes: rows });
+  const server = mockServer(response(snapshot), response(page(update('<h1>Home</h1>'), home)),
+    notes, response(snapshot), response(page(update('---\ntype: task\n---\n# Test'))), notes,
+    response({ notes: [rows[0], { ...rows[1], updated_at: '2026-02-01T00:00:00Z' }] }), response({ ...snapshot, docs: 0 }), response({}, 503));
+  const access = { scope, data: catalog, client: server.client, offline: false };
+  const unavailable = jest.fn(), changed = jest.fn(), denied = jest.fn();
+  const controller = new AbortController();
+  mockOffline.mockImplementation(async request => JSON.parse(request).op === 'items' ? JSON.stringify(items) : 'null');
+  function Screen() {
+    const copies = useCopies({ access, allowed: true, items, checking: false, controller, changed, denied, doubt: jest.fn(), expired: jest.fn() });
+    return <CopyContext.Provider value={copies}>
+      <Reader client={server.client} data={catalog} initial={home} close={jest.fn()} expired={jest.fn()}
+        onUnavailable={unavailable} />
+    </CopyContext.Provider>;
+  }
+  await render(<Screen />);
+  const request = (await screen.findByTestId('dashboard')).props.onRequest;
+  const query = () => request('notes.list', { folder: 'Journée', property: { key: 'type', value: 'task' } });
+  let first!: Promise<unknown>;
+  await act(() => { first = query(); });
+  await decide('allow');
+
+  await expect(first).resolves.toHaveLength(1);
+  await act(async () => { await expect(query()).rejects.toThrow(); });
+  expect(JSON.parse(server.requests[7]!.body!)).toEqual({ only: [entry.id] });
+  expect(server.requests).toHaveLength(8);
+  expect(commands().filter(command => command.op === 'pending')).toHaveLength(1);
+  expect(screen.queryByTestId('dashboard')).toBeNull();
+});

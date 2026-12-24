@@ -9,6 +9,9 @@ export class Unsupported extends Error {}
 export class AccessChanged extends ReaderError {
   constructor(readonly entries: Entry[]) { super('denied'); }
 }
+// The server answers and does not give the notes that were asked for.
+const withheld = (error: unknown) => error instanceof ReaderError && !error.confirmed && !error.foreign &&
+  (error.kind === 'denied' || error.kind === 'missing');
 const excluded = new Set(['node_modules', 'dist', 'build', 'target', 'vendor', '__pycache__', 'venv']);
 
 function visiblePath(path: string) {
@@ -243,6 +246,10 @@ export class Queries {
       const metadata = properties(item, body);
       const size = metadata ? encoder.encode(JSON.stringify(metadata.row)).length : 0;
       return { metadata, updateBytes, size };
+    }).catch(error => {
+      // With one note asked for, the answer is about that note. The list that follows can fail and tell nothing.
+      if (missing.length === 1 && withheld(error)) throw new AccessChanged(missing.map(item => this.notes.get(item.id) ?? item));
+      throw error;
     }) : [];
     let index = 0;
     const rows = cached.map(row => row ?? loaded[index++]!);
@@ -318,9 +325,7 @@ export class Queries {
       if (request.kind === 'notes.read') {
         this.tracked.add(target.id);
         const note = await readNote(this.client, this.data, target, signal).catch(error => {
-          if (error instanceof ReaderError && !error.confirmed && !error.foreign && (error.kind === 'denied' || error.kind === 'missing')) {
-            throw new AccessChanged([target]);
-          }
+          if (withheld(error)) throw new AccessChanged([target]);
           throw error;
         });
         await this.readable(signal, true);

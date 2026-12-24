@@ -235,3 +235,12 @@ test('multi-note decoding accepts explicit empty notes and verifies every ID and
     await expect(read(...replies)).rejects.toThrow();
   }
 });
+
+test.each([502, 503])('one note that the server leaves out is held, also when the list that follows fails (%i)', async status => {
+  const listed = response({ notes: rows.filter(row => [html.id, intro.id].includes(row.id)) });
+  const { allow, requests, host } = setup([listed, response({ ...snapshot, docs: 0 }), response({}, status)], [html, intro]);
+  await expect(allow()).rejects.toThrow();
+  expect(JSON.parse(requests[1]!.body!)).toEqual({ only: [intro.id] });
+  expect(requests).toHaveLength(2);
+  expect(host.onAccessError).toHaveBeenCalledWith(expect.anything(), [intro]);
+});
