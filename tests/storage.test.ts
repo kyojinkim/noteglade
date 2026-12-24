@@ -1,5 +1,5 @@
 import {
-  clearAccount, clearVault, hasAsset, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, readSaved,
+  approvedDashboards, clearAccount, clearVault, dashboardApproval, hasAsset, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, readSaved,
   revokeAsset, savedItems, savedVaults, searchSaved, setPending, unpin,
 } from '../src/storage/library';
 
@@ -110,7 +110,8 @@ describe('a refusal that a full disk does not let this phone store', () => {
       if (full === op || (full === true && writes.includes(op))) throw new Error('disk full');
       return JSON.stringify({
         items: [item(entry ?? { ...other, id: '1' }), item(other, [asset]), item(photo, [asset])], vaults: [{ id: 'vault', name: 'A' }, { id: 'second', name: 'B' }],
-        read: { content: 'text', path: 'x', checkedAt: 1 }, open: { handle: 'copy', blob: 'last', digest: asset.digest, file: photo.id }, search: [entry ?? other, photo],
+        dashboards: [{ id: 'plan', path: 'Plan.html' }], dashboardApproval: { id: 'plan', path: 'Plan.html', digest: 'd', scripts: [] },
+        read: { content: 'text', path: 'x', checkedAt: 1, assets: [{ path: photo.path, file: photo.id }] }, open: { handle: 'copy', blob: 'last', digest: asset.digest, file: photo.id }, search: [entry ?? other, photo],
       }[op as string] ?? null);
     });
   });
@@ -146,7 +147,25 @@ describe('a refusal that a full disk does not let this phone store', () => {
       [['1', false, false, []], ['2', false, true, [true]], ['photo', true, true, [true]]]);
     await expect(openSaved(scope, other, photo.path)).rejects.toMatchObject({ kind: 'missing' });
     expect(mockDiscard.mock.calls).toEqual([['copy']]);
-    await expect(readSaved(scope, other)).resolves.toMatchObject({ content: 'text' });
+    // The text of a note names the file without its version, so it follows the list of copies.
+    await expect(readSaved(scope, other)).resolves.toMatchObject({ content: 'text', assets: [{ path: photo.path, pending: true }] });
+    expect((await readSaved(scope, entry)).assets).toEqual([{ path: photo.path, file: photo.id }]);
+    expect((await readSaved({ ...scope, vault: 'second' }, other)).assets).toEqual([{ path: photo.path, file: photo.id }]);
+    // The search of the storage still finds the file.
+    expect(await searchSaved(scope, 'photo')).toEqual([other]);
+    expect((await savedVaults(scope)).map(vault => vault.id)).toEqual(['vault', 'second']);
+  });
+
+  it('leaves no vault to choose whose last document it took', async () => {
+    const store = mockOffline.getMockImplementation()!;
+    mockOffline.mockImplementation(async text => {
+      const { op, vault } = JSON.parse(text);
+      return op === 'items' ? JSON.stringify(vault === 'vault' ? [item(photo, [asset])] : [item(other)]) : store(text);
+    });
+    expect((await savedVaults(scope)).map(vault => vault.id)).toEqual(['vault', 'second']);
+    await revokeAsset(scope, 'last');
+    expect((await savedVaults(scope)).map(vault => vault.id)).toEqual(['second']);
+    expect((await savedVaults({ ...scope, account: 'you' })).map(vault => vault.id)).toEqual(['vault', 'second']);
   });
 
   it.each([
@@ -157,6 +176,31 @@ describe('a refusal that a full disk does not let this phone store', () => {
     expect(await hidden()).toEqual(['1', '2', 'photo']);
     expect(await searchSaved(scope, 'page')).toEqual([]);
     expect((await savedVaults(scope)).map(vault => vault.id)).toEqual(left);
+  });
+
+  it('takes the approvals of the pages of a vault that is to be deleted, and of no other vault', async () => {
+    await markPending(scope);
+    expect(await approvedDashboards(scope)).toHaveLength(1);
+    await clearVault(scope);
+    expect(await approvedDashboards(scope)).toEqual([]);
+    expect(await dashboardApproval(scope, 'plan')).toBeNull();
+    expect(await approvedDashboards({ ...scope, vault: 'second' })).toHaveLength(1);
+    expect(await dashboardApproval({ ...scope, account: 'you' }, 'plan')).not.toBeNull();
+  });
+
+  it('lets no file go before the command that names it, which waits for the refusal', async () => {
+    await setPending(scope, 'note', ['1']);
+    full = false;
+    const order: string[] = [];
+    const store = mockOffline.getMockImplementation()!;
+    mockOffline.mockImplementation(async text => { order.push(JSON.parse(text).op); return store(text); });
+    mockDiscard.mockImplementation(async () => { order.push('discard'); });
+    // The viewer closes right after it asked to save its file.
+    const { discard } = jest.requireActual<typeof import('../src/platform/io')>('../src/platform/io');
+    const put = putItem(scope, photo, null, [{ ...asset, handle: 'shown' } as never], 1, false, true);
+    await Promise.all([put, discard('shown')]);
+    expect(order).toEqual(['pending', 'put', 'discard']);
+    mockDiscard.mockReset();
   });
 
   it('ends when nothing is left of it on this phone', async () => {

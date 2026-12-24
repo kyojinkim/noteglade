@@ -1,4 +1,5 @@
 import { requireNativeModule } from 'expo';
+import { passed, waits } from './order';
 import { active, ReaderError, type Reply, type RequestOptions, type Transport } from '../server/client';
 
 interface ReaderIO {
@@ -15,7 +16,7 @@ const failures: Record<string, ReaderError['kind']> = {
 };
 
 let nextJob = 0;
-export const discard = (handle: string) => io.discard(handle);
+export const discard = (handle: string) => waits() ? passed().then(() => io.discard(handle)) : io.discard(handle);
 export const thumbnail = (handle: string) => io.thumbnail(handle);
 export const clearMedia = () => io.clear();
 

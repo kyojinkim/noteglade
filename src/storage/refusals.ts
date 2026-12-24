@@ -34,6 +34,11 @@ export function settle(send: (command: Command) => Promise<unknown>) {
   })().finally(() => { settling = undefined; });
 }
 
+// A refusal of single documents or files of this vault is still owed. The storage then counts them as readable.
+export const owedWithin = (base: string, account: string, vault: string) => [...owed.values()].some(item =>
+  item.base === base && item.account === account && item.vault === vault &&
+  (item.op === 'revokeAsset' || (item.op === 'pending' && !!item.ids)));
+
 // Gives an answer of the storage as if it held what is still owed.
 export function conceal<T>({ op, base, account, vault, entry }: Command, answer: T): T {
   if (!owed.size) return answer;
@@ -45,6 +50,7 @@ export function conceal<T>({ op, base, account, vault, entry }: Command, answer:
   const document = ({ kind, id }: Pick<Entry, 'kind' | 'id'>) => whole(vault) || named(kind, id);
   const version = ({ blob, file }: Pick<StoredAsset, 'blob' | 'file'>) => whole(vault) || named('file', file) ||
     due.some(item => item.op === 'revokeAsset' && item.vault === vault && item.blob === blob);
+  const cleared = due.some(item => item.op === 'clearVault' && item.vault === vault);
   switch (op) {
     case 'vaults': return (answer as Vault[]).filter(item => !whole(item.id)) as T;
     case 'search': return (answer as Entry[]).filter(item => !document(item)) as T;
@@ -58,6 +64,9 @@ export function conceal<T>({ op, base, account, vault, entry }: Command, answer:
     case 'open':
       if (!entry || document(entry) || (op === 'open' && version(answer as StoredAsset))) throw new ReaderError('missing');
       return answer;
+    // The approval of a page goes with the vault that is to be deleted. A vault that only waits for its check keeps it.
+    case 'dashboards': return (cleared ? [] : answer) as T;
+    case 'dashboardApproval': return (cleared ? null : answer) as T;
     default: return answer;
   }
 }
