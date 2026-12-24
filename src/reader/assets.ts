@@ -31,7 +31,8 @@ const cssPieces = new RegExp([
 ].map(piece => piece.source).join('|')
   // A letter can also stand as its code.
   .replace('URL', String.raw`(?:\\?u|\\0{0,4}[57]5\s?)(?:\\?r|\\0{0,4}[57]2\s?)(?:\\?l|\\0{0,4}[46]c\s?)`)
-  .replaceAll('ESCAPE', String.raw`\\(?:[\da-f]{1,6}\s?|[\s\S])`), 'gi');
+  // A code has one reading only. Otherwise a long address that does not end is tried in each way to split its codes.
+  .replaceAll('ESCAPE', String.raw`\\(?:(?:[\da-f]{6}|[\da-f]{1,5}(?![\da-f]))(?:\s|(?!\s))|[^\da-f])`), 'gi');
 const cssText = (text: string) => text.replace(/\\(?:([\da-f]{1,6})\s?|\n|([\s\S]))/gi, (_, code?: string, char = '') =>
   code ? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff)) : char);
 
@@ -58,8 +59,9 @@ function references(css: string, add: (src: string) => void) {
 }
 
 // The addresses in a srcset, as a browser reads them: the comma inside an address, as in data:, does not end it.
+// A bracket that is not closed goes on to the end.
 function candidates(srcset: string) {
-  return [...srcset.trim().matchAll(/[\s,]*(\S+)(?:(?<=,)|(?:\([^)]*\)|[^,(])*)/g)].map(match => match[1]!.replace(/,+$/, ''));
+  return [...srcset.trim().matchAll(/[\s,]*(\S+)(?:(?<=,)|(?:\([^)]*(?:\)|$)|[^,(])*)/g)].map(match => match[1]!.replace(/(?<!,),+$/, ''));
 }
 
 // Only explicit render dependencies. Anchors, SDK reads and linked PDFs require separate user actions.

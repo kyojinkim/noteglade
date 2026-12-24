@@ -1400,6 +1400,16 @@ test('a srcset with only space is read at once', () => {
   expect(Date.now() - start).toBeLessThan(1000);
 });
 
+test.each([
+  ['a srcset with many brackets', `<img srcset="${'( '.repeat(100_000)}">`],
+  ['a srcset with many commas', `<img srcset="a${','.repeat(100_000)}b">`],
+  ['an address of codes that does not end', `<style>a { background: url(${'\\aa'.repeat(26)}" }</style>`],
+])('a damaged page is read at once: %s', (_, html) => {
+  const start = Date.now();
+  embedded('View.html', html);
+  expect(Date.now() - start).toBeLessThan(1000);
+});
+
 test('a style sheet can have the line ends of Windows', () => {
   const deps = embedded('View.html', '<link rel="stylesheet" href="css/theme.css">');
   deps.addStylesheet('css/theme.css', 'a { background: url(photo\\20\r\none.png) }');
