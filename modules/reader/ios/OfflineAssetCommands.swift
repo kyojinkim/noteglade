@@ -27,7 +27,7 @@ extension OfflineLibrary {
           (SELECT 1 FROM links l WHERE l.scope=items.scope AND l.kind=items.kind AND l.item=items.item
             AND l.blob=? AND l.path=?)
         """, [now, scope, blob, path])
-      return try export(asset)
+      return try encodeJSON(export(asset))
     default: throw OfflineFailure.storage
     }
   }

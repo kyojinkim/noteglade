@@ -45,22 +45,26 @@ extension OfflineLibrary {
       try pruneCache()
     case "read", "open":
       let identity = "i.scope=? AND i.kind=? AND i.item=? AND i.path=?"
-      try db.execute("UPDATE items SET lastUse=? WHERE scope=? AND kind=? AND item=?", [now] + key)
       if command.op == "read" {
-        guard entry.kind == "note", let body = try db.rows("""
-          SELECT i.body,i.checkedAt FROM items i WHERE \(identity) AND \(Self.visible)
+        guard entry.kind == "note", var note = try db.rows("""
+          SELECT i.body,i.checkedAt,i.entry FROM items i WHERE \(identity) AND \(Self.visible)
           """, key + [entry.path], result: {
-            StoredNote(content: $0.text(0), checkedAt: $0.number(1), path: entry.path)
+            StoredNote(content: $0.text(0), checkedAt: $0.number(1), path: entry.path,
+              wiki: try decodeJSON(StoredEntry.self, $0.text(2)).wiki)
           }).first else { throw OfflineFailure.missing }
-        return try encodeJSON(body)
+        note.assets = try db.rows("SELECT path,file FROM links WHERE scope=? AND kind=? AND item=? AND pending<2 ORDER BY path", key) {
+          KeptAsset(path: $0.text(0), file: $0.text(1).isEmpty ? nil : $0.text(1))
+        }
+        return try encodeJSON(note)
       }
       guard let path = command.path, let asset = try db.rows("""
-        SELECT a.rowid,a.digest,a.size FROM items i
+        SELECT a.rowid,a.digest,a.size,a.blob,l.file FROM items i
         JOIN links l USING(scope,kind,item) JOIN assets a ON a.scope=l.scope AND a.blob=l.blob
-        WHERE \(identity) AND \(Self.visible) AND l.path=? AND l.pending=0
-        """, key + [entry.path, path], result: { ($0.number(0), $0.text(1), $0.number(2)) }).first
+        WHERE \(identity) AND \(Self.visible) AND l.path=? AND l.pending=0 AND NOT \(Self.revoked)
+        """, key + [entry.path, path], result: { (($0.number(0), $0.text(1), $0.number(2)), $0.text(3), $0.text(4)) }).first
       else { throw OfflineFailure.missing }
-      return try export(asset)
+      let (bytes, blob, file) = asset
+      return try encodeJSON(["handle": export(bytes), "blob": blob, "digest": bytes.1].merging(file.isEmpty ? [:] : ["file": file]) { $1 })
     default: throw OfflineFailure.storage
     }
     return "null"
@@ -77,7 +81,7 @@ extension OfflineLibrary {
     #endif
     do {
       try db.transfer(rowID: asset.0, file: file, digest: asset.1, size: asset.2, writing: false)
-      return try encodeJSON(handle)
+      return handle
     } catch {
       try? FileManager.default.removeItem(at: file)
       throw error

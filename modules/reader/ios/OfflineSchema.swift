@@ -1,7 +1,7 @@
 extension OfflineDatabase {
   func prepareSchema() throws {
     let version = try integer("PRAGMA user_version")
-    guard version <= 3 else { throw OfflineFailure.newerSchema }
+    guard version <= 4 else { throw OfflineFailure.newerSchema }
     try script("""
       PRAGMA foreign_keys = ON;
       PRAGMA secure_delete = ON;
@@ -65,6 +65,17 @@ extension OfflineDatabase {
           );
           PRAGMA user_version = 3;
           """)
+      }
+    }
+    // A path can pass to another file, so a link keeps the ID of its own.
+    if version < 4 {
+      do {
+        try transaction {
+          try script("ALTER TABLE links ADD COLUMN file TEXT; PRAGMA user_version = 4;")
+        }
+      } catch {
+        // A full disk. This view in memory lets the older copies be read. A write fails until a later start has the space.
+        try script("CREATE TEMP VIEW links AS SELECT *, NULL AS file FROM main.links")
       }
     }
   }

@@ -17,8 +17,13 @@ extension OfflineLibrary {
       }
     }
     if try db.integer("SELECT 1 FROM cleanup LIMIT 1") == 1 {
-      try db.transaction { try finishCleanup() }
-      db.releaseSpace()
+      do {
+        try db.transaction { try finishCleanup() }
+        db.releaseSpace()
+      } catch {
+        // What is left to delete is hidden, so the other copies stay readable.
+        if !Self.reads.contains(command.op) { throw error }
+      }
     }
   }
 

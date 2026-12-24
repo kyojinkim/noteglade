@@ -1,5 +1,11 @@
 import Foundation
 
+// Where a [[link]] of a note leads. Without a connection the phone cannot find that out.
+struct WikiTarget: Codable {
+  let path: String
+  let id: String?
+}
+
 struct StoredEntry: Codable {
   let id: String
   let kind: String
@@ -8,6 +14,7 @@ struct StoredEntry: Codable {
   let title: String?
   let updatedAt: Double?
   var longNoteAssets: Bool?
+  let wiki: [String: WikiTarget]?
 }
 
 struct StoredAsset: Codable {
@@ -16,6 +23,8 @@ struct StoredAsset: Codable {
   let digest: String
   let size: Int
   let kind: String
+  // The document that these bytes belong to, if there is one.
+  var file: String?
   var pending: Bool?
   var handle: String?
 }
@@ -33,6 +42,14 @@ struct StoredNote: Encodable {
   let content: String
   let checkedAt: Int
   let path: String
+  // What the text was saved with. The app reads it together with the text, because a newer copy can follow.
+  var assets: [KeptAsset]?
+  var wiki: [String: WikiTarget]?
+}
+
+struct KeptAsset: Encodable {
+  let path: String
+  let file: String?
 }
 
 struct DashboardApproval: Codable {
@@ -47,12 +64,13 @@ struct LibraryCommand: Decodable {
   var vault: String?
   var name: String?
   var entry: StoredEntry?
-  var noteIds: [String]?
+  var ids: [String]?
   var content: String?
   var htmlText: String?
   var assets: [StoredAsset]?
   var checkedAt: Int?
   var partial: Bool?
+  var checking: Bool?
   var pinned: Bool?
   var blob: String?
   var digest: String?
