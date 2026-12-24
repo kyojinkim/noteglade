@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { Documents } from '../src/screens/Documents';
 import * as downloads from '../src/storage/downloads';
+import { Scope } from '../src/server/session';
 import { base, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import {
   choices, choose, consent, decide, go, header, offline as mockOffline, runtime as mockRuntime, screenPage, send, tapHeader,
@@ -60,7 +61,7 @@ async function mount(...replies: ReturnType<typeof response>[]) {
   const session = { credentials, client: api.client, server: { base, features: ['bootstrap-only'] } };
   const initial = { ...data, home, entries: [home, entry] };
   const view = await render(<Documents session={session} initial={initial} expired={jest.fn()}
-    signOut={jest.fn()} switchVault={jest.fn()} />);
+    signOut={jest.fn()} switching={new Scope()} switchVault={jest.fn()} />);
   await screen.findByTestId('dashboard');
   return { view, api };
 }

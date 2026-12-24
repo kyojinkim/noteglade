@@ -8,7 +8,7 @@ import { ReaderError, type Reply } from '../src/server/client';
 import {
   clearVault, markAccountPending, markPending, readSaved, savedItems, savedVaults, setPending,
 } from '../src/storage/library';
-import { lastVault, savedSession, takePlace } from '../src/storage/secrets';
+import { lastVault, rememberLastVault, savedSession, selectedHome, takePlace } from '../src/storage/secrets';
 import { base, data, entry, page, response, snapshot, update } from './fixtures';
 import { follow, go, names, note, noteText, saved, screenPage, screens, send, tabs, tapNote, tapSaved, vault } from './native';
 
@@ -22,7 +22,7 @@ jest.mock('expo-network', () => ({
 }));
 jest.mock('../src/platform/io', () => ({ clearMedia: jest.fn(), transfer: jest.fn() }));
 jest.mock('../src/storage/secrets', () => ({
-  remember: jest.fn(async () => {}), savedSession: jest.fn(), lastVault: jest.fn(), rememberLastVault: async () => {},
+  remember: jest.fn(async () => {}), savedSession: jest.fn(), lastVault: jest.fn(), rememberLastVault: jest.fn(async () => {}),
   selectedHome: jest.fn(), lastVaultHome: async () => undefined, rememberVaultHome: jest.fn(),
   takePlace: jest.fn(async () => undefined), rememberPlace: jest.fn(async () => {}), downloadsAllowed: async () => true, forget: jest.fn(async () => {}),
   clearPreferences: jest.fn(async () => {}), returnLimit: jest.fn(async () => undefined),
@@ -574,6 +574,318 @@ describe('a network without a way to the server', () => {
       expect(tabs().browse).toBeDefined();
     } finally { jest.useRealTimers(); }
     untouched();
+  });
+
+  test.each([
+    ['the reader goes back', 'the switcher'], ['the list comes', 'the switcher'], ['the list comes', 'the first list'], ['the phone cannot read them', 'the first list'],
+    ['the server refuses the vault', 'the first list'], ['the server refuses the vault', 'the switcher'],
+    ['the server refuses it early', 'the first list'], ['the server refuses it early', 'the switcher'],
+  ])('the saved copies of a slow vault do not open when %s before they are read (%s)', async (event, place) => {
+    let finish = () => {}, read = () => {}, write = () => {};
+    const writing = new Promise<void>(resolve => { write = resolve; });
+    const held = new Promise<void>(resolve => { finish = resolve; }), reading = new Promise<void>(resolve => { read = resolve; });
+    // The names of the saved vaults are read before the copies.
+    const early = event === 'the server refuses it early', refused = early || event === 'the server refuses the vault', broken = event === 'the phone cannot read them';
+    two(async () => {
+      await held;
+      return refused ? response({ error: 'vault_not_found' }, 404) : response({ notes: [{ id: entry.id, rel_path: entry.path }] });
+    });
+    jest.mocked(lastVault).mockResolvedValue(place === 'the switcher' ? other.id : 'removed');
+    await render(<App />);
+    if (place === 'the switcher') {
+      await expectOnlineVault();
+      await switcher();
+    } else await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      jest.mocked(savedItems).mockImplementation(async () => {
+        if (broken) throw new ReaderError('storage');
+        // The list from the server also reads the copies.
+        if (event === 'the list comes') jest.mocked(savedItems).mockResolvedValue([copy]);
+        await reading;
+        return [{ ...copy, pending: early }];
+      });
+      if (early) jest.mocked(savedVaults).mockImplementation(async () => { await reading; return [data.vault]; });
+      await act(async () => { await jest.advanceTimersByTimeAsync(6000); });
+      expect(screen.queryByText(offline)).toBeNull();
+      if (event === 'the reader goes back' || event === 'the list comes') await act(async () => {
+        // The old screen is still there when the copies are read right after that.
+        const entered = jest.mocked(rememberLastVault).mockClear(), wait = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
+        const back = event === 'the reader goes back';
+        if (back) void send('vaults', 'back');
+        else finish();
+        await wait();
+        expect(entered).toHaveBeenCalledTimes(back ? 0 : 1);
+        read();
+        await wait();
+        expect(entered).toHaveBeenCalledTimes(back ? 0 : 1);
+      });
+      else {
+        if (broken) jest.mocked(savedItems).mockResolvedValue([copy]);
+        // The storage works in order, so what the refusal writes waits for that reading.
+        if (refused) jest.mocked(markPending).mockReturnValueOnce(writing);
+        await act(async () => { finish(); await jest.advanceTimersByTimeAsync(1000); });
+      }
+      // Copies that open only for a moment ask the server again.
+      const asked = jest.mocked(transfer).mock.calls.length;
+      await act(async () => { read(); await jest.advanceTimersByTimeAsync(1000); });
+      expect(jest.mocked(transfer).mock.calls).toHaveLength(asked);
+      expect(screen.queryByText(offline)).toBeNull();
+      await act(async () => { write(); await jest.advanceTimersByTimeAsync(1000); });
+      if (refused) expect(screenPage('vaults')).toMatchObject({ busy: false, error: expect.any(String) });
+      else expect(tabs().browse).toBeDefined();
+    } finally { jest.useRealTimers(); }
+  });
+
+  test.each([['the switcher', false], ['the first list', false], ['the switcher', true], ['the first list', true]])(
+    '%s still gets the answer about a slow vault from a server that is always slow (refused: %s)', async (place, refused) => {
+      let slow = false;
+      two(() => refused ? response({ error: 'vault_not_found' }, 404) : response({ notes: [{ id: entry.id, rel_path: entry.path }] }));
+      const answer = jest.mocked(transfer).getMockImplementation()!;
+      jest.mocked(transfer).mockImplementation((request, signal) => slow ? new Promise((resolve, reject) => {
+        setTimeout(() => resolve(answer(request, signal)), 6000);
+        signal.addEventListener('abort', () => reject(new ReaderError('cancelled')));
+      }) : answer(request, signal));
+      jest.mocked(lastVault).mockResolvedValue(place === 'the switcher' ? other.id : 'removed');
+      await render(<App />);
+      if (place === 'the switcher') {
+        await expectOnlineVault();
+        await switcher();
+      } else await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+      jest.useFakeTimers();
+      try {
+        slow = true;
+        await send('vaults', 'open', data.vault.id);
+        await act(async () => { await jest.advanceTimersByTimeAsync(5500); });
+        expect(screen.getByText(offline)).toBeTruthy();
+        await act(async () => { await jest.advanceTimersByTimeAsync(20_000); });
+        expect(screen.queryByText(offline)).toBeNull();
+        if (refused) {
+          expect(markPending).toHaveBeenCalled();
+          // The list from which it was chosen is still there, without another request.
+          expect(screenPage('vaults')).toMatchObject({ busy: false, error: expect.any(String), vaults: [{}, {}] });
+        } else expect(tabs().browse).toBeDefined();
+      } finally { jest.useRealTimers(); }
+    });
+
+  test.each(['the switcher', 'the first list'])('a list that comes while the saved copies are read is used, and not asked for again (%s)', async place => {
+    let finish = () => {}, read = () => {}, lists = 0;
+    const held = new Promise<void>(resolve => { finish = resolve; }), reading = new Promise<void>(resolve => { read = resolve; });
+    two(async () => { lists++; await held; return response({ notes: [{ id: entry.id, rel_path: entry.path }] }); });
+    jest.mocked(lastVault).mockResolvedValue(place === 'the switcher' ? other.id : 'removed');
+    await render(<App />);
+    if (place === 'the switcher') {
+      await expectOnlineVault();
+      await switcher();
+    } else await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      // The storage works in order, so the list also waits for that reading.
+      jest.mocked(savedItems).mockImplementation(async () => { await reading; return [copy]; });
+      await act(async () => { await jest.advanceTimersByTimeAsync(5500); });
+      await act(async () => { finish(); await jest.advanceTimersByTimeAsync(10); });
+      await act(async () => { read(); await jest.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByText(offline)).toBeNull();
+      expect(tabs().browse).toBeDefined();
+      expect(lists).toBe(1);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test.each(['ends with the connection', 'ends with its answer', 'can end the session', 'says nothing about the other vaults when it fails'])('the running list of a slow vault %s', async event => {
+    let list: AbortSignal | undefined, fail = () => {}, refuse = () => {};
+    two(() => response({}));
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation((request, signal) => {
+      if (down || !request.url.includes('/api/notes') || !request.url.includes('vaultId=' + data.vault.id)) return answer(request, signal);
+      list = signal;
+      return new Promise((resolve, reject) => {
+        fail = () => reject(new ReaderError('network'));
+        refuse = () => resolve(event === 'can end the session' ? response({ error: 'Authentication required' }, 401) : response({ error: 'vault_not_found' }, 404));
+      });
+    });
+    jest.mocked(lastVault).mockResolvedValue('removed');
+    await render(<App />);
+    await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      await act(async () => { await jest.advanceTimersByTimeAsync(5500); });
+      expect(screen.getByText(offline)).toBeTruthy();
+      expect(list!.aborted).toBe(false);
+      if (event === 'ends with its answer') {
+        // A late list of the folders or files must not hide what a new attempt gave again.
+        await act(async () => { refuse(); });
+        expect(screenPage('vaults').error).toEqual(expect.any(String));
+        expect(list!.aborted).toBe(true);
+        return;
+      }
+      if (event === 'can end the session') {
+        await act(async () => { refuse(); });
+        expect(markAccountPending).toHaveBeenCalled();
+        expect(screens()).toEqual(['signIn']);
+        expect(screenPage('signIn')).toMatchObject({ expired: true, email: credentials.email });
+        return;
+      }
+      down = true;
+      if (event === 'ends with the connection') {
+        await notify(false);
+        expect(list!.aborted).toBe(true);
+        return;
+      }
+      await act(async () => { fail(); await jest.advanceTimersByTimeAsync(1000); });
+    } finally { jest.useRealTimers(); }
+    await switcher();
+    expect(screenPage('vaults').offline).toBe(true);
+  });
+
+  test.each(['lost and back', 'back and lost'])('the switcher gets its vaults when the connection is %s before React draws', async event => {
+    let list = () => {}, vaults = () => {};
+    const listed = new Promise<void>(resolve => { list = resolve; }), held = new Promise<void>(resolve => { vaults = resolve; });
+    const answers = async (count = 200) => { for (let turn = 0; turn < count; turn++) await Promise.resolve(); };
+    const notes = response({ notes: [{ id: entry.id, rel_path: entry.path }] });
+    two(() => notes);
+    const back = event === 'back and lost';
+    if (back) jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: false });
+    await render(<App />);
+    if (back) await screen.findByText(offline);
+    else await expectOnlineVault();
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    let first = true;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (back && request.url.includes('/api/notes')) await listed;
+      if (!back && first && request.url.includes('/api/vaults?')) { first = false; await held; }
+      return answer(request, signal);
+    });
+    if (back) await notify(true);
+    await go('settings');
+    jest.mocked(savedVaults).mockResolvedValue([data.vault, other]).mockImplementationOnce(async () => { await held; return [data.vault, other]; });
+    await send('settings', 'switch');
+    expect(screenPage('vaults')).toMatchObject({ busy: true, vaults: [] });
+    const change = jest.mocked(Network.addNetworkStateListener).mock.calls[0]![0];
+    await act(async () => {
+      if (back) list();
+      else change({ isConnected: false });
+      await answers(back ? 200 : 0);
+      change({ isConnected: !back });
+      await answers();
+    });
+    await act(async () => { vaults(); });
+    await waitFor(() => expect(screenPage('vaults')).toMatchObject({ busy: false, vaults: [{}, {}] }));
+  });
+
+  test.each(['the switcher', 'the first list'])('%s opens the saved copies once when the list fails while they are read', async place => {
+    let fail = () => {}, read = () => {};
+    const failing = new Promise<void>(resolve => { fail = resolve; }), reading = new Promise<void>(resolve => { read = resolve; });
+    two(async () => { await failing; return response({}, 500); });
+    jest.mocked(lastVault).mockResolvedValue(place === 'the switcher' ? other.id : 'removed');
+    await render(<App />);
+    if (place === 'the switcher') {
+      await expectOnlineVault();
+      await switcher();
+    } else await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      const entered = jest.mocked(rememberLastVault).mockClear();
+      jest.mocked(savedItems).mockImplementation(async () => { await reading; return [copy]; });
+      await act(async () => { await jest.advanceTimersByTimeAsync(5100); });
+      await act(async () => { fail(); });
+      await act(async () => { read(); await jest.advanceTimersByTimeAsync(10); });
+      expect(screen.getByText(offline)).toBeTruthy();
+      expect(entered).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('looking for the server again does not end the list of a vault that was opened in the meantime', async () => {
+    const state = AppState.currentState;
+    two(() => response({}, 500));
+    jest.mocked(savedVaults).mockResolvedValue([data.vault, other]);
+    show('active');
+    jest.useFakeTimers();
+    try {
+      await render(<App />);
+      await screen.findByText(offline);
+      await switcher();
+      const answer = jest.mocked(transfer).getMockImplementation()!;
+      let list: AbortSignal | undefined, release = (_: Network.NetworkState) => {};
+      jest.mocked(transfer).mockImplementation((request, signal) => {
+        if (!request.url.includes('/api/notes') || !request.url.includes('vaultId=other')) return answer(request, signal);
+        list ??= signal;
+        return new Promise(() => {});
+      });
+      jest.mocked(Network.getNetworkStateAsync).mockClear().mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+      // The next look for the server begins just before the saved copies of the other vault open.
+      await act(async () => { await jest.advanceTimersByTimeAsync(26_000); });
+      expect(Network.getNetworkStateAsync).not.toHaveBeenCalled();
+      await send('vaults', 'open', other.id);
+      await act(async () => { await jest.advanceTimersByTimeAsync(5100); });
+      expect(Network.getNetworkStateAsync).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(offline)).toBeTruthy();
+      await act(async () => { release({ isConnected: true }); });
+      expect(list!.aborted).toBe(false);
+    } finally {
+      jest.useRealTimers();
+      show(state);
+    }
+  });
+
+  test('a note that the running list lacks is hidden, also while the saved copies open', async () => {
+    let list = (_: Reply) => {}, files = (_: Reply) => {}, ready = () => {};
+    two(() => new Promise(resolve => { list = resolve; }));
+    jest.mocked(lastVault).mockResolvedValue('removed');
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation((request, signal) =>
+      request.url.includes('/api/files') ? new Promise(resolve => { files = resolve; }) : answer(request, signal));
+    await render(<App />);
+    await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    jest.mocked(selectedHome).mockImplementationOnce(() => new Promise(resolve => { ready = () => resolve(undefined); }));
+    jest.useFakeTimers();
+    try {
+      await send('vaults', 'open', data.vault.id);
+      await act(async () => { await jest.advanceTimersByTimeAsync(5100); });
+      await act(async () => { list(response({ notes: [] })); });
+      expect(setPending).toHaveBeenCalled();
+      await act(async () => { ready(); files(response({}, 500)); });
+      await act(async () => { await jest.advanceTimersByTimeAsync(50); });
+      await go('saved');
+      expect(saved().total).toBe(0);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test.each([401, 200])('a session that waits for the state of the network is not used for another account (the server says %i about it)', async status => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    two(() => response({}, 500));
+    jest.mocked(lastVault).mockResolvedValue('removed');
+    await render(<App />);
+    await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    let release = (_: Network.NetworkState) => {};
+    jest.mocked(Network.getNetworkStateAsync).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    await send('vaults', 'open', data.vault.id);
+    await screen.findByText(offline);
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (request.url.includes('/sign-out')) return response({}, status === 401 ? 200 : 500);
+      if (request.url.includes('/sign-in/email')) return response({ user: { id: 'new', email: 'new@example.org' }, token: 'new-token' });
+      if (request.token === credentials.token) return status === 401 ? response({ error: 'Authentication required' }, 401) : answer(request, signal);
+      if (request.url.includes('/get-session')) return response({ user: { id: 'new' } });
+      if (request.url.includes('/api/vaults?')) return response({ vaults: [other] });
+      return answer(request, signal);
+    });
+    jest.mocked(savedItems).mockResolvedValue([]);
+    await go('settings');
+    await send('settings', 'signOut');
+    await act(async () => { alert.mock.calls[0]![2]!.find(button => button.text === 'Sign out')!.onPress!(); });
+    await send('connect', 'server', base);
+    await send('signIn', 'signIn', 'new@example.org', 'password');
+    await notify(false);
+    await go('home');
+    await screen.findByText(offline);
+    await go('settings');
+    await act(async () => { release({ isConnected: true }); });
+    expect(markAccountPending).not.toHaveBeenCalled();
+    expect(screenPage('settings').email).toBe('new@example.org');
   });
 
   test('a refusal of a vault that is no longer open leaves the open one alone', async () => {

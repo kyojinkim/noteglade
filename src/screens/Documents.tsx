@@ -8,7 +8,7 @@ import { HomeChooser, VaultTabs, type Destination } from './VaultTabs';
 import type { Note } from '../reader/documents';
 import { mergeCatalog, type Catalog, type Entry, type Vault } from '../server/catalog';
 import { passing, problem } from '../server/client';
-import { answers, type Session } from '../server/session';
+import { answers, type Job, type Opening, type Scope, type Session } from '../server/session';
 import {
   allowDownloads, chooseHome, downloadsAllowed, lastVaultHome, rememberPlace, rememberVaultHome, selectedHome, takePlace,
 } from '../storage/secrets';
@@ -36,11 +36,13 @@ interface Props {
   reconnect?: () => Promise<void>;
   // The server gives no answer. Continue with the copies on this phone.
   unreachable?: () => void;
-  stranded?: (session: Session, signal: AbortSignal, vault?: Vault) => Promise<Vault[]>;
+  stranded?: (session: Session, job: Job, vault?: Vault, opening?: Opening) => Promise<Vault[]>;
   // Return to the place where the app was closed.
   resume?: boolean;
   // Lists the vaults of the server while this one has only its saved copies.
   vaults?: Session;
+  // Ends the requests of the switcher as soon as the reader goes back or another route comes.
+  switching: Scope;
   switchVault: (next: Catalog, session: Session) => void;
   signOut: () => void;
 }
@@ -55,11 +57,15 @@ function homeEntry(data: Catalog, personal?: string) {
   return personal ? data.entries.find(item => item.kind === 'note' && item.id === personal) : data.home;
 }
 
-export function Documents({ initial, session, expired, switchVault, signOut, retryConnection, reconnect, unreachable, resume, vaults, stranded }: Props) {
+export function Documents({ initial, session, expired, switching, switchVault, signOut, retryConnection, reconnect, unreachable, resume, vaults, stranded }: Props) {
   const { c, s } = useUI();
   const { client, credentials } = session;
   const offline = !!session.offline;
   const scope = useMemo(() => scopeFor(credentials, initial.vault), [credentials, initial.vault]);
+  // A new session ends the requests of the vault switcher. A connection that is lost and back
+  // before React draws looks the same as before, so only the count tells that a new switcher is needed.
+  const [sessions, setSessions] = useState({ last: session, count: 0 });
+  if (sessions.last !== session) setSessions({ last: session, count: sessions.count + 1 });
   const [items, setItems] = useState<SavedItem[]>([]);
   const [allowed, setAllowed] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -289,6 +295,56 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     return () => clearTimeout(timer);
   }, [returns, ready, free, offline]);
 
+  // Ephemeral previews come only from successful reads in this vault. File and note IDs may coincide.
+  // The version that the picture of a file was made from. The server can refuse it without the file.
+  const versions = useRef(new Map<string, string>());
+  const preview = useCallback((entry: Entry, value: string, blob?: string) => {
+    // A picture can be ready only after the refusal of what it shows.
+    if (value && !beginEntryCheck(lease.controller.signal, entry).available(blob ? { blob } : undefined)) return;
+    if (blob) versions.current.set(keyOf(entry), blob);
+    setPreviews(items => {
+      const next = new Map(items);
+      const key = keyOf(entry);
+      next.delete(key);
+      if (value) next.set(key, value);
+      if (next.size > 40) next.delete(next.keys().next().value!);
+      return next;
+    });
+  }, [lease.controller]);
+
+  const remember = useCallback((entry: Entry, text?: string) => {
+    addRecent(entry);
+    if (text === undefined || entry.kind !== 'note' || /\.html?$/i.test(entry.path)) return;
+    preview(entry, summary(text));
+  }, [preview, addRecent]);
+
+  const unavailable = useCallback((entry: Entry) => {
+    dropRecent(entry);
+    preview(entry, '');
+  }, [preview, dropRecent]);
+
+  const refused = useEffectEvent((ids: ReadonlySet<string>) => {
+    // A file can be saved as a document of its own, or with a note or page that shows it.
+    const refusedAsset = (asset: StoredAsset) => versionKeys(asset).some(id => ids.has(id));
+    const assets = items.flatMap(item => item.assets).filter(refusedAsset);
+    for (const entry of data.entries) {
+      // A saved version can be another one than the version in the picture.
+      const shown = versions.current.get(keyOf(entry));
+      if (ids.has(keyOf(entry)) || (shown ? ids.has('blob:' + shown) : entry.kind === 'file' && assetOf(assets, targetOf(entry)))) unavailable(entry);
+    }
+    const held = (entry?: Entry) => !!entry && ids.has(keyOf(entry));
+    // The request that brought the refusal can fail before the copies are read again.
+    setItems(items => items.map(item => {
+      if (held(item.entry)) return { ...item, pending: true };
+      if (!item.assets.some(refusedAsset)) return item;
+      const assets = item.assets.map(asset => refusedAsset(asset) ? { ...asset, pending: true } : asset);
+      return item.entry.kind === 'file' ? { ...item, assets, pending: true } : { ...item, assets, partial: true };
+    }));
+    // Without a connection, the saved copies are the whole list. No check of this vault brings a new one.
+    if (!offline || !data.entries.some(held)) return;
+    setData(data => ({ ...data, entries: data.entries.filter(entry => !held(entry)), home: held(data.home) ? undefined : data.home }));
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -296,6 +352,12 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       controller.abort();
       vaultClosed(message);
     }, () => documents());
+    // A check in the background can refuse documents that were read before, also while this screen loads.
+    let late: Set<string> | undefined = new Set();
+    const unhold = watchHolds(signal, ids => {
+      if (late) for (const id of ids) late.add(id);
+      else refused(ids);
+    });
     async function checkAccess() {
       let opened = false;
       try {
@@ -317,7 +379,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
           list,
           selectedHome(credentials, initial.vault.id),
           // The list can suspend copies.
-          list.then(() => savedItems(scope)), downloadsAllowed(credentials, initial.vault.id),
+          list.then(() => { late?.clear(); return savedItems(scope); }), downloadsAllowed(credentials, initial.vault.id),
           offline ? lastVaultHome(credentials, initial.vault.id) : undefined,
           // Without it, the app just opens Home.
           pendingPlace.current,
@@ -368,6 +430,9 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
         setData(next);
         setPersonal(id);
         setLease({ client, offline, controller });
+        const missed = late;
+        late = undefined;
+        if (missed?.size) refused(missed);
         loaded.current = generation;
         setChecking(false);
         opened = true;
@@ -398,6 +463,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     void checkAccess();
     return () => {
       unwatch();
+      unhold();
       controller.abort();
       opening.current = null;
     };
@@ -408,58 +474,6 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     // A deferred or skipped mount must fetch fresh content on a later visit.
     if (opening.current?.signal === lease.controller.signal) opening.current = null;
   }, [lease.controller]);
-
-  // Ephemeral previews come only from successful reads in this vault. File and note IDs may coincide.
-  // The version that the picture of a file was made from. The server can refuse it without the file.
-  const versions = useRef(new Map<string, string>());
-  const preview = useCallback((entry: Entry, value: string, blob?: string) => {
-    // A picture can be ready only after the refusal of what it shows.
-    if (value && !beginEntryCheck(lease.controller.signal, entry).available(blob ? { blob } : undefined)) return;
-    if (blob) versions.current.set(keyOf(entry), blob);
-    setPreviews(items => {
-      const next = new Map(items);
-      const key = keyOf(entry);
-      next.delete(key);
-      if (value) next.set(key, value);
-      if (next.size > 40) next.delete(next.keys().next().value!);
-      return next;
-    });
-  }, [lease.controller]);
-
-  const remember = useCallback((entry: Entry, text?: string) => {
-    addRecent(entry);
-    if (text === undefined || entry.kind !== 'note' || /\.html?$/i.test(entry.path)) return;
-    preview(entry, summary(text));
-  }, [preview, addRecent]);
-
-  const unavailable = useCallback((entry: Entry) => {
-    dropRecent(entry);
-    preview(entry, '');
-  }, [preview, dropRecent]);
-
-  // A check in the background can refuse documents that were read before.
-  const refused = useEffectEvent((ids: ReadonlySet<string>) => {
-    // A file can be saved as a document of its own, or with a note or page that shows it.
-    const refusedAsset = (asset: StoredAsset) => versionKeys(asset).some(id => ids.has(id));
-    const assets = items.flatMap(item => item.assets).filter(refusedAsset);
-    for (const entry of data.entries) {
-      // A saved version can be another one than the version in the picture.
-      const shown = versions.current.get(keyOf(entry));
-      if (ids.has(keyOf(entry)) || (shown ? ids.has('blob:' + shown) : entry.kind === 'file' && assetOf(assets, targetOf(entry)))) unavailable(entry);
-    }
-    const held = (entry?: Entry) => !!entry && ids.has(keyOf(entry));
-    // The request that brought the refusal can fail before the copies are read again.
-    setItems(items => items.map(item => {
-      if (held(item.entry)) return { ...item, pending: true };
-      if (!item.assets.some(refusedAsset)) return item;
-      const assets = item.assets.map(asset => refusedAsset(asset) ? { ...asset, pending: true } : asset);
-      return item.entry.kind === 'file' ? { ...item, assets, pending: true } : { ...item, assets, partial: true };
-    }));
-    // Without a connection, the saved copies are the whole list. No check of this vault brings a new one.
-    if (!offline || !data.entries.some(held)) return;
-    setData(data => ({ ...data, entries: data.entries.filter(entry => !held(entry)), home: held(data.home) ? undefined : data.home }));
-  });
-  useEffect(() => watchHolds(lease.controller.signal, ids => refused(ids)), [lease.controller]);
 
   function go(next: Destination, reselect = false) {
     setSelection(undefined);
@@ -484,7 +498,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   }
 
   const choose = () => setOverlay('chooseHome');
-  const close = () => setOverlay(undefined);
+  const close = () => { switching.cancel(); setOverlay(undefined); };
   const browse = () => go('browse');
   const retry = offline && retryConnection ? () => {
     setRetrying(true);
@@ -550,7 +564,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     {overlay === 'chooseHome' && ready && <HomeChooser active={!selection} close={close} items={items}
       library={{ ...library, mode: 'chooseHome', reset: 0, active: true, open: item => void setHome(item) }} />}
     {overlay === 'switch' && <View style={s.flex}><VaultSwitch
-      key={vaults ? 'other' : offline ? 'offline' : 'online'} currentId={data.vault.id} session={vaults ?? session}
+      key={`${sessions.count} ${vaults ? 'other' : 'own'}`} scope={switching} currentId={data.vault.id} session={vaults ?? session}
       open={switchVault} close={close} signOut={signOut} expired={expired} retryConnection={retryConnection}
       stranded={stranded} /></View>}
     {ready && selection && <Modal animationType="slide" presentationStyle="fullScreen" onRequestClose={() => {

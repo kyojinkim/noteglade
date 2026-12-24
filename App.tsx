@@ -4,12 +4,12 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, AppState, Platform, StatusBar, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { clearMedia, transfer } from './src/platform/io';
-import { active, Client, passing, problem, ReaderError, refusing, type Server } from './src/server/client';
+import { active, check, Client, passing, problem, ReaderError, refusing, type Server } from './src/server/client';
 import type { Catalog, Vault } from './src/server/catalog';
-import { listVaults, loadCatalog } from './src/storage/downloads';
-import { suspendAccount } from './src/storage/access';
+import { listVaults, loadCatalog, scopeFor } from './src/storage/downloads';
+import { suspendAccount, watchVault } from './src/storage/access';
 import { clearAccount, knownVaultIds, savedVaults } from './src/storage/library';
-import { answers, PATIENCE, restore, RETRY, Scope, signIn, within, type Session } from './src/server/session';
+import { answers, PATIENCE, restore, RETRY, Scope, signIn, within, type Job, type Opening, type Session } from './src/server/session';
 import { clearPreferences, forget, lastVault, rememberLastVault, savedSession, type Credentials } from './src/storage/secrets';
 import { Connect, SignIn, VaultChooser } from './src/screens/Connect';
 import { Documents } from './src/screens/Documents';
@@ -43,6 +43,8 @@ function ReaderApp() {
   const [scope] = useState(() => new Scope());
   // Looks for the server while saved copies stay in use.
   const [attempt] = useState(() => new Scope());
+  // The requests of the vault switcher. It stays until React draws the next route, and must not act on that one.
+  const [switching] = useState(() => new Scope());
   const attempts = useRef(0);
   // The server answers, but not with the documents of the open vault. Its other vaults stay in reach.
   const [listed, setListed] = useState<{ from: Session; session: Session }>();
@@ -53,6 +55,7 @@ function ReaderApp() {
   // A second network notification can arrive before React renders the first.
   const destination = useRef(route);
   function setRoute(next: Route) {
+    switching.cancel();
     destination.current = next;
     renderRoute(next);
   }
@@ -76,9 +79,16 @@ function ReaderApp() {
 
   async function perform(action: (signal: AbortSignal) => Promise<Route>, session?: Session, vault?: Vault) {
     const job = scope.begin();
-    const slow = session && setTimeout(() => void stranded(session, job.signal, vault), PATIENCE);
+    const work = action(job.signal);
+    const { current: from } = destination;
+    const request = () => work.then(next => {
+      check(next.page === 'documents');
+      return next.data;
+    });
+    const slow = session && setTimeout(() => void stranded(session, job, vault,
+      vault && from.page === 'vaults' ? { request: request(), vaults: from.items } : undefined), PATIENCE);
     try {
-      const next = await action(job.signal);
+      const next = await work;
       if (job.current()) navigate(next);
     } catch (failure) {
       if (!job.current()) return;
@@ -86,7 +96,7 @@ function ReaderApp() {
       if (session && reason.kind === 'session') {
         expire(session);
       } else {
-        const kept = session && passing(reason) ? await stranded(session, job.signal, vault) : [];
+        const kept = session && passing(reason) ? await stranded(session, job, vault) : [];
         if (!job.current()) return;
         const { current } = destination;
         if (kept.length && current.page === 'vaults' && !current.items.length) setRoute({ ...current, items: kept });
@@ -99,21 +109,35 @@ function ReaderApp() {
   // A request for the vaults, or for the documents of one, is slow or got no
   // answer. What is on this phone stays readable. Gives the saved vaults to choose from when the server is
   // there and only this answer is missing.
-  async function stranded(session: Session, signal: AbortSignal, vault?: Vault): Promise<Vault[]> {
+  async function stranded(session: Session, job: Job, vault?: Vault, opening?: Opening): Promise<Vault[]> {
+    // Its first owner shows a failure. Here it only counts when the saved copies are open.
+    opening?.request.catch(() => {});
     if (session.offline) return [];
-    const kept = await savedVaults(session.credentials).catch(() => []);
-    if (signal.aborted) return [];
-    if (vault && kept.some(item => item.id === vault.id)) {
-      const local = offlineSession(session.credentials);
-      await run(async signal => ({ page: 'documents', session: local, data: await loadCatalog(local, vault, signal) }));
-      void reconnectIfOnline();
-    } else if (kept.length) {
-      try {
-        if (await answers(session.client, signal)) return kept;
-        if (!signal.aborted) unreachable();
-      } catch { if (!signal.aborted) expire(session); }
-    }
-    return [];
+    const { signal } = job;
+    let refused = false;
+    const unwatch = vault && watchVault(scopeFor(session.credentials, vault), signal, () => { refused = true; });
+    try {
+      const kept = await savedVaults(session.credentials).catch(() => []);
+      if (!job.current()) return [];
+      if (vault && kept.some(item => item.id === vault.id)) {
+        // The answer to the request, or the reader who goes back, comes first.
+        // The server stays known, because the running request can end the session. Then the reader signs in again.
+        const local = { ...offlineSession(session.credentials), server: session.server };
+        const data = await loadCatalog(local, vault, signal).catch(() => undefined);
+        if (!data || refused || !job.current()) return [];
+        const end = opening && job.release();
+        navigate({ page: 'documents', session: local, data });
+        // Only the list is slow, and it can be here any moment. A new attempt would ask again, and has a limit.
+        if (opening) void reconnect(false, { ...opening, session, end });
+        else void reconnectIfOnline();
+      } else if (kept.length) {
+        try {
+          if (await answers(session.client, signal)) return kept;
+          if (job.current()) unreachable();
+        } catch { if (job.current()) expire(session); }
+      }
+      return [];
+    } finally { unwatch?.(); }
   }
 
   function unreachable() {
@@ -201,8 +225,8 @@ function ReaderApp() {
     }).then(reconnectIfOnline);
   }
 
-  // Keep the saved copies on screen until the server answers.
-  async function reconnect(manual = false) {
+  // Keep the saved copies on screen until the server answers. `running` is a request for the list of the open vault.
+  async function reconnect(manual = false, running?: Opening & { session: Session; end?: () => void }) {
     const from = destination.current;
     if ((from.page !== 'documents' && from.page !== 'vaults') || !from.session.offline) return;
     const job = attempt.begin();
@@ -210,13 +234,14 @@ function ReaderApp() {
       const { current } = destination;
       return job.current() && 'session' in current && current.session === from.session ? current : undefined;
     };
+    if (running?.end) job.signal.addEventListener('abort', running.end);
     if (manual && from.page === 'vaults') setBusy(true);
     attempts.current++;
     try {
       const connect = (limit: AbortSignal) => restore(from.session.credentials, transfer, limit);
       // A server too slow for an open vault must not end the use of the saved copies.
-      const session = await (manual ? connect(job.signal) : within(PATIENCE, job.signal, connect));
-      const items = await listVaults(session, job.signal);
+      const session = running?.session ?? await (manual ? connect(job.signal) : within(PATIENCE, job.signal, connect));
+      const items = running?.vaults ?? await listVaults(session, job.signal);
       const route = current();
       if (route?.page === 'documents') {
         // The saved copy stays on screen until the list of documents is here.
@@ -224,7 +249,7 @@ function ReaderApp() {
         const vault = items.find(item => item.id === id);
         if (!vault) { navigate({ page: 'vaults', session, items }); return; }
         let data: Catalog;
-        try { data = await loadCatalog(session, vault, job.signal); }
+        try { data = await (running?.request ?? loadCatalog(session, vault, job.signal)); }
         catch (failure) {
           const next = current();
           // The end of the session concerns every vault.
@@ -262,13 +287,19 @@ function ReaderApp() {
       if (!current()) return;
       if (refusing(reason)) navigate({ page: 'boot', credentials: from.session.credentials }, reason.message);
       else if (manual) Alert.alert('Couldn’t reconnect', reason.message);
-    } finally { attempts.current--; }
+    } finally {
+      attempts.current--;
+      // What is left of the request after its answer must not act on a later one.
+      running?.end?.();
+    }
   }
 
   async function reconnectIfOnline() {
     const owner = destination.current;
     if (!('session' in owner) || !owner.session.offline) return;
     const state = await Network.getNetworkStateAsync().catch(() => undefined);
+    // The reader can have opened another vault since, and its list is on the way.
+    if (attempts.current && destination.current !== owner) return;
     if (state && !disconnected(state)) await reconnect();
   }
 
@@ -440,7 +471,7 @@ function ReaderApp() {
           vaults={listed?.from === route.session ? listed.session : undefined}
           unreachable={unreachable} stranded={stranded}
           expired={() => expire(route.session)} signOut={() => signOut(route.session.credentials)}
-          switchVault={(data, session) => navigate({ page: 'documents', data, session })} />;
+          switching={switching} switchVault={(data, session) => navigate({ page: 'documents', data, session })} />;
     }
   }
 }

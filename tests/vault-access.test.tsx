@@ -7,6 +7,7 @@ import { suspendAccount, watchHolds } from '../src/storage/access';
 import { useCopies } from '../src/storage/Copies';
 import type { SavedItem } from '../src/storage/library';
 import { loadCatalog } from '../src/storage/downloads';
+import { Scope } from '../src/server/session';
 import { base, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 import { choose, go, has, list, view, note, noteText, offline as mockOffline, saved as savedPage, screenPage, send, tabs, tapNote, vault } from './native';
 
@@ -18,7 +19,7 @@ jest.mock('../src/storage/secrets', () => ({
 }));
 
 const credentials = { base, account: 'reader', email: 'reader@example.org', token: 'synthetic' };
-const common = { expired: jest.fn(), signOut: jest.fn(), switchVault: jest.fn(), initial: data };
+const common = { expired: jest.fn(), signOut: jest.fn(), switching: new Scope(), switchVault: jest.fn(), initial: data };
 const session = ({ client }: ReturnType<typeof mockServer>) => ({ credentials, server: { base, features: ['bootstrap-only'] }, client });
 const offline = { ...session(mockServer()), offline: true };
 const pin: SavedItem = { entry, checkedAt: 100, bytes: 15, assets: [], pending: false, partial: false };
@@ -134,7 +135,7 @@ test.each(['missing', 'moved'])('switching back holds a %s note until verified a
     response({ files: [] }), response({ ...snapshot, docs: 0 }));
   const online = session(api);
   const open = jest.fn<void, [Catalog]>();
-  const view = await render(<VaultSwitch currentId="other" session={online} open={open} close={jest.fn()}
+  const view = await render(<VaultSwitch scope={new Scope()} currentId="other" session={online} open={open} close={jest.fn()}
     expired={common.expired} signOut={common.signOut} />);
   await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
   await send('vaults', 'open', data.vault.id);
