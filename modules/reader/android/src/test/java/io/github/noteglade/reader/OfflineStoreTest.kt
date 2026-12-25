@@ -202,6 +202,10 @@ class OfflineStoreTest {
       assertTrue(saved.getBoolean("partial"))
       assertEquals(0, saved.getJSONArray("assets").length())
       assertFalse(File(folder(), image.getString("digest")).exists())
+      // A refusal or the reader deleted the copy just before.
+      call("remove") { put("entry", file) }
+      put(file, null, partial = true)
+      assertTrue(JSONArray(call("items")).rows().none { it.getJSONObject("entry").getString("id") == name })
     }
   }
 

@@ -161,8 +161,11 @@ internal object OfflineStore {
         }
         "put" -> {
           val pinned = c.getBoolean("pinned")
-          if (!pinned && previous?.optBoolean("pinned") == true) return "null"
+          val kept = previous?.optBoolean("pinned") == true
+          if (!pinned && kept) return "null"
           val e = c.entry()
+          // Without its file such a copy only says that it lacks it. One that is gone by now does not come back.
+          if (e.getString("kind") == "file" && c.assets().isEmpty() && !kept) return "null"
           if (e.getString("kind") == "note") e.put("longNoteAssets", true)
           val bytes = (if (c.isNull("content")) "" else c.getString("content")).toByteArray()
           if (bytes.size > 10485760) failure("LIMIT")
