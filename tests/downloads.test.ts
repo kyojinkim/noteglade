@@ -358,6 +358,29 @@ describe('a file that cannot be shown, on the server and in a copy from version 
       expect(putItem).toHaveBeenCalledTimes(count - 1);
     });
 
+  // Every copy is checked at the start of the app and after a reconnect.
+  test.each(['a file', 'a note'])('is marked at the next check of every copy when the phone was full (%s)', async what => {
+    let kept: SavedItem = { ...first, entry: what === 'a file' ? picture : entry, assets: [asset] }, full = true;
+    jest.mocked(savedItems).mockImplementation(async () => [kept]);
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(putItem).mockImplementation(async (_, entry, body, assets, checkedAt, partial = false) => {
+      if (full) throw new ReaderError('storage');
+      kept = { ...kept, entry, assets: [...assets], checkedAt, partial };
+    });
+    const server = mockServer(), load = jest.spyOn(server.client, 'download').mockRejectedValue(new ReaderError('media'));
+    jest.spyOn(server.client, 'canReuse').mockResolvedValue(true);
+    jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+    jest.spyOn(server.client, 'page').mockImplementation(async () => response(page()));
+    jest.spyOn(server.client, 'list').mockResolvedValue({ blobs: [{ ...image, docId: picture.id }] });
+    const all = { ...access(server), data: listed };
+    await recheckSaved(all, [kept], server.signal);
+    expect(kept.partial).toBe(false);
+    full = false;
+    await recheckSaved(all, [kept], server.signal);
+    expect(kept.partial).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   test('is still asked for, so that a refusal counts', async () => {
     const marked: SavedItem = { ...first, entry: picture, assets: [], partial: true };
     jest.mocked(hasAsset).mockResolvedValue(false);
