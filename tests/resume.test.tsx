@@ -6,7 +6,6 @@ import { Client } from '../src/server/client';
 import { mergeCatalog, type Catalog, type Entry } from '../src/server/catalog';
 import { readSaved, savedItems } from '../src/storage/library';
 import { rememberPlace, selectedHome, takePlace } from '../src/storage/secrets';
-import { Scope } from '../src/server/session';
 import { base, data, page, response, snapshot, update } from './fixtures';
 import { choices, follow, go, has, list, note, noteText, screenPage, tabs, tapNote, vault } from './native';
 
@@ -62,7 +61,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 const unreachable = jest.fn();
 function start(resume = false, expired = jest.fn(), initial: Catalog = { ...data, home: first }) {
-  return render(<Documents initial={initial} resume={resume} expired={expired} signOut={jest.fn()} switching={new Scope()} switchVault={jest.fn()}
+  return render(<Documents initial={initial} resume={resume} expired={expired} signOut={jest.fn()} switchVault={jest.fn()}
     unreachable={unreachable}
     session={{ credentials, server: { base, features: ['bootstrap-only'] }, client: new Client(base, send, 'synthetic') }} />);
 }

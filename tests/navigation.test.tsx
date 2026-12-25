@@ -8,7 +8,6 @@ import { thumbnail } from '../src/platform/io';
 import { openSaved, putItem, readSaved, revokeAsset, savedItems, searchSaved, setPending, type SavedItem } from '../src/storage/library';
 import { holdAccess } from '../src/storage/access';
 import { loadCatalog } from '../src/storage/downloads';
-import { Scope } from '../src/server/session';
 import { base, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 import {
   choose, go, has, list, names, note, noteText, saved, screenPage, screens, send, tabs, tapHeader, tapNote, vault,
@@ -27,7 +26,7 @@ jest.mock('../src/storage/library', () => ({
 }));
 
 const credentials = { account: 'sample', email: 'example@example.org', token: 'synthetic', base };
-const common = { signOut: jest.fn(), expired: jest.fn(), switching: new Scope(), switchVault: jest.fn(), initial: data };
+const common = { signOut: jest.fn(), expired: jest.fn(), switchVault: jest.fn(), initial: data };
 
 function session(server: ReturnType<typeof mockServer>) {
   return { client: server.client, server: { base, features: ['bootstrap-only'] }, credentials };

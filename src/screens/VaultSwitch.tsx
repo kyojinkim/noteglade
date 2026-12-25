@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Catalog, Vault } from '../server/catalog';
 import { listVaults, loadCatalog } from '../storage/downloads';
 import { passing, problem } from '../server/client';
-import { PATIENCE, type Job, type Opening, type Scope, type Session } from '../server/session';
+import { PATIENCE, Scope, type Session } from '../server/session';
 import { VaultChooser } from './Connect';
 
 interface Props {
-  scope: Scope;
   currentId: string;
   session: Session;
   open: (data: Catalog, session: Session) => void;
@@ -15,11 +14,12 @@ interface Props {
   expired: () => void;
   retryConnection?: () => void;
   // A request is slow or got no answer. The vaults on this phone may be all there is.
-  stranded?: (session: Session, job: Job, vault?: Vault, opening?: Opening) => Promise<Vault[]>;
+  stranded?: (session: Session, signal: AbortSignal, vault?: Vault) => Promise<Vault[]>;
 }
 
-export function VaultSwitch({ scope, currentId, session, open, close, signOut, expired, retryConnection, stranded }: Props) {
+export function VaultSwitch({ currentId, session, open, close, signOut, expired, retryConnection, stranded }: Props) {
   const [options, setOptions] = useState<Vault[]>([]);
+  const [scope] = useState(() => new Scope());
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
 
@@ -31,11 +31,10 @@ export function VaultSwitch({ scope, currentId, session, open, close, signOut, e
 
   async function load(vault?: Vault) {
     const job = scope.begin();
-    const request = vault && loadCatalog(session, vault, job.signal);
-    const slow = setTimeout(() => void stranded?.(session, job, vault, request && { request, vaults: options }), PATIENCE);
+    const slow = setTimeout(() => void stranded?.(session, job.signal), PATIENCE);
     try {
-      if (request) {
-        const next = await request;
+      if (vault && vault.id !== currentId) {
+        const next = await loadCatalog(session, vault, job.signal);
         if (job.current()) open(next, session);
         return;
       }
@@ -47,7 +46,7 @@ export function VaultSwitch({ scope, currentId, session, open, close, signOut, e
       if (problem(err).kind === 'session') expired();
       else {
         setError(problem(err).message);
-        if (passing(problem(err))) void stranded?.(session, job, vault).then(kept => {
+        if (passing(problem(err))) void stranded?.(session, job.signal, vault).then(kept => {
           if (job.current()) setOptions(items => items.length ? items : kept);
         });
       }

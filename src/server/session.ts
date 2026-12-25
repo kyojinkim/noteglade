@@ -1,4 +1,3 @@
-import type { Catalog, Vault } from './catalog';
 import { active, check, Client, passing, problem, ReaderError, type Server, type Transport } from './client';
 import { forget, remember, type Credentials } from '../storage/secrets';
 
@@ -65,28 +64,15 @@ export async function answers(client: Client, signal: AbortSignal) {
   return true;
 }
 
-export type Job = ReturnType<Scope['begin']>;
-// A request for the documents of a vault, and the vaults that it was chosen from.
-export interface Opening { request: Promise<Catalog>; vaults: Vault[] }
 export class Scope {
   private current = new AbortController();
   private epoch = 0;
 
   begin() {
     this.current.abort();
-    const own = this.current = new AbortController();
+    this.current = new AbortController();
     const epoch = ++this.epoch;
-    return {
-      signal: own.signal, current: () => this.epoch === epoch && !own.signal.aborted,
-      // Another owner takes over the request. It goes on, and this scope neither ends it nor acts on its answer.
-      release: () => {
-        if (this.epoch === epoch) {
-          this.epoch++;
-          this.current = new AbortController();
-        }
-        return () => own.abort();
-      },
-    };
+    return { signal: this.current.signal, current: () => this.epoch === epoch && !this.current.signal.aborted };
   }
 
   cancel() { this.current.abort(); }
