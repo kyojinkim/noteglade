@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'io.github.noteglade.dashboard'
-version = '0.0.2'
+version = '0.0.3'
 
 android {
   namespace 'io.github.noteglade.dashboard'
