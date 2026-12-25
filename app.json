@@ -2,7 +2,7 @@
   "expo": {
     "name": "NoteGlade",
     "slug": "noteglade",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "platforms": [
       "ios",
       "android"

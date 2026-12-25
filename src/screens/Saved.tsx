@@ -60,12 +60,15 @@ function describe(item: SavedItem) {
   const { entry, partial, checkedAt } = item;
   const title = titleOf(entry), type = typeOf(entry);
   const date = dayOrTime(checkedAt);
-  const status = partial ? 'Text saved' : type + ' · ' + usage([item]);
-  const issue = item.assets.some(asset => asset.pending) ? 'Some files need an access check' : 'Some files weren’t saved';
+  // A file on its own has no text. Its copy lacks something when this phone cannot show the file.
+  const file = entry.kind === 'file';
+  const status = !partial ? type + ' · ' + usage([item]) : file ? type : 'Text saved';
+  const issue = file ? 'This phone can’t show this file' :
+    item.assets.some(asset => asset.pending) ? 'Some files need an access check' : 'Some files weren’t saved';
   return {
     id: keyOf(entry), title, type, status: status + ' · ' + date, icon: symbols[type],
     warning: partial ? issue : undefined,
-    label: [title, parent(entry.path) || 'Vault root', type, partial ? 'Text saved, ' + issue : 'available offline', 'updated ' + date].join(', '),
+    label: [title, parent(entry.path) || 'Vault root', type, partial ? (file ? '' : 'Text saved, ') + issue : 'available offline', 'updated ' + date].join(', '),
   };
 }
 

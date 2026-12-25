@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'DashboardView'
-  s.version = '0.0.2'
+  s.version = '0.0.3'
   s.summary = 'Isolated interactive HTML for NoteGlade'
   s.author = 'NoteGlade contributors'
   s.homepage = 'https://github.com/kyojinkim/noteglade'

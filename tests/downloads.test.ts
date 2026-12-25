@@ -282,6 +282,205 @@ test('a full disk leaves the copy of a note as it is', async () => {
   expect(putItem).not.toHaveBeenCalled();
 });
 
+describe('a file that cannot be shown, on the server and in a copy from version 0.0.1', () => {
+  const asset = { path: image.relPath, blob: image.id, digest: image.sha256, size: 32, kind: 'image' as const };
+  const picture = { kind: 'file' as const, id: 'photo', path: image.relPath, name: 'test.png' };
+  const listed = { ...data, entries: [...data.entries, picture] };
+  // The storage has the bytes and does not open them. Then the file comes again, and cannot be shown either.
+  const file = [response({ blobs: [{ ...image, docId: picture.id }] }), response({ direct: false }), response({ direct: false }), new ReaderError('media')];
+  beforeEach(() => {
+    jest.mocked(hasAsset).mockResolvedValue(true);
+    jest.mocked(openVerified).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(putItem).mockResolvedValue(undefined);
+  });
+  const recheck = (server: ReturnType<typeof mockServer>, copy: SavedItem, catalog = listed, changed?: () => Promise<void>) => {
+    jest.mocked(savedItems).mockResolvedValue([copy]);
+    return recheckSaved({ ...access(server), data: catalog }, [copy], server.signal, undefined, changed);
+  };
+
+  test('leaves its note partly saved, is loaded once in a session, and is replaced when it is repaired', async () => {
+    let kept: SavedItem = { ...first, assets: [asset] };
+    jest.mocked(hasAsset).mockImplementation(async (_, blob) => blob === asset.blob);
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(putItem).mockImplementation(async (_, entry, body, assets, checkedAt, partial = false) => {
+      kept = { ...kept, entry, assets: [...assets], checkedAt, partial };
+    });
+    const server = mockServer(), load = jest.spyOn(server.client, 'download').mockRejectedValue(new ReaderError('media'));
+    const ask = jest.spyOn(server.client, 'canReuse').mockResolvedValue(true);
+    jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+    jest.spyOn(server.client, 'page').mockImplementation(async () => response(page()));
+    // An image that was dropped into a note is no document of its own.
+    const list = jest.spyOn(server.client, 'list').mockResolvedValue({ blobs: [image] });
+    await recheckSaved(access(server), [kept], server.signal);
+    expect(kept).toMatchObject({ partial: true, assets: [{ ...asset, pending: true }] });
+    // The next returns to the app, while nothing new is downloaded.
+    expect(refreshQueue([kept], false, data)).toEqual([kept]);
+    ask.mockClear();
+    await recheckSaved(access(server), [kept], server.signal);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
+    list.mockResolvedValue({ blobs: [{ ...image, id: 'repaired' }] });
+    load.mockResolvedValue('handle');
+    expect(refreshQueue([kept], false, data)).toEqual([kept]);
+    await recheckSaved(access(server), [kept], server.signal);
+    expect(kept).toMatchObject({ partial: false, assets: [{ blob: 'repaired' }] });
+  });
+
+  test('is not called saved, and the same version is loaded once in a session', async () => {
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    const copy: SavedItem = { ...first, entry: picture, assets: [asset] }, changed = jest.fn(async () => {});
+    const server = mockServer(...file, file[0]!, file[1]!, response({ blobs: [{ ...image, id: 'new', docId: picture.id }] }), response({ direct: false }), new ReaderError('media'));
+    const load = jest.spyOn(server.client, 'download');
+    await recheck(server, copy, listed, changed);
+    expect(jest.mocked(putItem).mock.calls).toEqual([[scope, picture, null, [], copy.checkedAt, true, true]]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    const marked = { ...copy, assets: [], partial: true };
+    jest.mocked(hasAsset).mockResolvedValue(false);
+    // The server is asked whether it still gives the file. Another version of it is tried.
+    for (const count of [1, 2]) {
+      await recheck(server, marked, listed, changed);
+      expect(load).toHaveBeenCalledTimes(count);
+    }
+    expect(putItem).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([['an older server that only gives the file', picture.path, 1], ['the right name', 'attachments/test.pdf', 2]])(
+    'is loaded again only when that can help: %s', async (_, path, count) => {
+      const marked: SavedItem = { ...first, entry: picture, assets: [], partial: true }, live = { ...picture, path };
+      jest.mocked(hasAsset).mockResolvedValue(false);
+      const missing = response({ error: 'Not found' }, 404);
+      const server = mockServer(file[0]!, missing, new ReaderError('media'), file[0]!, missing, { ...response(new Uint8Array()), handle: 'pdf' });
+      const load = jest.spyOn(server.client, 'download');
+      await recheck(server, marked);
+      await recheck(server, marked, { ...data, entries: [...data.entries, live] });
+      expect(load).toHaveBeenCalledTimes(count);
+      expect(putItem).toHaveBeenCalledTimes(count - 1);
+    });
+
+  // Every copy is checked at the start of the app and after a reconnect.
+  test.each(['a file', 'a note'])('is marked at the next check of every copy when the phone was full (%s)', async what => {
+    let kept: SavedItem = { ...first, entry: what === 'a file' ? picture : entry, assets: [asset] }, full = true;
+    jest.mocked(savedItems).mockImplementation(async () => [kept]);
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(putItem).mockImplementation(async (_, entry, body, assets, checkedAt, partial = false) => {
+      if (full) throw new ReaderError('storage');
+      kept = { ...kept, entry, assets: [...assets], checkedAt, partial };
+    });
+    const server = mockServer(), load = jest.spyOn(server.client, 'download').mockRejectedValue(new ReaderError('media'));
+    jest.spyOn(server.client, 'canReuse').mockResolvedValue(true);
+    jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+    jest.spyOn(server.client, 'page').mockImplementation(async () => response(page()));
+    jest.spyOn(server.client, 'list').mockResolvedValue({ blobs: [{ ...image, docId: picture.id }] });
+    const all = { ...access(server), data: listed };
+    await recheckSaved(all, [kept], server.signal);
+    expect(kept.partial).toBe(false);
+    full = false;
+    await recheckSaved(all, [kept], server.signal);
+    expect(kept.partial).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  test('is still asked for, so that a refusal counts', async () => {
+    const marked: SavedItem = { ...first, entry: picture, assets: [], partial: true };
+    jest.mocked(hasAsset).mockResolvedValue(false);
+    const server = mockServer(file[0]!, ...file.slice(2), file[0]!, response({ error: 'Blob not found' }, 404));
+    await recheck(server, marked);
+    await recheck(server, marked);
+    expect(revokeAsset).toHaveBeenCalledWith(scope, image.id);
+  });
+
+  test('does not come back after the check of a note deleted it', async () => {
+    const old = { ...asset, file: picture.id, blob: 'old' }, copy: SavedItem = { ...first, entry: picture, assets: [old] };
+    const server = mockServer(response(snapshot), response(page()), response({ blobs: [] }), response({ error: 'Blob not found' }, 404), file[0]!, ...file.slice(2));
+    jest.mocked(hasAsset).mockResolvedValue(false);
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    let kept = [copy];
+    jest.mocked(savedItems).mockImplementation(async () => kept);
+    jest.mocked(revokeAsset).mockImplementationOnce(async () => { kept = []; });
+    await recheckSaved({ ...access(server), data: listed }, [{ ...first, assets: [old] }, copy], server.signal, entry);
+    expect(revokeAsset).toHaveBeenCalledWith(scope, old.blob);
+    expect(server.requests).toHaveLength(7);
+    expect(jest.mocked(putItem).mock.calls.map(call => call[1].id)).toEqual([entry.id]);
+  });
+
+  test('does not come back after the server refused the saved version', async () => {
+    const old = { ...asset, blob: 'old' }, server = mockServer(file[0]!);
+    jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+    jest.mocked(hasAsset).mockResolvedValue(false);
+    jest.spyOn(server.client, 'download').mockImplementation(async () => {
+      await holdAccess(scope, picture, new ReaderError('denied', 1000, false, old.blob), server.signal);
+      throw new ReaderError('media');
+    });
+    await recheck(server, { ...first, entry: picture, assets: [old] });
+    expect(revokeAsset).toHaveBeenCalledWith(scope, old.blob);
+    expect(putItem).not.toHaveBeenCalled();
+  });
+
+  test('is listed again after it was away', async () => {
+    const marked: SavedItem = { ...first, entry: picture, assets: [], partial: true, pending: true };
+    jest.mocked(savedItems).mockResolvedValue([marked]);
+    jest.mocked(hasAsset).mockResolvedValue(false);
+    const server = mockServer(file[0]!, ...file.slice(2));
+    await reconcileSaved(scope, 'file', [], server.signal);
+    expect(refreshQueue([marked], true, listed)).toEqual([marked]);
+    // A version that can be shown may come, also while nothing new is downloaded.
+    expect(refreshQueue([{ ...marked, pending: false }], false, listed)).toHaveLength(1);
+    await recheck(server, marked);
+    expect(jest.mocked(putItem).mock.calls).toEqual([[scope, picture, null, [], marked.checkedAt, true, true]]);
+  });
+
+  // The same bytes can be a good file under the name that the document had before.
+  test.each([['image', 'image', true], ['another version', 'image', false], ['image', 'pdf', false]] as const)('is found also when the copy is hidden (it has: %s, as %s)', async (blob, kind, same) => {
+    // An earlier check got no answer, so the storage does not open it for the app.
+    const held = { ...asset, blob, kind, pending: true }, broken = new ReaderError('missing');
+    jest.mocked(openSaved).mockRejectedValue(broken);
+    jest.mocked(hasAsset).mockResolvedValue(same);
+    const files = () => same ? file : [file[0]!, ...file.slice(2)];
+    const again = mockServer(...files()), copy: SavedItem = { ...first, entry: picture, assets: [held], partial: true, pending: true };
+    await recheck(again, copy);
+    expect(jest.mocked(putItem).mock.calls).toEqual(same ? [[scope, picture, null, [], copy.checkedAt, true, true]] : []);
+  });
+
+  test.each([[false, 'Moved.png', undefined], [true, 'Moved.png', undefined], [true, picture.path, 9]])(
+    'follows its document (marked before: %s, %s)', async (partial, path, updatedAt) => {
+      const live = { ...picture, path, updatedAt }, next = { ...data, entries: [...data.entries, live] };
+      jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+      const copy: SavedItem = { ...first, entry: picture, partial, assets: partial ? [] : [asset] };
+      expect(refreshQueue([copy], true, next)).toEqual([copy]);
+      jest.mocked(hasAsset).mockResolvedValue(!partial);
+      const server = mockServer(...partial ? [file[0]!, ...file.slice(2)] : file);
+      await recheck(server, copy, next);
+      expect(jest.mocked(putItem).mock.calls).toEqual([[scope, live, null, [], copy.checkedAt, true, true]]);
+    });
+
+  test('does not come back after a refusal deleted it', async () => {
+    const server = mockServer(...file), copy = { ...first, entry: picture, assets: [asset] };
+    jest.mocked(openSaved).mockImplementation(async () => {
+      await holdAccess(scope, entry, new ReaderError('denied', 1000, true), server.signal);
+      throw new ReaderError('missing');
+    });
+    await recheck(server, copy).catch(() => {});
+    expect(clearVault).toHaveBeenCalledTimes(1);
+    expect(putItem).not.toHaveBeenCalled();
+  });
+
+  test.each(['opens', 'full'])('leaves the copy as it was when it %s', async state => {
+    if (state === 'opens') jest.mocked(openSaved).mockResolvedValue(opened('kept'));
+    else {
+      jest.mocked(openSaved).mockRejectedValue(new ReaderError('missing'));
+      jest.mocked(putItem).mockRejectedValue(new ReaderError('storage'));
+    }
+    const changed = jest.fn(async () => {}), server = mockServer(...file);
+    await recheck(server, { ...first, entry: picture, assets: [asset] }, listed, changed);
+    expect(changed).not.toHaveBeenCalled();
+    if (state === 'opens') {
+      expect(putItem).not.toHaveBeenCalled();
+      expect(discard).toHaveBeenCalledWith('kept');
+    }
+  });
+});
+
 test('a page uses the file saved with it while the server is slow', async () => {
   jest.useFakeTimers();
   try {
@@ -1403,6 +1602,8 @@ test('a srcset with only space is read at once', () => {
 test.each([
   ['a srcset with many brackets', `<img srcset="${'( '.repeat(100_000)}">`],
   ['a srcset with many commas', `<img srcset="a${','.repeat(100_000)}b">`],
+  ['a page with deep nesting', '<div>'.repeat(100_000)],
+  ['a page with many different format tags', Array.from({ length: 50_000 }, (_, i) => `<b a=${i}>`).join('')],
   ['an address of codes that does not end', `<style>a { background: url(${'\\aa'.repeat(26)}" }</style>`],
 ])('a damaged page is read at once: %s', (_, html) => {
   const start = Date.now();

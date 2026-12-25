@@ -1,6 +1,6 @@
 {
   "name": "noteglade",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "description": "Independent, read-only iOS and Android reader for notes synced with Baalda",
   "repository": {
@@ -27,7 +27,7 @@
     "expo-splash-screen": "~58.0.15",
     "fflate": "0.8.4",
     "markdown-it": "15.1.0",
-    "parse5": "7.3.0",
+    "parse5": "8.1.1",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "5.11.1",
@@ -49,6 +49,10 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(react-native|@react-native|expo|@expo|parse5|entities))",
+      "/node_modules/@react-native/babel-preset/"
+    ],
     "setupFilesAfterEnv": [
       "<rootDir>/tests/setup.ts"
     ],

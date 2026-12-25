@@ -12,7 +12,7 @@ plugins {
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 group = 'io.github.noteglade.reader'
-version = '0.0.2'
+version = '0.0.3'
 
 android {
   namespace 'io.github.noteglade.reader'

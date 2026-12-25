@@ -56,6 +56,12 @@ test('pending records remain hidden and unavailable even when they are the only 
   expect(p.retry).toHaveBeenCalledTimes(1);
 });
 
+test('a file that this phone cannot show is not called a text', async () => {
+  await render(<Saved {...props([{ ...photo, assets: [], partial: true }])} />);
+  expect(saved().rows[0]).toMatchObject({ warning: 'This phone can’t show this file', status: expect.stringMatching(/^Image · /) });
+  expect(saved().rows[0].label).not.toContain('Text saved');
+});
+
 test('partial text comes first, and each download opens apart from its management controls', async () => {
   const p = props();
   await render(<Saved {...p} />);

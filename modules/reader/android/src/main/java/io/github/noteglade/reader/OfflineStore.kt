@@ -52,6 +52,11 @@ internal object OfflineStore {
     val entry = c.optJSONObject("entry")
     val key = entry?.key().orEmpty()
     val previous = items.optJSONObject(key)
+    // Version 0.0.1 also kept files that cannot be shown.
+    fun damaged(asset: JSONObject, kind: String): Boolean {
+      val file = files.blob(asset.getString("digest"))
+      return kind != "asset" && file.exists() && !opens(file, kind)
+    }
     fun pending(item: JSONObject) {
       item.put("pending", true)
       item.assets().forEach { it.put("pending", true) }
@@ -108,10 +113,8 @@ internal object OfflineStore {
           }
           if (op == "hasAsset") return (found != null && files.blob(found.getString("digest")).exists()).toString()
           if (found == null) failure("MISSING")
-          // Version 0.0.1 also kept files that cannot be shown. The download that follows says so.
-          val kind = c.getString("kind")
-          val file = files.blob(found.getString("digest"))
-          if (kind != "asset" && file.exists() && !opens(file, kind)) failure("MISSING")
+          // The download that follows says that the file cannot be shown.
+          if (damaged(found, c.getString("kind"))) failure("MISSING")
           return JSONObject.quote(files.export(found))
         }
         "read", "open" -> {
@@ -122,6 +125,7 @@ internal object OfflineStore {
             .put("assets", JSONArray(item.assets().filter { !it.optBoolean("old") })).putOpt("wiki", item.entry().opt("wiki")).toString()
           val asset = item.assets().firstOrNull { !it.optBoolean("pending") && it.getString("path") == c.getString("path") }
             ?: failure("MISSING")
+          if (damaged(asset, asset.getString("kind"))) failure("MISSING")
           return JSONObject().put("handle", files.export(asset)).put("blob", asset.getString("blob"))
             .put("digest", asset.getString("digest")).putOpt("file", asset.opt("file")).toString()
         }
@@ -157,8 +161,11 @@ internal object OfflineStore {
         }
         "put" -> {
           val pinned = c.getBoolean("pinned")
-          if (!pinned && previous?.optBoolean("pinned") == true) return "null"
+          val kept = previous?.optBoolean("pinned") == true
+          if (!pinned && kept) return "null"
           val e = c.entry()
+          // Without its file such a copy only says that it lacks it. One that is gone by now does not come back.
+          if (e.getString("kind") == "file" && c.assets().isEmpty() && !kept) return "null"
           if (e.getString("kind") == "note") e.put("longNoteAssets", true)
           val bytes = (if (c.isNull("content")) "" else c.getString("content")).toByteArray()
           if (bytes.size > 10485760) failure("LIMIT")

@@ -77,8 +77,11 @@ export interface Access {
 type Rows = Awaited<ReturnType<typeof listing>>;
 type Asset = StoredAsset & { handle: string };
 
+// The name of a file decides how it is shown, so the same bytes can be a good file under another name.
+const versionOf = ({ kind, blob }: Pick<StoredAsset, 'kind' | 'blob'>) => kind + ':' + blob;
+
 export async function authorizedAsset(access: Access, wanted: Target, signal: AbortSignal, presentation = false,
-  manifest?: Promise<Rows>, remaining = Infinity): Promise<Asset> {
+  manifest?: Promise<Rows>, remaining = Infinity, unshown?: Set<string>): Promise<Asset> {
   const { scope, client, data, offline } = access;
   check(!offline, 'offline');
   const file = documentAt(data.entries, wanted), path = file?.path ?? wanted.path;
@@ -98,20 +101,28 @@ export async function authorizedAsset(access: Access, wanted: Target, signal: Ab
   const { kind, digest, limit: size } = verify;
   check(size <= remaining, 'limit');
   active(signal);
+  const version = versionOf({ kind, blob }), stored = await hasAsset(scope, blob, digest, path);
   let handle: string | undefined;
-  if (await hasAsset(scope, blob, digest, path) && await client.canReuse(blob, signal)) {
+  if (stored && await client.canReuse(blob, signal)) {
     active(signal);
     try { handle = await openVerified(scope, blob, digest, path, kind); }
     catch (error) { if (problem(error).kind !== 'missing') throw error; }
   }
   try {
     active(signal);
+    if (!handle && unshown?.has(version)) {
+      // The bytes of a version stay the same, so only a refusal would be new. An older server cannot tell.
+      if (!stored) await client.canReuse(blob, signal);
+      throw new ReaderError('media');
+    }
     handle ??= await client.download(blob, verify, signal);
     active(signal);
     guard.authorize({ blob });
   } catch (error) {
     if (handle) await discard(handle);
-    throw error;
+    if (problem(error).kind !== 'media') throw error;
+    unshown?.add(version);
+    throw new ReaderError('media', undefined, undefined, undefined, undefined, version);
   }
   return { blob, digest, size, path, kind, handle, file: file?.id };
 }
@@ -309,9 +320,34 @@ async function present({ client }: Access, reason: ReaderError, signal: AbortSig
   active(signal);
 }
 
+// Version 0.0.1 for Android also kept files that cannot be shown, and the storage does not open them any more. When the
+// file on the server cannot be shown either, the copy stays in the list, but it says that the file is not on this
+// phone. It follows its document, because one that is behind the list is checked at each return.
+async function markUnshowable(scope: Scope, entry: Entry, reason: ReaderError, guard: ReturnType<typeof beginEntryCheck>) {
+  if (entry.kind !== 'file') return false;
+  const kept = (await savedItems(scope).catch(() => [])).find(({ entry: { kind, id } }) => kind === entry.kind && id === entry.id);
+  // Another check can have deleted it since the copies were read.
+  if (!kept) return false;
+  const { entry: before, assets: [asset], checkedAt, partial, pending } = kept;
+  if (!asset) {
+    if (!partial || (!pending && entry.path === before.path && entry.updatedAt === before.updatedAt)) return false;
+  } else if (pending || asset.pending) {
+    // The storage opens no hidden file, so such a one counts only when it is the same version.
+    if (reason.unshownVersion !== versionOf(asset)) return false;
+  } else {
+    const opened = await openSaved(scope, before, asset.path).catch(error => problem(error).kind !== 'missing');
+    if (typeof opened === 'object') await discard(opened.handle);
+    if (opened) return false;
+  }
+  // The server lists the file again. A refusal since the check began counts, because it can delete the copy now.
+  try { guard.authorize(asset); } catch { return false; }
+  // On a full phone the copy stays as it was.
+  return putItem(scope, entry, null, [], checkedAt, true, true).then(() => true, () => false);
+}
+
 // Keep temporary handles until the transaction has verified the complete selection.
 export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
-  current?: Note | StoredAsset, publishText?: () => Promise<void>) {
+  current?: Note | StoredAsset, publishText?: () => Promise<void>, unshown?: Set<string>) {
   const { client, data, scope, offline } = access;
   check(!offline, 'offline');
   check(data.entries.includes(entry), 'missing');
@@ -376,7 +412,7 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
       try {
         if (full) throw full;
         manifest ??= listing(client, 'blobs', scope.vault, signal);
-        await add(await authorizedAsset(access, { path }, signal, deps.html, manifest, remaining));
+        await add(await authorizedAsset(access, { path }, signal, deps.html, manifest, remaining, unshown));
       } catch (error) {
         const reason = problem(error);
         if (closing(reason) || ['session', 'cancelled', 'storage'].includes(reason.kind)) throw error;
@@ -441,7 +477,8 @@ export function refreshQueue(items: SavedItem[], allowed: boolean, data: Catalog
   const back = ({ pending, file, path }: StoredAsset) => pending && ((!!file && live.has('file:' + file)) || files.has(path));
   return items.filter(({ pending, partial, entry, assets }) => {
     const { path, updatedAt } = live.get(entry.kind + ':' + entry.id) ?? {};
-    const lacking = partial && (allowed || assets.some(asset => asset.pending));
+    // The reader saved a file on its own. Such a copy lacks the file itself, so it waits for a version that can be shown.
+    const lacking = partial && (allowed || entry.kind === 'file' || assets.some(asset => asset.pending));
     const again = lacking || (allowed && entry.longNoteAssets === false);
     return pending || assets.some(back) || again || path !== entry.path || updatedAt !== entry.updatedAt;
   });
@@ -496,15 +533,20 @@ function inTurn({ client, scope }: Access, items: readonly SavedItem[]) {
   };
 }
 
+// The versions of files that a check in this session could not show. The next one does not load them again, because
+// they can be large. A reader who opens or saves one still loads it.
+const unshown = new WeakMap<Client, Set<string>>();
+
 export async function recheckSaved(access: Access, items: SavedItem[], signal: AbortSignal, priority?: Entry,
   changed?: () => Promise<void>, opening?: (entry: Entry, body: Promise<Note>) => void) {
   check(!access.offline, 'offline');
   const first = (item: SavedItem) => Number(item.entry.kind === priority?.kind && item.entry.id === priority.id);
   const rows = new Map(access.data.entries.map(e => [e.kind + ':' + e.id, e]));
-  const turn = inTurn(access, items);
+  const turn = inTurn(access, items), broken = unshown.get(access.client) ?? new Set<string>();
+  unshown.set(access.client, broken);
   for (const item of turn.queue.sort((a, b) => first(b) - first(a))) {
     active(signal);
-    const entry = rows.get(item.entry.kind + ':' + item.entry.id);
+    const entry = rows.get(item.entry.kind + ':' + item.entry.id), started = beginEntryCheck(signal, item.entry);
     // Whether the server is now asked for the file itself.
     let file = false;
     try {
@@ -519,7 +561,7 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       // This is the access check, so a document that the server gives again is no longer held.
       if (entry.kind === 'file') {
         const manifest = listing(access.client, 'blobs', access.scope.vault, signal).then(rows => { file = true; return rows; });
-        const asset = await authorizedAsset(access, targetOf(entry), signal, false, manifest);
+        const asset = await authorizedAsset(access, targetOf(entry), signal, false, manifest, Infinity, broken);
         try { await saveCopy(access, entry, signal, item, asset); }
         finally { await discard(asset.handle); }
       } else {
@@ -531,7 +573,7 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
         // Hand the first online read to the mounting reader before any storage
         // await. Closing the reader must not cancel the vault's pending recheck.
         if (first(item)) opening?.(entry, body);
-        await saveCopy(access, entry, signal, item, await body, changed);
+        await saveCopy(access, entry, signal, item, await body, changed, broken);
       }
     }
     catch (error) {
@@ -545,7 +587,8 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       // One document that fails must not keep the others from their check, unless the server is gone.
       await present(access, reason, signal);
       turn.answered(item);
-      if (refusing(reason) || reason.kind === 'unlisted' || reason.kind === 'pending') await changed?.();
+      const marked = reason.kind === 'media' && entry && await markUnshowable(access.scope, entry, reason, started);
+      if (marked || refusing(reason) || reason.kind === 'unlisted' || reason.kind === 'pending') await changed?.();
       continue;
     }
     turn.answered(item, true);

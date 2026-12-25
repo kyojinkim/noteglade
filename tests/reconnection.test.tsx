@@ -552,6 +552,75 @@ describe('a network without a way to the server', () => {
     untouched();
   });
 
+  test.each(['lost and back', 'back and lost'])('the switcher gets its vaults when the connection is %s before React draws', async event => {
+    let list = () => {}, vaults = () => {};
+    const listed = new Promise<void>(resolve => { list = resolve; }), held = new Promise<void>(resolve => { vaults = resolve; });
+    const answers = async (count = 200) => { for (let turn = 0; turn < count; turn++) await Promise.resolve(); };
+    const notes = response({ notes: [{ id: entry.id, rel_path: entry.path }] });
+    two(() => notes);
+    const back = event === 'back and lost';
+    if (back) jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: false });
+    await render(<App />);
+    if (back) await screen.findByText(offline);
+    else await expectOnlineVault();
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    let first = true;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (back && request.url.includes('/api/notes')) await listed;
+      if (!back && first && request.url.includes('/api/vaults?')) { first = false; await held; }
+      return answer(request, signal);
+    });
+    if (back) await notify(true);
+    await go('settings');
+    jest.mocked(savedVaults).mockResolvedValue([data.vault, other]).mockImplementationOnce(async () => { await held; return [data.vault, other]; });
+    await send('settings', 'switch');
+    expect(screenPage('vaults')).toMatchObject({ busy: true, vaults: [] });
+    const change = jest.mocked(Network.addNetworkStateListener).mock.calls[0]![0];
+    await act(async () => {
+      if (back) list();
+      else change({ isConnected: false });
+      await answers(back ? 200 : 0);
+      change({ isConnected: !back });
+      await answers();
+    });
+    await act(async () => { vaults(); });
+    await waitFor(() => expect(screenPage('vaults')).toMatchObject({ busy: false, vaults: [{}, {}] }));
+  });
+
+  test.each([401, 200])('a session that waits for the state of the network is not used for another account (the server says %i about it)', async status => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    two(() => response({}, 500));
+    jest.mocked(lastVault).mockResolvedValue('removed');
+    await render(<App />);
+    await waitFor(() => expect(screenPage('vaults').busy).toBe(false));
+    let release = (_: Network.NetworkState) => {};
+    jest.mocked(Network.getNetworkStateAsync).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    await send('vaults', 'open', data.vault.id);
+    await screen.findByText(offline);
+    const answer = jest.mocked(transfer).getMockImplementation()!;
+    jest.mocked(transfer).mockImplementation(async (request, signal) => {
+      if (request.url.includes('/sign-out')) return response({}, status === 401 ? 200 : 500);
+      if (request.url.includes('/sign-in/email')) return response({ user: { id: 'new', email: 'new@example.org' }, token: 'new-token' });
+      if (request.token === credentials.token) return status === 401 ? response({ error: 'Authentication required' }, 401) : answer(request, signal);
+      if (request.url.includes('/get-session')) return response({ user: { id: 'new' } });
+      if (request.url.includes('/api/vaults?')) return response({ vaults: [other] });
+      return answer(request, signal);
+    });
+    jest.mocked(savedItems).mockResolvedValue([]);
+    await go('settings');
+    await send('settings', 'signOut');
+    await act(async () => { alert.mock.calls[0]![2]!.find(button => button.text === 'Sign out')!.onPress!(); });
+    await send('connect', 'server', base);
+    await send('signIn', 'signIn', 'new@example.org', 'password');
+    await notify(false);
+    await go('home');
+    await screen.findByText(offline);
+    await go('settings');
+    await act(async () => { release({ isConnected: true }); });
+    expect(markAccountPending).not.toHaveBeenCalled();
+    expect(screenPage('settings').email).toBe('new@example.org');
+  });
+
   test('a refusal of a vault that is no longer open leaves the open one alone', async () => {
     jest.mocked(savedVaults).mockResolvedValue([data.vault, other]);
     let finish = () => {};
