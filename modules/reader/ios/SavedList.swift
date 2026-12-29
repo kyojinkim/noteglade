@@ -11,7 +11,7 @@ private struct SavedPage: Decodable {
   let vault, summary, filter: String
   let filters: [String]
   let hidden, total: Int
-  let busy, offline, allowed: Bool
+  let busy, full, offline, allowed: Bool
   let matches: String?
   let rows: [Row]
 }
@@ -44,17 +44,9 @@ private struct SavedList: View {
     NavigationStack {
       if let page = state.page {
         List {
+          if page.full { notice("Not enough storage to update", symbol: "exclamationmark.triangle", page) }
           if page.hidden > 0 {
-            HStack {
-              Label("\(page.hidden) \(page.hidden == 1 ? "item" : "items") hidden until access is confirmed", systemImage: "lock")
-                .font(.subheadline)
-              Spacer()
-              if page.busy {
-                ProgressView()
-              } else {
-                Button(page.offline ? "Retry connection" : "Retry") { send("retry", "") }
-              }
-            }
+            notice("\(page.hidden) \(page.hidden == 1 ? "item" : "items") hidden until access is confirmed", symbol: "lock", page, retry: !page.full)
           }
           if page.total > 0 {
             if page.rows.isEmpty {
@@ -106,6 +98,20 @@ private struct SavedList: View {
             }
           }
         })
+      }
+    }
+  }
+
+  // One button is enough for both notices, because it checks everything again.
+  private func notice(_ text: String, symbol: String, _ page: SavedPage, retry: Bool = true) -> some View {
+    HStack {
+      Label(text, systemImage: symbol).font(.subheadline)
+      Spacer()
+      if !retry {
+      } else if page.busy {
+        ProgressView()
+      } else {
+        Button(page.offline ? "Retry connection" : "Retry") { send("retry", "") }
       }
     }
   }

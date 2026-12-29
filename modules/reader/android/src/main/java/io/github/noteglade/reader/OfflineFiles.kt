@@ -1,6 +1,8 @@
 package io.github.noteglade.reader
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Base64
 import expo.modules.kotlin.exception.CodedException
 import java.io.File
@@ -9,6 +11,15 @@ import java.util.UUID
 import org.json.JSONObject
 
 internal fun failure(code: String): Nothing = throw CodedException(code, code, null)
+// The system names a full disk in the cause, or only in the text.
+private fun outOfSpace(error: Throwable) = generateSequence(error) { it.cause }.take(8).any {
+  (it is ErrnoException && (it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT)) ||
+    (it is java.io.IOException && it.message.orEmpty().let { text -> "ENOSPC" in text || "No space left on device" in text })
+}
+internal fun <T> storing(work: () -> T): T = try { work() } catch (error: Exception) {
+  if (outOfSpace(error)) failure("FULL")
+  throw error
+}
 internal fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 internal fun File.digest(): String {
@@ -38,10 +49,52 @@ internal object MediaFiles {
   }
 }
 
+// What the server refused, but a full disk kept out of the list of copies. The file has its whole size from the start.
+// A new text takes the place of the old one inside it, which needs no space.
+internal object OfflineOwed {
+  const val SIZE = 256 * 1024
+  private fun file(context: Context) = File(context.noBackupFilesDir, "notes/owed")
+
+  // Before the first copy is saved, because there may be no space for it later.
+  @Synchronized fun prepare(context: Context) {
+    val file = file(context)
+    if (file.length() == SIZE.toLong()) return
+    OfflineFiles(context, file.parentFile!!).replace(file) { it.write(ByteArray(SIZE) { 32 }) }
+  }
+  @Synchronized fun read(context: Context): String = try {
+    String(java.nio.file.Files.readAllBytes(file(context).toPath())).trim()
+  } catch (_: java.nio.file.NoSuchFileException) { "" }
+  @Synchronized fun write(context: Context, text: String) {
+    val bytes = text.toByteArray()
+    if (bytes.size > SIZE) failure("LIMIT")
+    prepare(context)
+    java.io.RandomAccessFile(file(context), "rw").use {
+      it.write(bytes + ByteArray(SIZE - bytes.size) { 32 })
+      it.fd.sync()
+    }
+  }
+}
+
 internal class OfflineFiles(private val context: Context, private val dir: File) {
   fun blob(hash: String): File {
     if (!hash.matches(Regex("[a-f0-9]{64}"))) failure("INTEGRITY")
     return File(dir, hash)
+  }
+  // The new file takes the place of the old one only when all of it is on the disk. AtomicFile only logs that it
+  // could not do so, and then the files that the old manifest names would be deleted.
+  fun replace(target: File, write: (java.io.FileOutputStream) -> Unit) {
+    val next = File(dir, target.name + ".new")
+    try {
+      next.outputStream().use {
+        write(it)
+        it.channel.force(true)
+      }
+      move(next, target)
+    } finally { next.delete() }
+  }
+  // Unlike File.renameTo, this tells the reason of a failure.
+  private fun move(from: File, to: File) {
+    java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
   }
   fun store(hash: String, write: (File) -> Unit) {
     val target = blob(hash)
@@ -50,7 +103,7 @@ internal class OfflineFiles(private val context: Context, private val dir: File)
     try {
       write(temp)
       if (temp.digest() != hash) failure("INTEGRITY")
-      if (!temp.renameTo(target)) failure("STORAGE")
+      move(temp, target)
     } finally { temp.delete() }
   }
   fun body(item: JSONObject): String {

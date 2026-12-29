@@ -14,7 +14,7 @@ import {
 } from '../storage/secrets';
 import { CopyContext, useCopies } from '../storage/Copies';
 import { beginEntryCheck, shownBy, versionKeys, watchHolds, watchVault } from '../storage/access';
-import { behind, loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
+import { behind, lacksSpace, loadCatalog, localCatalog, recheckSaved, refreshQueue, scopeFor } from '../storage/downloads';
 import { rememberVault, savedItems, type SavedItem, type StoredAsset } from '../storage/library';
 import { useRecent } from '../storage/useRecent';
 import { preview as summary } from '../viewers/blocks';
@@ -63,6 +63,8 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   const [items, setItems] = useState<SavedItem[]>([]);
   const [allowed, setAllowed] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  // This phone had no space to store the new version of a copy.
+  const [noSpace, setNoSpace] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [lease, setLease] = useState(() => ({ client, offline, controller: new AbortController() }));
   const approvals = useMemo(() => new DashboardApprovals(scope, lease.controller.signal), [scope, lease.controller]);
@@ -181,6 +183,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
     access, items, allowed, controller: lease.controller, expired, denied, doubt: () => void doubt(), checking: syncing,
     changed: next => {
       setItems(next);
+      setNoSpace(next.some(item => lacksSpace(scope, item)));
       if (!offline) return;
       const local = localCatalog(data.vault, next, data.home?.id);
       setSelection(undefined);
@@ -226,10 +229,11 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   // again. Only a definite answer from the server may close it.
   async function recheck(manual = false) {
     const { signal } = lease.controller;
+    let mine: SavedItem[] | undefined;
     setSyncing(true);
     try {
       const remote = await loadCatalog(session, initial.vault, signal);
-      const saved = await savedItems(scope);
+      const saved = mine = await savedItems(scope);
       await rememberNames(remote);
       if (signal.aborted) return;
       const next = mergeCatalog(data, remote);
@@ -243,7 +247,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       const rest = saved.filter(item => !queue.includes(item));
       const late = every ? [] : await behind({ data: next, client, scope, offline }, rest, signal);
       if (signal.aborted) return;
-      const pending = saved.filter(item => queue.includes(item) || late.includes(item));
+      const pending = saved.filter(item => queue.includes(item) || late.includes(item) || lacksSpace(scope, item));
       if (pending.length) await recheckSaved({ data: next, client, scope, offline }, pending, signal, undefined, async () => {
         const updated = await savedItems(scope);
         if (!signal.aborted) setItems(updated);
@@ -263,7 +267,10 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
         setError(reason.message);
       }
     } finally {
-      if (!signal.aborted) setSyncing(false);
+      if (!signal.aborted) {
+        setSyncing(false);
+        if (mine) setNoSpace(mine.some(item => lacksSpace(scope, item)));
+      }
     }
   }
   const checkOnReturn = useEffectEvent(() => recheck());
@@ -297,7 +304,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
       vaultClosed(message);
     }, () => documents());
     async function checkAccess() {
-      let opened = false;
+      let opened = false, mine: SavedItem[] | undefined;
       try {
         const transition = needsReconnect();
         // A new connection brings its own list of documents. Only a reload asks again.
@@ -330,7 +337,9 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
         // server refuses one, it stays readable even if this check is cut short.
         const { checked } = session, vault = initial.vault.id;
         const every = again || transition || (checked && !checked.has(vault));
-        const pending = offline ? [] : every ? saved : refreshQueue(saved, permission, next);
+        const queue = every ? saved : refreshQueue(saved, permission, next);
+        const pending = offline ? [] : saved.filter(item => queue.includes(item) || lacksSpace(scope, item));
+        mine = saved;
         setAllowed(permission);
         setItems(saved);
         setSyncing(pending.length > 0);
@@ -393,6 +402,8 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
         setChecking(true);
         setSelection(undefined);
         setError(problem(err).message);
+      } finally {
+        if (mine && !signal.aborted) setNoSpace(mine.some(item => lacksSpace(scope, item)));
       }
     }
     void checkAccess();
@@ -525,7 +536,7 @@ export function Documents({ initial, session, expired, switchVault, signOut, ret
   const homePane = normal && !selection && (home ?
     <Reader key={home.id} {...reader} initial={home} close={browse} home={{ fullScreen: setFull, bottomInset: TAB_BAR }} /> :
     <LibraryStatus vault={data.vault.name} offline={offline} browse={browse} choose={choose} />);
-  const savedPane = normal && <Saved vault={data.vault.name} items={items} offline={offline} allowed={allowed}
+  const savedPane = normal && <Saved vault={data.vault.name} items={items} offline={offline} allowed={allowed} full={noSpace && !offline}
     busy={syncing || retrying || !!copies.working} browse={browse} back={() => go('settings')} settings={() => go('settings')}
     retry={retry} manage={copies.manage} open={item => {
       const live = data.entries.find(entry => keyOf(entry) === keyOf(item));

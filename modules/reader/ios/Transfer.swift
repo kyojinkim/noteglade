@@ -66,7 +66,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         try Data().write(to: url, options: [.withoutOverwriting, .completeFileProtection])
         file = try FileHandle(forWritingTo: url)
       } catch {
-        failure = "STORAGE"
+        failure = outOfSpace(error) ? "FULL" : "STORAGE"
         completionHandler(.cancel)
         return
       }
@@ -86,7 +86,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         try file.write(contentsOf: data)
         sha.update(data: data)
       } catch {
-        failure = "STORAGE"
+        failure = outOfSpace(error) ? "FULL" : "STORAGE"
         dataTask.cancel()
       }
     } else {
@@ -97,7 +97,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     defer { finished() }
     let url = MediaFiles.location(handle)!
-    do { try file?.close() } catch { failure = "STORAGE" }
+    do { try file?.close() } catch { failure = outOfSpace(error) ? "FULL" : "STORAGE" }
     if let urlError = error as? URLError, urlError.code == .timedOut { failure = "TIMEOUT" }
     var result: [String: Any] = ["status": status, "headers": headers, "bytes": bytes]
     if file != nil && error == nil && failure == nil {

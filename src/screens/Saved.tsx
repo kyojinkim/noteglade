@@ -10,6 +10,8 @@ import { NativeScreen, NativeSheet } from './Native';
 
 interface Props {
   items: SavedItem[]; offline: boolean; vault: string; allowed: boolean; busy: boolean;
+  // At the last check this phone had no space for the new version of a copy.
+  full: boolean;
   settings: () => void; back: () => void; browse: () => void; retry: () => void;
   open: (entry: Entry) => void; manage: (item: SavedItem) => void;
 }
@@ -72,7 +74,7 @@ function describe(item: SavedItem) {
   };
 }
 
-export function Saved({ items, vault, settings, open, manage, retry, busy, offline, allowed, browse, back }: Props) {
+export function Saved({ items, vault, settings, open, manage, retry, busy, full, offline, allowed, browse, back }: Props) {
   const [filter, setFilter] = useState<Filter>('All types');
   const [detail, setDetail] = useState(false);
   const visible = useMemo(() => items.filter(item => !item.pending), [items]);
@@ -106,7 +108,7 @@ export function Saved({ items, vault, settings, open, manage, retry, busy, offli
     }
   }
   const page = {
-    vault, summary: count(visible) + ' · ' + usage(visible), busy, hidden, total: visible.length, offline, allowed,
+    vault, summary: count(visible) + ' · ' + usage(visible), busy, full, hidden, total: visible.length, offline, allowed,
     matches: filter === 'All types' ? undefined : rows.length + (rows.length === 1 ? ' match' : ' matches'),
     filters, filter, rows: rows.map(describe),
   };

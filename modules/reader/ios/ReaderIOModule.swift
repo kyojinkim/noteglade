@@ -27,6 +27,11 @@ public class ReaderIOModule: Module {
     return active.removeValue(forKey: id)
   }
 
+  private static func offlineDirectory() throws -> URL {
+    try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      .appendingPathComponent("OfflineLibrary", isDirectory: true)
+  }
+
   public func definition() -> ModuleDefinition {
     Name("ReaderIO")
 
@@ -68,10 +73,7 @@ public class ReaderIOModule: Module {
     AsyncFunction("clear") { try MediaFiles.clear() }.runOnQueue(storageQueue)
     AsyncFunction("offline") { (request: String, promise: Promise) in
       do {
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                               appropriateFor: nil, create: true)
-        let directory = root.appendingPathComponent("OfflineLibrary", isDirectory: true)
-        let store = try OfflineLibrary(directory: directory, media: MediaFiles.directory)
+        let store = try OfflineLibrary(directory: Self.offlineDirectory(), media: MediaFiles.directory)
         promise.resolve(try store.run(request))
       } catch OfflineFailure.missing {
         promise.reject("MISSING", "Saved item unavailable")
@@ -79,6 +81,19 @@ public class ReaderIOModule: Module {
         promise.reject("INTEGRITY", "File verification failed")
       } catch OfflineFailure.limit {
         promise.reject("LIMIT", "Saved item too large")
+      } catch where outOfSpace(error) {
+        promise.reject("FULL", "Not enough storage")
+      } catch {
+        promise.reject("STORAGE", "Offline storage unavailable")
+      }
+    }.runOnQueue(storageQueue)
+    AsyncFunction("readOwed") { try OfflineOwed(directory: Self.offlineDirectory()).read() }.runOnQueue(storageQueue)
+    AsyncFunction("writeOwed") { (text: String, promise: Promise) in
+      do {
+        try OfflineOwed(directory: Self.offlineDirectory()).write(text)
+        promise.resolve(nil)
+      } catch where outOfSpace(error) {
+        promise.reject("FULL", "Not enough storage")
       } catch {
         promise.reject("STORAGE", "Offline storage unavailable")
       }

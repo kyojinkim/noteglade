@@ -25,7 +25,7 @@ function delayedReply<T>() {
   const reply = new Promise<T>(resolve => { finish = resolve; });
   return {
     request: () => { start(); return reply; },
-    wait: (work: Promise<void>) => Promise.race([started, work.then(() => { throw new Error('Request was skipped'); })]),
+    wait: (work: Promise<unknown>) => Promise.race([started, work.then(() => { throw new Error('Request was skipped'); })]),
     finish,
   };
 }

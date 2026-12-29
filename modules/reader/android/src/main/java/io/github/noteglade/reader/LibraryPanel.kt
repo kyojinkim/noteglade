@@ -54,10 +54,18 @@ internal fun LibraryPanel(p: JSONObject, send: Send) {
   LibrarySearch(p, send)
   val error = p.optString("error").takeUnless { p.isNull("error") || it.isBlank() }
   val hidden = if (saved) p.optInt("hidden") else 0
-  if (hidden > 0) {
-    Text("$hidden ${if (hidden == 1) "item" else "items"} hidden until access is confirmed")
-    if (!p.optBoolean("busy")) action(if (p.optBoolean("offline")) "Retry connection" else "Retry", "retry")
+  // One button is enough for both notices, because it checks everything again.
+  @Composable fun notice(text: String, icon: String, retry: Boolean = true) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically) {
+      Glyph(icon, colors.onSurfaceVariant, 20)
+      Text(text, Modifier.weight(1f))
+      if (retry && !p.optBoolean("busy")) action(if (p.optBoolean("offline")) "Retry connection" else "Retry", "retry")
+    }
   }
+  val full = saved && p.optBoolean("full")
+  if (full) notice("Not enough storage to update", "partial")
+  if (hidden > 0) notice("$hidden ${if (hidden == 1) "item" else "items"} hidden until access is confirmed", "lock", !full)
   val galleryCards = p.optString("tab") == "gallery" && p.optBoolean("grid")
   val spacing = documentSpacing(galleryCards)
   ResultsContainer(kind == "library", p.optBoolean("refreshing"), send) {

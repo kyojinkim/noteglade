@@ -1,12 +1,17 @@
 import {
   approvedDashboards, clearAccount, clearVault, dashboardApproval, hasAsset, markAccountPending, markPending, openSaved, openVerified, putItem, readAsset, readSaved,
-  revokeAsset, savedItems, savedVaults, searchSaved, setPending, unpin,
+  removeItem, revokeAsset, savedItems, savedVaults, searchSaved, setPending, unpin,
 } from '../src/storage/library';
 
 const mockOffline = jest.fn<Promise<string>, [string]>();
 const mockRead = jest.fn<Promise<string>, [string]>();
 const mockDiscard = jest.fn(async () => {});
-jest.mock('expo', () => ({ requireNativeModule: () => ({ offline: mockOffline, readAsset: mockRead, discard: mockDiscard }) }));
+// The file that keeps refusals for the next start.
+let mockOwed = '';
+const mockReadOwed = jest.fn(async () => mockOwed), mockWriteOwed = jest.fn(async (text: string) => { mockOwed = text; });
+jest.mock('expo', () => ({ requireNativeModule: () => ({
+  offline: mockOffline, readAsset: mockRead, discard: mockDiscard, readOwed: () => mockReadOwed(), writeOwed: (text: string) => mockWriteOwed(text),
+}) }));
 
 const scope = {
   base: 'https://example.invalid/personal///', account: 'me', vault: 'vault', token: 'secret', email: 'me@example.invalid',
@@ -62,11 +67,12 @@ it('keeps online reuse bound to digest, relative path and kind', async () => {
 it('maps missing and corrupt data to reader errors without exposing native messages', async () => {
   mockOffline.mockRejectedValueOnce({ code: 'MISSING' }).mockRejectedValueOnce({ code: 'INTEGRITY' })
     .mockResolvedValueOnce('invalid response');
-  mockRead.mockRejectedValueOnce({ code: 'LIMIT' });
+  mockRead.mockRejectedValueOnce({ code: 'LIMIT' }).mockRejectedValueOnce({ code: 'FULL' });
   await expect(readSaved(scope, entry)).rejects.toMatchObject({ kind: 'missing' });
   await expect(openSaved(scope, entry, 'img/a.png')).rejects.toMatchObject({ kind: 'integrity' });
   await expect(searchSaved(scope, 'text')).rejects.toMatchObject({ kind: 'storage' });
   await expect(readAsset('bad')).rejects.toMatchObject({ kind: 'limit' });
+  await expect(readAsset('large')).rejects.toMatchObject({ kind: 'full' });
 });
 
 it('audits missing images on old long notes without reading pending or refreshed copies', async () => {
@@ -99,7 +105,7 @@ describe('a refusal that a full disk does not let this phone store', () => {
   const other = { ...entry, id: '2' }, photo = { kind: 'file' as const, id: 'photo', path: 'Photo.png', name: 'Photo.png' };
   const asset = { path: photo.path, blob: 'last', digest: 'a'.repeat(64), size: 1, kind: 'image' as const, file: photo.id };
   const item = (saved: object, assets: object[] = []) => ({ entry: { ...saved, longNoteAssets: true }, checkedAt: 1, bytes: 1, partial: false, pending: false, assets });
-  const writes = ['pending', 'pendingAccount', 'clearVault', 'revokeAsset', 'put'];
+  const writes = ['pending', 'pendingAll', 'pendingAccount', 'clearVault', 'revokeAsset', 'put'];
   const sent = () => mockOffline.mock.calls.map(([text]) => JSON.parse(text)).filter(({ op }) => writes.includes(op)).map(({ op }) => op);
   let full: boolean | string = true;
   beforeEach(() => {
@@ -107,7 +113,7 @@ describe('a refusal that a full disk does not let this phone store', () => {
     mockDiscard.mockClear();
     mockOffline.mockImplementation(async text => {
       const { op, entry } = JSON.parse(text);
-      if (full === op || (full === true && writes.includes(op))) throw new Error('disk full');
+      if (full === op || (full === true && writes.includes(op))) throw Object.assign(new Error('disk full'), { code: 'FULL' });
       return JSON.stringify({
         items: [item(entry ?? { ...other, id: '1' }), item(other, [asset]), item(photo, [asset])], vaults: [{ id: 'vault', name: 'A' }, { id: 'second', name: 'B' }],
         dashboards: [{ id: 'plan', path: 'Plan.html' }], dashboardApproval: { id: 'plan', path: 'Plan.html', digest: 'd', scripts: [] },
@@ -130,7 +136,7 @@ describe('a refusal that a full disk does not let this phone store', () => {
     expect(await hidden()).toEqual(['1']);
     // A new copy would be readable, although the older refusal is not stored yet.
     full = 'pending';
-    await expect(putItem(scope, other, 'text', [], 1, false, true)).rejects.toMatchObject({ kind: 'storage' });
+    await expect(putItem(scope, other, 'text', [], 1, false, true)).rejects.toMatchObject({ kind: 'full' });
     full = false;
     mockOffline.mockClear();
     await Promise.all([putItem(scope, entry, 'text', [], 1, false, true), putItem(scope, other, 'text', [], 1, false, true)]);
@@ -201,6 +207,156 @@ describe('a refusal that a full disk does not let this phone store', () => {
     await Promise.all([put, discard('shown')]);
     expect(order).toEqual(['pending', 'put', 'discard']);
     mockDiscard.mockReset();
+  });
+
+  describe('and then the app starts again', () => {
+    const restart = () => {
+      let next!: typeof import('../src/storage/library');
+      jest.isolateModules(() => { next = jest.requireActual('../src/storage/library'); });
+      return next;
+    };
+    const after = async ({ savedItems }: ReturnType<typeof restart>, at = scope) =>
+      (await savedItems(at)).filter(row => row.pending).map(row => row.entry.id);
+
+    it('still hides the document, until the refusal is stored', async () => {
+      await setPending(scope, 'note', ['1']);
+      const second = restart();
+      expect(await after(second)).toEqual(['1']);
+      await second.setPending(scope, 'note', ['2']);
+      expect(await after(restart())).toEqual(['1', '2']);
+      full = false;
+      mockOffline.mockClear();
+      expect(await after(restart())).toEqual([]);
+      expect(sent()).toEqual(['pending', 'pending']);
+      mockOffline.mockClear();
+      await after(restart());
+      expect(sent()).toEqual([]);
+    });
+
+    it('forgets it when the account leaves this phone', async () => {
+      await setPending(scope, 'note', ['1']);
+      await restart().clearAccount(scope);
+      expect(await after(restart())).toEqual([]);
+    });
+
+    it('hides the whole vault when there are too many documents to name', async () => {
+      await setPending(scope, 'note', Array.from({ length: 10_000 }, (_, i) => `document-${i}-of-the-vault`));
+      expect(await hidden()).toEqual([]);
+      expect(mockOwed.length).toBeLessThan(1000);
+      const next = restart();
+      expect(await after(next)).toEqual(['1', '2', 'photo']);
+      expect(await after(next, { ...scope, vault: 'second' })).toEqual([]);
+    });
+
+    it('hides everything when the file is damaged, and shows nothing while it cannot be read', async () => {
+      await setPending(scope, 'note', ['1']);
+      mockOwed = mockOwed.slice(4);
+      expect(await after(restart())).toEqual(['1', '2', 'photo']);
+      await setPending(scope, 'note', ['2']);
+      const before = mockOwed, next = restart();
+      mockReadOwed.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+      await expect(next.savedItems(scope)).rejects.toMatchObject({ kind: 'storage' });
+      await next.setPending(scope, 'file', ['photo']);
+      expect(mockOwed).toBe(before);
+      expect(await after(next)).toEqual(['1', '2', 'photo']);
+      expect(JSON.parse(mockOwed)).toHaveLength(3);
+    });
+
+    it('hides every account when the file is damaged', async () => {
+      await setPending(scope, 'note', ['1']);
+      mockOwed = mockOwed.slice(4);
+      const next = restart(), second = { ...scope, account: 'you' };
+      expect(await after(next, second)).toEqual(['1', '2', 'photo']);
+      await next.clearAccount(second);
+      expect(await after(next)).toEqual(['1', '2', 'photo']);
+    });
+
+    it('tries a refusal also when the file cannot be read', async () => {
+      const next = restart();
+      full = false;
+      mockReadOwed.mockRejectedValueOnce(new Error());
+      mockOffline.mockClear();
+      await next.setPending(scope, 'note', ['1']);
+      expect(sent()).toEqual(['pending']);
+    });
+  });
+
+  it('keeps the order of the commands that come while it is stored', async () => {
+    await setPending(scope, 'note', ['1']);
+    full = false;
+    let end!: () => void;
+    mockWriteOwed.mockImplementationOnce(() => new Promise<void>(resolve => { end = resolve; }));
+    mockOffline.mockClear();
+    const put = putItem(scope, other, 'text', [], 1, false, true);
+    while (!end) await Promise.resolve();
+    // The older refusal is stored, but its file still names it. This one is about the copy that waits.
+    const refusal = setPending(scope, 'note', ['2']);
+    end();
+    await Promise.all([put, refusal]);
+    expect(sent()).toEqual(['pending', 'put', 'pending']);
+  });
+
+  it('lets no copy overtake a refusal that then fails, nor the end of an account', async () => {
+    const put = () => putItem(scope, other, 'text', [], 1, false, true);
+    let fail!: () => void;
+    full = false;
+    mockOffline.mockClear();
+    mockOffline.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(Object.assign(new Error(), { code: 'FULL' })); }));
+    const refusal = clearVault(scope), copy = put();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(sent()).toEqual(['clearVault']);
+    fail();
+    await Promise.all([refusal, copy]);
+    expect(sent()).toEqual(['clearVault', 'clearVault', 'put']);
+    full = true;
+    await clearVault(scope);
+    full = false;
+    mockOffline.mockClear();
+    mockWriteOwed.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+    const [, stored] = await Promise.allSettled([clearAccount(scope), put()]);
+    expect(stored.status).toBe('rejected');
+    expect(sent()).toEqual([]);
+  });
+
+  it('lists an older copy as it is when the result of its check cannot be stored', async () => {
+    full = 'auditResult';
+    const store = mockOffline.getMockImplementation()!;
+    mockOffline.mockImplementation(async text => {
+      const { op } = JSON.parse(text);
+      if (op === 'items') return JSON.stringify([{ ...item(entry), entry }]);
+      return op === 'auditRead' ? JSON.stringify({ content: 'text' }) : store(text);
+    });
+    expect(await savedItems(scope)).toMatchObject([{ partial: false, pending: false }]);
+  });
+
+  it('stores no new copy while the file still names what is done', async () => {
+    await clearVault(scope);
+    full = false;
+    mockWriteOwed.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+    mockOffline.mockClear();
+    await expect(putItem(scope, other, 'text', [], 1, false, true)).rejects.toMatchObject({ kind: 'storage' });
+    // Reading and a new refusal do not wait for that.
+    await expect(readSaved(scope, other)).resolves.toMatchObject({ content: 'text' });
+    await putItem(scope, other, 'text', [], 1, false, true);
+    expect(JSON.parse(mockOwed)).toEqual([]);
+    expect(sent()).toEqual(['clearVault', 'put']);
+  });
+
+  it('lets the reader remove a copy to make room, and tries a new refusal', async () => {
+    await setPending(scope, 'note', ['1']);
+    full = 'pending';
+    mockOffline.mockClear();
+    await removeItem(scope, other);
+    await unpin(scope, other);
+    await clearVault(scope);
+    expect(sent()).toContain('clearVault');
+    expect(JSON.parse(mockOwed)).toMatchObject([{ op: 'pending', ids: ['1'] }]);
+  });
+
+  it('hides the whole account when even its vaults are too many for the file', async () => {
+    for (let i = 0; i < 1300; i++) void revokeAsset(scope, `${i}`.padEnd(200, 'x'));
+    await revokeAsset(scope, 'last');
+    expect(JSON.parse(mockOwed)).toEqual([{ op: 'pendingAccount', base: 'https://example.invalid/personal', account: 'me' }]);
   });
 
   it('ends when nothing is left of it on this phone', async () => {

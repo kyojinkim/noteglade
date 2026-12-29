@@ -69,6 +69,7 @@ private struct Fixture {
     let media = root.appendingPathComponent("media")
     try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
     try migration(root)
+    try halfMade(root.appendingPathComponent("half"))
     try audit(Fixture(directory: root.appendingPathComponent("audit"), media: media))
     try visibility(Fixture(directory: root.appendingPathComponent("offline"), media: media))
     try reuse(Fixture(directory: root.appendingPathComponent("cache"), media: media))
@@ -76,6 +77,8 @@ private struct Fixture {
     try pendingFile(Fixture(directory: root.appendingPathComponent("file"), media: media))
     try pendingNotes(Fixture(directory: root.appendingPathComponent("pending"), media: media))
     try fullDisk(Fixture(directory: root.appendingPathComponent("full"), media: media))
+    try noSpace(Fixture(directory: root.appendingPathComponent("space"), media: media))
+    try fullVolume(root, media: media)
     try leftovers(Fixture(directory: root.appendingPathComponent("leftovers"), media: media))
     try dashboardApprovals(Fixture(directory: root.appendingPathComponent("approvals"), media: media))
     print("Offline storage tests passed")
@@ -97,6 +100,24 @@ private struct Fixture {
     try local.put(note, "refreshed")
     try fails(.missing) { _ = try local.request("auditResult", input) }
     try check(local.records()[0]["partial"] as? Bool == false)
+  }
+
+  // Version 0.0.3 could leave only some of the tables when the disk was full.
+  static func halfMade(_ directory: URL) throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let path = directory.appendingPathComponent("library.sqlite").path
+    func run(_ sql: String) throws {
+      var db: OpaquePointer?
+      defer { sqlite3_close_v2(db) }
+      try check(sqlite3_open(path, &db) == SQLITE_OK && sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+    }
+    try check(OfflineDatabase.isEmpty(directory))
+    try run("PRAGMA auto_vacuum = INCREMENTAL; PRAGMA user_version = 0")
+    try check(OfflineDatabase.isEmpty(directory))
+    try run("CREATE TABLE items(scope); PRAGMA user_version = 2")
+    try check(OfflineDatabase.isEmpty(directory))
+    try run("INSERT INTO items VALUES(1)")
+    try check(!OfflineDatabase.isEmpty(directory))
   }
 
   // While the attachments of a new text are checked, those of the older one stay hidden and belong to no text.
@@ -243,6 +264,110 @@ private struct Fixture {
     try check(other.records("search", ["words": ["still", "visible"]]).count == 1)
     try check(local.count("items") == 4)
     try check(local.count("assets") == 1)
+  }
+
+  // A write without space says so, whichever part finds out. Other failures do not.
+  static func noSpace(_ local: Fixture) throws {
+    try local.put(note, "kept")
+    let db = try OfflineDatabase(directory: local.directory)
+    try db.script("PRAGMA max_page_count=\(db.integer("PRAGMA page_count"))")
+    let large = String(repeating: "a", count: 100_000)
+    try fails(.full) { try db.execute("UPDATE items SET body=?", [large]) }
+    try fails(.full) { try db.transaction { try db.script("UPDATE items SET body='\(large)'") } }
+    try fails(.storage) { try db.script("UPDATE nothing SET body=1") }
+    db.full = true
+    try fails(.full) { try db.script("UPDATE nothing SET body=1") }
+    try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
+    let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+    try check(outOfSpace(posix) && outOfSpace(CocoaError(.fileWriteOutOfSpace)) && outOfSpace(OfflineFailure.full))
+    try check(outOfSpace(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: [NSUnderlyingErrorKey: posix])))
+    try check(!outOfSpace(CocoaError(.fileWriteNoPermission)) && !outOfSpace(OfflineFailure.storage))
+  }
+
+  // A small volume that is really full. A copy that does not fit must not close the ones that are there.
+  static func fullVolume(_ root: URL, media: URL) throws {
+    func hdiutil(_ arguments: String...) throws {
+      let tool = Process()
+      tool.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+      tool.arguments = arguments
+      tool.standardOutput = FileHandle.nullDevice
+      tool.standardError = FileHandle.nullDevice
+      try tool.run()
+      tool.waitUntilExit()
+      try check(tool.terminationStatus == 0)
+    }
+    func full(_ work: () throws -> Void) -> Bool {
+      do { try work() } catch { return outOfSpace(error) }
+      return false
+    }
+    let image = root.appendingPathComponent("volume.dmg").path, volume = root.appendingPathComponent("volume")
+    try hdiutil("create", "-size", "80m", "-fs", "APFS", "-volname", "NoteGladeTest", image)
+    try hdiutil("attach", "-nobrowse", "-mountpoint", volume.path, image)
+    defer { try? hdiutil("detach", "-force", volume.path) }
+    let large = try Fixture(directory: volume, media: media).blob(Data(count: 20 << 20), id: "large")
+    // The space that is left, in MB: none, less than the reserve, and enough for the reserve but not for the copies.
+    let cases = [0, 1, 5, 7, 12, 18].map { (Fixture(directory: volume.appendingPathComponent("library\($0)"), media: media), $0) }
+    for (local, space) in cases {
+      try local.put(note, "kept")
+      try Data(count: space << 20).write(to: volume.appendingPathComponent("space\(space)"))
+    }
+    let sizes = stride(from: 0, through: 256, by: 8)
+    for size in sizes {
+      let directory = volume.appendingPathComponent("new\(size)")
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data(count: size << 10).write(to: directory.appendingPathComponent("space"))
+    }
+    let filler = volume.appendingPathComponent("filler")
+    try check(FileManager.default.createFile(atPath: filler.path, contents: nil))
+    let file = try FileHandle(forWritingTo: filler)
+    func fill() {
+      var size = 1 << 20
+      while size >= 512 {
+        do { try file.write(contentsOf: Data(count: size)); try file.synchronize() } catch { size /= 2 }
+      }
+    }
+    // Without a library, and without space for one, nothing is saved. Reading says so, and a write says why.
+    let started = volume.appendingPathComponent("started")
+    try FileManager.default.createDirectory(at: started, withIntermediateDirectories: true)
+    fill()
+    for directory in [started, volume.appendingPathComponent("absent")] {
+      let local = Fixture(directory: directory, media: media)
+      try check(local.records("vaults").isEmpty && local.records().isEmpty)
+      try local.request("clearVault")
+      try fails(.full) { try local.put(note, "text") }
+      try fails(.full) { try local.request("remember", ["name": "Personal"]) }
+    }
+    for (local, space) in cases {
+      fill()
+      // A download meets the full disk in the same way.
+      try check(full { try file.write(contentsOf: Data(count: 1 << 20)) })
+      try check(full { try Data(count: 1 << 20).write(to: volume.appendingPathComponent("download"), options: .withoutOverwriting) })
+      try FileManager.default.removeItem(at: volume.appendingPathComponent("space\(space)"))
+      let second = add(note, ["id": "second", "path": "second.md"])
+      try fails(.full) { try local.put(second, String(repeating: "a", count: 10 << 20)) }
+      // A file grows the library far beyond the reserve before the disk is full.
+      try fails(.full) { try local.put(second, "text", [large]) }
+      try check(local.records().count == 1)
+      try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
+      // What the server refuses can be kept all the same, as often as needed, also while the library cannot take it.
+      let owed = OfflineOwed(directory: local.directory)
+      try check(owed.read().isEmpty)
+      for text in ["first", String(repeating: "x", count: OfflineOwed.size), "é", ""] {
+        fill()
+        try owed.write(text)
+        try check(owed.read() == text)
+      }
+      try fails(.limit) { try owed.write(String(repeating: "x", count: OfflineOwed.size + 1)) }
+    }
+    // Any amount of space gives a whole library or none, and neither keeps the app from starting.
+    for size in sizes {
+      let local = Fixture(directory: volume.appendingPathComponent("new\(size)"), media: media)
+      fill()
+      try FileManager.default.removeItem(at: local.directory.appendingPathComponent("space"))
+      try check(local.records("vaults").isEmpty)
+      do { try local.request("remember", ["name": "Personal"]) } catch { try check(outOfSpace(error)) }
+      try check(local.records("vaults").isEmpty)
+    }
   }
 
   // A trigger stands in for a write that finds no space.
@@ -430,6 +555,7 @@ private struct Fixture {
     try check(work.records("search", ["words": ["Genève"]]).isEmpty)
     try check(local.count("assets") == 2)
     try local.request("pendingAccount")
+    try check(otherAccount.records().allSatisfy { $0["pending"] as? Bool == false })
     try check(local.records().allSatisfy { $0["pending"] as? Bool == true })
     try check(local.records("vaults").isEmpty)
     try check(local.records("search", ["words": ["Genève"]]).isEmpty)
@@ -471,6 +597,10 @@ private struct Fixture {
     try check(otherVault.records().isEmpty)
     try check(otherAccount.records().count == 1)
     try check(work.open(note, asset) == Data([1]))
+    // It is not known any more whose copy the server refused.
+    try local.request("pendingAll")
+    try fails(.missing) { _ = try work.open(note, asset) }
+    try check(otherAccount.records("vaults").isEmpty)
     try work.request("clearVault")
     try check(work.count("assets") == 0)
   }

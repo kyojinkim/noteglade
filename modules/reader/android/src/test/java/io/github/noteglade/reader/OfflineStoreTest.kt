@@ -115,6 +115,19 @@ class OfflineStoreTest {
     assertEquals("MISSING", code { read(b) })
   }
 
+  @Test fun `every account waits when it is not known what was refused`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "mine")
+    put(note, "theirs", account = "ben")
+    File(folder("carl").apply { mkdirs() }, "index").writeText("{")
+    call("pendingAll", account = "dora")
+    assertEquals("MISSING", code { read(note) })
+    assertEquals("MISSING", code { read(note, account = "ben") })
+    put(note, "mine")
+    assertEquals("mine", read(note).getString("content"))
+    assertEquals("MISSING", code { read(note, account = "ben") })
+  }
+
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun `a refused file is hidden in the notes that show it too`() {
     val note = entry("n1", "Plan.md")
@@ -321,5 +334,71 @@ class OfflineStoreTest {
   @Test fun `an unknown command and an oversized note are refused`() {
     assertEquals("STORAGE", code { call("drop") })
     assertEquals("LIMIT", code { put(entry("big", "Big.md"), "x".repeat(10485761)) })
+  }
+
+  @Test fun `a copy stays readable when the list of copies cannot be replaced`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "old")
+    val index = File(folder(), "index")
+    val kept = index.readBytes()
+    // A folder that is not empty cannot be replaced by a file.
+    index.delete()
+    File(index, "block").mkdirs()
+    val error = runCatching { OfflineFiles(context, folder()).replace(index) { it.write(1) } }.exceptionOrNull()
+    assertTrue(error is java.io.IOException)
+    assertFalse(File(folder(), "index.new").exists())
+    index.deleteRecursively()
+    index.writeBytes(kept)
+    // The new list cannot be written, because a folder has its name.
+    File(folder(), "index.new/block").mkdirs()
+    assertTrue(runCatching { put(note, "new") }.isFailure)
+    assertEquals("old", read(note).getString("content"))
+    File(folder(), "index.new").deleteRecursively()
+    put(note, "new")
+    assertEquals("new", read(note).getString("content"))
+  }
+
+  @Test fun `a list of copies that cannot be read is no empty list`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "kept")
+    val index = File(folder(), "index")
+    index.setReadable(false)
+    assertTrue(runCatching { call("items") }.isFailure)
+    assertTrue(runCatching { call("remember") { put("name", "Work") } }.isFailure)
+    index.setReadable(true)
+    assertEquals("kept", read(note).getString("content"))
+  }
+
+  @Test fun `what a full disk kept out of the list is written inside a file of a fixed size`() {
+    assertEquals("", OfflineOwed.read(context))
+    put(entry("n1", "Plan.md"), "text")
+    val file = File(context.noBackupFilesDir, "notes/owed")
+    for (text in listOf("first", "x".repeat(OfflineOwed.SIZE), "é", "")) {
+      OfflineOwed.write(context, text)
+      assertEquals(text, OfflineOwed.read(context))
+      assertEquals(OfflineOwed.SIZE.toLong(), file.length())
+    }
+    assertEquals("LIMIT", code { OfflineOwed.write(context, "x".repeat(OfflineOwed.SIZE + 1)) })
+    call("clearAccount")
+    assertTrue(file.exists())
+    // Without a place for it, no copy is saved.
+    file.delete()
+    File(file, "block").mkdirs()
+    assertTrue(runCatching { put(entry("n2", "Next.md"), "text") }.isFailure)
+    assertEquals(0, JSONArray(call("items")).length())
+    call("remember") { put("name", "Work") }
+  }
+
+  @Test fun `a full disk is told apart from other failures`() {
+    val system = android.system.ErrnoException("write", android.system.OsConstants.ENOSPC)
+    for (error in listOf(java.io.IOException("write failed", system), java.io.IOException("No space left on device"),
+      java.nio.file.FileSystemException("index.new", "index", "No space left on device"),
+      java.io.IOException("Failed to create new file", java.io.FileNotFoundException("open failed: ENOSPC (No space left on device)")))) {
+      assertEquals("FULL", code { storing { throw error } })
+    }
+    assertEquals("LIMIT", code { storing { failure("LIMIT") } })
+    val other = java.io.IOException("Connection reset")
+    assertEquals(other, runCatching { storing { throw other } }.exceptionOrNull())
+    assertEquals("kept", storing { "kept" })
   }
 }

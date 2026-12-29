@@ -1,13 +1,13 @@
 import { requireNativeModule } from 'expo';
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
-import { hold } from '../platform/order';
+import { hold, waits } from '../platform/order';
 import type { Note } from '../reader/documents';
 import type { Entry, Vault } from '../server/catalog';
 import { compile } from '../viewers/blocks';
 import type { Target } from '../viewers/links';
 import { searchWords } from '../search/words';
-import { id, normalizeServer, ReaderError } from '../server/client';
-import { conceal, forgive, owe, owedWithin, owing, reads, refusals, settle, type Command } from './refusals';
+import { id, normalizeServer, ReaderError, unstored } from '../server/client';
+import { conceal, forgive, grants, owe, owedWithin, owing, recall, refusals, settle, type Command } from './refusals';
 
 export type Account = { base: string; account: string };
 export type Scope = Account & { vault: string };
@@ -25,6 +25,8 @@ export type SavedItem = {
 
 interface ReaderIO {
   offline(request: string): Promise<string>;
+  readOwed(): Promise<string>;
+  writeOwed(text: string): Promise<void>;
   readAsset(handle: string): Promise<string>;
   discard(handle: string): Promise<void>;
 }
@@ -34,10 +36,12 @@ function native() {
 }
 
 function storageError(error: unknown) {
+  if (error instanceof ReaderError) return error;
   switch ((error as { code?: string })?.code) {
     case 'MISSING': return new ReaderError('missing');
     case 'INTEGRITY': return new ReaderError('integrity');
     case 'LIMIT': return new ReaderError('limit');
+    case 'FULL': return new ReaderError('full');
     default: return new ReaderError('storage');
   }
 }
@@ -52,21 +56,27 @@ async function run<T = void>(op: string, account: Account, payload: object = {})
   const base = normalizeServer(account.base);
   const command: Command = { ...payload, op, base, account: id(account.account) };
   let answer: T;
-  // What the server refused goes first. Nothing new is stored while that fails, but the rest stays readable.
-  const sent = owing() && op !== 'clearAccount' ? hold() : undefined;
+  // What the server refused goes first. Nothing new is stored while that fails. The rest stays readable, a new refusal is
+  // tried all the same, and a copy can be removed to make room. No command overtakes one that waits here, or a refusal
+  // that could still fail: done again later, that one would take a copy which was stored after it.
+  const refusal = refusals.has(op), last = refusal || op === 'clearAccount';
+  const early = owing() || waits(), wait = early || last ? hold() : undefined;
   try {
-    if (sent) await settle(send).catch(error => { if (!reads.has(op)) throw error; });
+    if (early) {
+      await wait?.turn;
+      await recall(native(), command).catch(error => { if (!refusal) throw storageError(error); });
+      if (op !== 'clearAccount') await settle(native(), send).catch(error => { if (grants.has(op)) throw storageError(error); });
+    }
     const reply = send<T>(command);
-    sent?.();
+    if (!last) wait?.sent();
     answer = await reply;
+    if (op === 'clearAccount') await forgive(native(), command);
   } catch (error) {
-    sent?.();
-    // A refusal counts as soon as it is owed. A failure here would take its place, and the caller would miss it.
-    if (!refusals.has(op)) throw error;
-    owe(command);
+    if (!refusal) throw error;
+    // It counts as soon as it is owed. A failure here would take its place, and the caller would miss it.
+    await owe(native(), command);
     return undefined as T;
-  }
-  if (op === 'clearAccount') forgive(command);
+  } finally { wait?.sent(); }
   try { return conceal(command, answer); }
   catch (error) {
     const { handle } = answer as { handle?: string };
@@ -124,7 +134,9 @@ export async function savedItems(scope: Scope) {
         item.partial = !!note.locations?.legacyPlain &&
           (!!note.outside || !!note.unresolvedImages || note.images.some(image => !assets.some(asset => asset.path === image.path)));
       }
-      await scoped('auditResult', scope, { entry, checkedAt, partial: item.partial });
+      // On a full disk this cannot be stored. The list says it all the same, and the next one checks the copy again.
+      await scoped('auditResult', scope, { entry, checkedAt, partial: item.partial })
+        .catch(error => { if (!(error instanceof ReaderError) || !unstored(error)) throw error; });
       entry.longNoteAssets = !item.partial;
     } catch (error) {
       // A concurrent refresh, removal or audit invalidates this snapshot.

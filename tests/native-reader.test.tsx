@@ -79,7 +79,7 @@ test('the native Saved list excludes pending entries and rejects actions after a
   const props = {
     vault: data.vault.name, offline: true, allowed: true,
     retry: jest.fn(), open: jest.fn(), manage: jest.fn(), back: jest.fn(),
-    settings: jest.fn(), browse: jest.fn(), busy: false,
+    settings: jest.fn(), browse: jest.fn(), busy: false, full: false,
   };
   const view = await render(<Saved {...props} items={[item]} />);
   const list = () => screen.getByTestId('SavedListView');

@@ -41,7 +41,7 @@ test('a completion racing with cancellation discards the temporary file', async 
   expect(io.discard).toHaveBeenCalledWith('late');
 });
 
-test.each([['INTEGRITY', 'integrity'], ['LIMIT', 'limit'], ['MEDIA', 'media'], ['CANCELLED', 'network']])(
+test.each([['INTEGRITY', 'integrity'], ['LIMIT', 'limit'], ['MEDIA', 'media'], ['FULL', 'full'], ['CANCELLED', 'network']])(
   'a failed download keeps its reason (%s)', async (code, kind) => {
     io.prepareDownload.mockReturnValue('id');
     io.download.mockRejectedValue(Object.assign(new Error('refused'), { code }));

@@ -52,7 +52,7 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 test.each([
-  ['redirect', false], ['invalid', false], ['integrity', false], ['limit', false], ['expired', false], ['storage', false],
+  ['redirect', false], ['invalid', false], ['integrity', false], ['limit', false], ['expired', false], ['storage', false], ['full', false],
   ['denied', true], ['missing', true], ['deviceKey', true], ['version', true],
 ] as const)('a failed read (%s) blocks its copy only when the server refused it', async (kind, blocked) => {
   const access = { scope: { base, account: 'reader', vault: data.vault.id }, data, client: mockServer().client, offline: false };

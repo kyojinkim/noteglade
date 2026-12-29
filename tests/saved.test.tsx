@@ -1,7 +1,9 @@
 import { Alert, Platform } from 'react-native';
 import { useCopies } from '../src/storage/Copies';
-import { render, renderHook } from '@testing-library/react-native';
+import { act, render, renderHook } from '@testing-library/react-native';
 import { Saved, usage } from '../src/screens/Saved';
+import { ReaderError } from '../src/server/client';
+import * as downloads from '../src/storage/downloads';
 import type { SavedItem, StoredAsset } from '../src/storage/library';
 import { base, data, entry, mockServer } from './fixtures';
 import { answer, has, saved, sheet, tapSaved } from './native';
@@ -21,7 +23,7 @@ const pending: SavedItem = {
 };
 function props(items: SavedItem[] = [photo, pending, note]) {
   return {
-    items, vault: 'Personal', offline: false, allowed: true, busy: false,
+    items, vault: 'Personal', offline: false, allowed: true, busy: false, full: false,
     retry: jest.fn(), open: jest.fn(), manage: jest.fn(), settings: jest.fn(), browse: jest.fn(), back: jest.fn(),
   };
 }
@@ -52,6 +54,16 @@ test('pending records remain hidden and unavailable even when they are the only 
   expect(has('ReaderSheetView')).toBe(false);
   await tapSaved('empty');
   expect(p.browse).not.toHaveBeenCalled();
+  await tapSaved('retry');
+  expect(p.retry).toHaveBeenCalledTimes(1);
+});
+
+test('a phone without space for a newer copy says so, with a way to try again', async () => {
+  const p = props();
+  const view = await render(<Saved {...p} />);
+  expect(saved().full).toBe(false);
+  await view.rerender(<Saved {...p} full />);
+  expect(saved().full).toBe(true);
   await tapSaved('retry');
   expect(p.retry).toHaveBeenCalledTimes(1);
 });
@@ -112,6 +124,28 @@ test.each(['ios', 'android'])('download management preserves the %s message and 
     expect(buttons).toHaveLength(os === 'ios' ? 4 : 3);
   } finally {
     alert.mockRestore();
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
+  }
+});
+
+test.each([['ios', 'full'], ['android', 'full'], ['ios', 'storage']] as const)('a copy that cannot be stored says why (%s, %s)', async (os, kind) => {
+  const original = Platform.OS;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
+    const scope = { base, account: 'test', vault: data.vault.id }, server = mockServer();
+    const reason = new ReaderError(kind), denied = jest.fn(), doubt = jest.fn();
+    jest.spyOn(downloads, 'saveCopy').mockRejectedValue(reason);
+    const { result } = await renderHook(() => useCopies({ access: { scope, data, client: server.client, offline: false }, items: [], allowed: true,
+      controller: new AbortController(), checking: false, changed: jest.fn(), denied, doubt, expired: jest.fn() }));
+    await act(async () => { result.current.save(entry); });
+    expect(alert.mock.calls).toEqual([kind === 'full' ?
+      ['Not enough storage', `Free up some space on this ${os === 'ios' ? 'iPhone' : 'phone'}, then try again.`] :
+      ['Couldn’t update download', reason.message]]);
+    expect(denied).not.toHaveBeenCalled();
+    expect(doubt).not.toHaveBeenCalled();
+  } finally {
+    jest.restoreAllMocks();
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
   }
 });

@@ -20,7 +20,9 @@ class ReaderIOModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ReaderIO")
     Constant("longNoteAssets") { true }
-    AsyncFunction("offline") { input: String -> OfflineStore.run(ctx, input) }
+    AsyncFunction("offline") { input: String -> storing { OfflineStore.run(ctx, input) } }
+    AsyncFunction("readOwed") { -> OfflineOwed.read(ctx) }
+    AsyncFunction("writeOwed") { text: String -> storing { OfflineOwed.write(ctx, text) } }
     Function("prepareDownload") { input: String -> downloads.prepare(JSONObject(input)) }
     AsyncFunction("download") Coroutine { id: String -> downloads.fetch(ctx, id) }
     OnDestroy { downloads.cancelAll() }
