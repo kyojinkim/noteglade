@@ -307,10 +307,21 @@ private struct Fixture {
     let large = try Fixture(directory: volume, media: media).blob(Data(count: 20 << 20), id: "large")
     // The space that is left, in MB: none, less than the reserve, and enough for the reserve but not for the copies.
     let cases = [0, 1, 5, 7, 12, 18].map { (Fixture(directory: volume.appendingPathComponent("library\($0)"), media: media), $0) }
+    let photo: Fields = ["kind": "file", "id": "photo", "path": "Photo.png", "name": "Photo.png"]
+    let saved = Data(repeating: 0xC8, count: 700_001)
+    let map = add(try cases[0].0.blob(saved, id: "map"), ["path": photo["path"]!])
     for (local, space) in cases {
       try local.put(note, "kept")
+      try local.put(photo, NSNull(), [map])
       try Data(count: space << 20).write(to: volume.appendingPathComponent("space\(space)"))
     }
+    // A file that is only in memory can be saved from there.
+    let kept = UUID().uuidString, first = cases[0].0
+    try OfflineMemory.keep(kept, saved)
+    try first.request("remove", ["entry": photo])
+    try first.put(photo, NSNull(), [add(map, ["handle": kept])])
+    OfflineMemory.discard(kept)
+    try check(first.open(photo, map) == saved)
     let sizes = stride(from: 0, through: 256, by: 8)
     for size in sizes {
       let directory = volume.appendingPathComponent("new\(size)")
@@ -347,8 +358,22 @@ private struct Fixture {
       try fails(.full) { try local.put(second, String(repeating: "a", count: 10 << 20)) }
       // A file grows the library far beyond the reserve before the disk is full.
       try fails(.full) { try local.put(second, "text", [large]) }
-      try check(local.records().count == 1)
+      try check(local.records().count == 2)
       try check((local.request("read", ["entry": note]) as? Fields)?["content"] as? String == "kept")
+      // A saved file opens without space for a copy, whether its folder is there or not.
+      fill()
+      for name in ["media", "no-media"] {
+        if name == "media" { try? FileManager.default.createDirectory(at: volume.appendingPathComponent(name), withIntermediateDirectories: true) }
+        let shown = Fixture(directory: local.directory, media: volume.appendingPathComponent(name))
+        let opened = try shown.request("open", ["entry": photo, "path": map["path"]!]) as! [String: String]
+        let verified = try shown.request("openVerified", map.filter { $0.key != "handle" }) as! String
+        for handle in [opened["handle"]!, verified] {
+          try check(OfflineMemory.data(handle) == saved)
+          OfflineMemory.discard(handle)
+          try check(OfflineMemory.data(handle) == nil)
+        }
+        try check(((try? FileManager.default.contentsOfDirectory(atPath: shown.media.path)) ?? []).isEmpty)
+      }
       // What the server refuses can be kept all the same, as often as needed, also while the library cannot take it.
       let owed = OfflineOwed(directory: local.directory)
       try check(owed.read().isEmpty)

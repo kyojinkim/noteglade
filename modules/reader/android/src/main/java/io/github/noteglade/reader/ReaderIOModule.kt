@@ -27,8 +27,8 @@ class ReaderIOModule : Module() {
     AsyncFunction("download") Coroutine { id: String -> downloads.fetch(ctx, id) }
     OnDestroy { downloads.cancelAll() }
     Function("cancel") { id: String -> downloads.cancel(id) }
-    AsyncFunction("clear") { downloads.cancelAll(); MediaFiles.dir(ctx).listFiles()?.forEach { it.delete() }; Unit }
-    AsyncFunction("discard") { id: String -> MediaFiles.file(ctx, id).delete(); Unit }
+    AsyncFunction("clear") { downloads.cancelAll(); MediaFiles.clear(ctx) }
+    AsyncFunction("discard") { id: String -> MediaFiles.discard(ctx, id) }
     AsyncFunction("readAsset") { id: String -> MediaFiles.read(ctx, id) }
     AsyncFunction("thumbnail") { id: String -> thumbnail(ctx, id) }
     View(ReaderSymbolView::class) {

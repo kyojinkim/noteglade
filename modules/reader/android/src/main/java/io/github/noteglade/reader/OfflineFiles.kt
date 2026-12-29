@@ -36,12 +36,20 @@ internal fun File.digest(): String {
 }
 
 internal object MediaFiles {
+  // On a full disk a handle stands for the saved file itself instead of a copy. That file must never be deleted here.
+  private val saved = java.util.concurrent.ConcurrentHashMap<String, File>()
   fun dir(context: Context) = File(context.cacheDir, "reader").apply { mkdirs() }
   fun file(context: Context, id: String): File {
     if (UUID.fromString(id).toString() != id) failure("MISSING")
-    return File(dir(context), id)
+    return saved[id] ?: File(dir(context), id)
   }
   fun create(context: Context) = file(context, UUID.randomUUID().toString())
+  fun keep(id: String, file: File) { saved[id] = file }
+  fun discard(context: Context, id: String) { if (saved.remove(id) == null) file(context, id).delete() }
+  fun clear(context: Context) {
+    saved.clear()
+    dir(context).listFiles()?.forEach { it.delete() }
+  }
   fun read(context: Context, id: String): String {
     val f = file(context, id)
     if (f.length() > 8388608) failure("LIMIT")
@@ -117,9 +125,10 @@ internal class OfflineFiles(private val context: Context, private val dir: File)
     if (!file.exists()) failure("MISSING")
     if (file.length() != asset.getLong("size") || file.digest() != hash) failure("INTEGRITY")
     val temp = MediaFiles.create(context)
-    try { file.copyTo(temp) } catch (error: Exception) {
+    // The saved file was just read whole, so what fails is the copy.
+    try { file.copyTo(temp) } catch (_: java.io.IOException) {
       temp.delete()
-      throw error
+      MediaFiles.keep(temp.name, file)
     }
     return temp.name
   }

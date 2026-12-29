@@ -68,6 +68,13 @@ struct OfflineLibrary {
           AND scope=(SELECT scope FROM vaults WHERE base=? AND account=? AND vault=?)
         """, [now, entry.kind, entry.id] + account + [vault])
     }
+    if command.op == "openVerified", let blob = command.blob, let path = command.path, let vault = command.vault {
+      try? db.execute("""
+        UPDATE items SET lastUse=? WHERE scope=(SELECT scope FROM vaults WHERE base=? AND account=? AND vault=?) AND EXISTS
+          (SELECT 1 FROM links l WHERE l.scope=items.scope AND l.kind=items.kind AND l.item=items.item
+            AND l.blob=? AND l.path=?)
+        """, [now] + account + [vault, blob, path])
+    }
     return result
   }
 

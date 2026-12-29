@@ -83,6 +83,36 @@ struct LibraryCommand: Decodable {
   var approval: DashboardApproval?
 }
 
+// A saved file is copied out of the library to be shown. On a full disk that copy stays in memory instead, under the
+// same kind of handle, until the app lets it go.
+enum OfflineMemory {
+  static let limit = 256 << 20
+  private static let lock = NSLock()
+  private static var copies: [String: Data] = [:]
+
+  static func keep(_ handle: String, _ data: Data) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    guard copies.values.reduce(data.count, { $0 + $1.count }) <= limit else { throw OfflineFailure.full }
+    copies[handle] = data
+  }
+  static func data(_ handle: String) -> Data? {
+    lock.lock()
+    defer { lock.unlock() }
+    return copies[handle]
+  }
+  static func discard(_ handle: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    copies[handle] = nil
+  }
+  static func clear() {
+    lock.lock()
+    defer { lock.unlock() }
+    copies = [:]
+  }
+}
+
 func encodeJSON<T: Encodable>(_ item: T) throws -> String {
   String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
 }

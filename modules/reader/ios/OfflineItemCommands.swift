@@ -80,18 +80,23 @@ extension OfflineLibrary {
   func export(_ asset: (Int, String, Int)) throws -> String {
     let handle = UUID().uuidString
     let file = media.appendingPathComponent(handle)
-    try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
-    #if os(iOS)
-    try Data().write(to: file, options: [.withoutOverwriting, .completeFileProtection])
-    #else
-    try Data().write(to: file, options: .withoutOverwriting)
-    #endif
     do {
-      try db.transfer(rowID: asset.0, file: file, digest: asset.1, size: asset.2, writing: false)
-      return handle
+      try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
+      #if os(iOS)
+      try Data().write(to: file, options: [.withoutOverwriting, .completeFileProtection])
+      #else
+      try Data().write(to: file, options: .withoutOverwriting)
+      #endif
+      let copy = try FileHandle(forWritingTo: file)
+      defer { try? copy.close() }
+      try db.transfer(rowID: asset.0, digest: asset.1, size: asset.2, take: { try copy.write(contentsOf: $0) })
     } catch {
       try? FileManager.default.removeItem(at: file)
-      throw error
+      guard outOfSpace(error) else { throw error }
+      var copy = Data(capacity: asset.2)
+      try db.transfer(rowID: asset.0, digest: asset.1, size: asset.2, take: { copy.append($0) })
+      try OfflineMemory.keep(handle, copy)
     }
+    return handle
   }
 }

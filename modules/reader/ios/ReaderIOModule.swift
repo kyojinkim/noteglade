@@ -68,7 +68,7 @@ public class ReaderIOModule: Module {
     }
     AsyncFunction("cancel") { (id: String) in self.remove(id)?.cancel() }
     AsyncFunction("discard") { (handle: String) in
-      if let url = MediaFiles.location(handle) { try? FileManager.default.removeItem(at: url) }
+      MediaFiles.discard(handle)
     }.runOnQueue(storageQueue)
     AsyncFunction("clear") { try MediaFiles.clear() }.runOnQueue(storageQueue)
     AsyncFunction("offline") { (request: String, promise: Promise) in
@@ -99,17 +99,16 @@ public class ReaderIOModule: Module {
       }
     }.runOnQueue(storageQueue)
     AsyncFunction("readAsset") { (handle: String, promise: Promise) in
-      guard let url = MediaFiles.location(handle) else {
+      guard MediaFiles.location(handle) != nil else {
         promise.reject("MISSING", "File unavailable")
         return
       }
       do {
-        let properties = try url.resourceValues(forKeys: [.fileSizeKey])
-        guard let size = properties.fileSize, size > 0, size <= 8 * 1024 * 1024 else {
+        guard let size = MediaFiles.size(handle), size > 0, size <= 8 * 1024 * 1024 else {
           promise.reject("LIMIT", "File too large")
           return
         }
-        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        let bytes = try MediaFiles.bytes(handle)
         guard bytes.count == size else {
           promise.reject("INTEGRITY", "File verification failed")
           return

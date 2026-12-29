@@ -196,6 +196,29 @@ class OfflineStoreTest {
   }
 
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `a saved file opens when there is no space for a copy`() {
+    val note = entry("n1", "Plan.md")
+    val bytes = picture()
+    val image = asset("a.png", bytes)
+    put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
+    fun open() = JSONObject(call("open") { put("entry", note).put("path", "a.png") }).getString("handle")
+    // Something else in the place of the folder stands in for a full disk.
+    val copies = File(context.cacheDir, "reader").apply { deleteRecursively(); writeText("") }
+    val first = open()
+    val second = open()
+    assertTrue(MediaFiles.file(context, first).readBytes().contentEquals(bytes))
+    assertTrue(opens(MediaFiles.file(context, first), "image"))
+    copies.delete()
+    // Only the handle goes. The saved file stays.
+    MediaFiles.discard(context, first)
+    assertFalse(MediaFiles.file(context, first).exists())
+    put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", second)))
+    MediaFiles.clear(context)
+    assertFalse(MediaFiles.file(context, second).exists())
+    assertTrue(MediaFiles.file(context, open()).readBytes().contentEquals(bytes))
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun `a kept file that cannot be shown is not used again`() {
     val good = picture()
     for ((name, bytes) in mapOf("good.png" to good, "bad.png" to good.copyOf(good.size / 2))) {

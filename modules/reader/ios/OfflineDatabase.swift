@@ -243,22 +243,21 @@ final class OfflineDatabase {
 
   // Stream large media through SQLite's incremental BLOB API. Record changes are rolled
   // back if a transfer is interrupted, the input length differs or either digest fails.
-  func transfer(rowID: Int, file: URL, digest: String, size: Int, writing: Bool) throws {
+  // Gives the bytes of a saved file to `take`, or stores the ones that `next` gives.
+  func transfer(rowID: Int, digest: String, size: Int, take: ((Data) throws -> Void)? = nil, next: ((Int) throws -> Data?)? = nil) throws {
     var pointer: OpaquePointer?
-    guard sqlite3_blob_open(db, "main", "assets", "data", Int64(rowID), writing ? 1 : 0, &pointer) == SQLITE_OK,
+    guard sqlite3_blob_open(db, "main", "assets", "data", Int64(rowID), next == nil ? 0 : 1, &pointer) == SQLITE_OK,
           let blob = pointer else { throw failure }
     defer { sqlite3_blob_close(blob) }
     guard size > 0, sqlite3_blob_bytes(blob) == size else { throw OfflineFailure.integrity }
-    let handle = try writing ? FileHandle(forReadingFrom: file) : FileHandle(forWritingTo: file)
-    defer { try? handle.close() }
     var digestState = SHA256()
     var offset = 0
     while offset < size {
       let length = min(256 * 1024, size - offset)
       let bytes: Data
       let status: Int32
-      if writing {
-        guard let chunk = try handle.read(upToCount: length), chunk.count == length else {
+      if let next {
+        guard let chunk = try next(length), chunk.count == length else {
           throw OfflineFailure.integrity
         }
         bytes = chunk
@@ -269,11 +268,11 @@ final class OfflineDatabase {
         bytes = chunk
       }
       guard status == SQLITE_OK else { throw failure }
-      if !writing { try handle.write(contentsOf: bytes) }
+      try take?(bytes)
       digestState.update(data: bytes)
       offset += length
     }
-    if writing, let rest = try handle.read(upToCount: 1), !rest.isEmpty { throw OfflineFailure.integrity }
+    if let rest = try next?(1), !rest.isEmpty { throw OfflineFailure.integrity }
     guard digestState.finalize().map({ String(format: "%02x", $0) }).joined() == digest else {
       throw OfflineFailure.integrity
     }

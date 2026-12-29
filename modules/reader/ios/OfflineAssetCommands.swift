@@ -24,11 +24,6 @@ extension OfflineLibrary {
           AND (a.kind=? OR (?='asset' AND a.kind='image' AND a.size<=8388608)) LIMIT 1
         """, [scope, blob, digest, path, kind, kind], result: { ($0.number(0), $0.text(1), $0.number(2)) }).first
       else { throw OfflineFailure.missing }
-      try db.execute("""
-        UPDATE items SET lastUse=? WHERE scope=? AND EXISTS
-          (SELECT 1 FROM links l WHERE l.scope=items.scope AND l.kind=items.kind AND l.item=items.item
-            AND l.blob=? AND l.path=?)
-        """, [now, scope, blob, path])
       return try encodeJSON(export(asset))
     default: throw OfflineFailure.storage
     }

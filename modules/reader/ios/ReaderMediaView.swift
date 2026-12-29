@@ -29,8 +29,8 @@ final class ReaderMediaView: ExpoView, UIScrollViewDelegate, PDFViewDelegate {
     lastPage = 0
     lastZoom = 0
     metadata = ""
-    guard let url = MediaFiles.location(handle) else { return }
-    if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+    guard MediaFiles.location(handle) != nil else { return }
+    if let source = MediaFiles.source(handle),
        CGImageSourceGetType(source) as String? != "com.adobe.pdf",
        let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
          kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -57,7 +57,7 @@ final class ReaderMediaView: ExpoView, UIScrollViewDelegate, PDFViewDelegate {
     } else {
       let pdf = PDFView()
       pdf.delegate = self
-      pdf.document = PDFDocument(url: url)
+      pdf.document = MediaFiles.document(handle)
       pdf.displayMode = .singlePageContinuous
       pdf.autoScales = true
       media = pdf
@@ -65,7 +65,7 @@ final class ReaderMediaView: ExpoView, UIScrollViewDelegate, PDFViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(pdfChanged(_:)), name: name, object: pdf)
       }
     }
-    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+    if let size = MediaFiles.size(handle) {
       if !metadata.isEmpty { metadata += " · " }
       metadata += ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
     }

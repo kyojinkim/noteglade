@@ -93,8 +93,16 @@ extension OfflineLibrary {
         kind=excluded.kind,data=excluded.data
       """, key + [asset.digest, asset.size, asset.kind, asset.size])
     let rowID = try db.integer("SELECT rowid FROM assets WHERE scope=? AND blob=?", key)
-    try db.transfer(rowID: rowID, file: media.appendingPathComponent(handle), digest: asset.digest,
-                    size: asset.size, writing: true)
+    if var copy = OfflineMemory.data(handle) {
+      try db.transfer(rowID: rowID, digest: asset.digest, size: asset.size, next: { count in
+        defer { copy = copy.dropFirst(count) }
+        return Data(copy.prefix(count))
+      })
+      return
+    }
+    let file = try FileHandle(forReadingFrom: media.appendingPathComponent(handle))
+    defer { try? file.close() }
+    try db.transfer(rowID: rowID, digest: asset.digest, size: asset.size, next: { try file.read(upToCount: $0) })
   }
 
   func pruneCache() throws {
