@@ -1,5 +1,16 @@
 import SwiftUI
 
+// The colors of a comment in Baalda, for light and dark.
+private enum CommentColor {
+  static let paper = tone(UIColor(red: 1, green: 0.945, blue: 0.78, alpha: 1), UIColor(red: 0.941, green: 0.706, blue: 0.161, alpha: 0.18))
+  static let text = tone(UIColor(red: 0.353, green: 0.278, blue: 0.047, alpha: 1), UIColor(red: 0.953, green: 0.863, blue: 0.612, alpha: 1))
+  static let author = tone(UIColor(red: 0.541, green: 0.353, blue: 0, alpha: 1), UIColor(red: 0.949, green: 0.769, blue: 0.361, alpha: 1))
+
+  private static func tone(_ light: UIColor, _ dark: UIColor) -> Color {
+    Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+  }
+}
+
 struct NoteBody: SwiftUI.View {
   let blocks: [NoteBlock]
   let page: NotePage
@@ -174,11 +185,15 @@ struct NoteBody: SwiftUI.View {
     for run in runs {
       var part = AttributedString(run.text)
       var font = Font.system(size: run.code == true ? size * 0.88 : size,
-                             weight: run.bold == true ? .bold : weight,
+                             weight: run.bold == true ? .bold : run.comment == true ? .regular : weight,
                              design: run.code == true ? .monospaced : .default)
       if run.italic == true { font = font.italic() }
       part.font = font
       if run.code == true { part.backgroundColor = Color(uiColor: .tertiarySystemFill) }
+      if run.comment == true {
+        part.backgroundColor = CommentColor.paper
+        part.foregroundColor = run.bold == true ? CommentColor.author : CommentColor.text
+      }
       if run.strike == true { part.strikethroughStyle = .single }
       // A link to a note that is not in this vault.
       if run.missing == true { part.foregroundColor = .secondary }

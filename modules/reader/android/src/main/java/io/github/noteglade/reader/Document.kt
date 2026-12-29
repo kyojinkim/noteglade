@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -137,6 +138,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   if (kind == "link" && !block.optBoolean("quote")) { LinkRow(block,page,send); return }
   val gray = MaterialTheme.colorScheme.onSurfaceVariant
   val away = offline(page)
+  val note = commentColors()
   val closed = mutableListOf<String>()
   val text = buildAnnotatedString {
     fun part(run: JSONObject, link: Int) {
@@ -171,8 +173,12 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
     val runs = block.optJSONArray("runs")
     if (runs != null) for (j in 0 until runs.length()) {
       val run = runs.getJSONObject(j)
+      val bold = run.optBoolean("bold")
+      val comment = run.optBoolean("comment")
       withStyle(SpanStyle(
-        fontWeight = if (run.optBoolean("bold")) FontWeight.Bold else null,
+        color = if (!comment) Color.Unspecified else if (bold) note.author else note.text,
+        background = if (comment) note.paper else Color.Unspecified,
+        fontWeight = if (bold) FontWeight.Bold else if (comment) FontWeight.Normal else null,
         fontStyle = if (run.optBoolean("italic")) FontStyle.Italic else null,
         fontFamily = if (run.optBoolean("code")) FontFamily.Monospace else null,
         textDecoration = if (run.optBoolean("strike")) TextDecoration.LineThrough else null

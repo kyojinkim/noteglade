@@ -2,8 +2,9 @@ import MarkdownIt from 'markdown-it';
 import { mediaKind, relativePath } from '../reader/files';
 import { parent, vaultPath, type Entry } from '../server/catalog';
 import type { StoredAsset } from '../storage/library';
+import { commentRules } from './comments';
 
-export const parser = new MarkdownIt({ html: false, linkify: false, maxNesting: 24 });
+export const parser = new MarkdownIt({ html: false, linkify: false, maxNesting: 24 }).use(commentRules);
 type Token = ReturnType<typeof parser.parse>[number];
 
 // [[Note]], [[Note|shown text]] and [[Note#Heading]]. This follows the Markdown
