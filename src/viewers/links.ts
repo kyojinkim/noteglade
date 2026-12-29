@@ -4,7 +4,16 @@ import { parent, vaultPath, type Entry } from '../server/catalog';
 import type { StoredAsset } from '../storage/library';
 import { commentRules } from './comments';
 
-export const parser = new MarkdownIt({ html: false, linkify: false, maxNesting: 24 }).use(commentRules);
+export const parser = new MarkdownIt({ html: false, linkify: false, maxNesting: 48 }).use(commentRules);
+// The parser drops the text of a list or quote below that depth without a word. This lets the caller show the original.
+const tokenize = parser.block.tokenize.bind(parser.block);
+parser.block.tokenize = (state, start, end) => {
+  if (state.level >= parser.options.maxNesting!) {
+    const line = state.skipEmptyLines(start);
+    if (line < end && state.sCount[line]! >= state.blkIndent) throw new Error('This note is nested too deeply.');
+  }
+  tokenize(state, start, end);
+};
 type Token = ReturnType<typeof parser.parse>[number];
 
 // [[Note]], [[Note|shown text]] and [[Note#Heading]]. This follows the Markdown

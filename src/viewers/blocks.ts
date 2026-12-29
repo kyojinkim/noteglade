@@ -1,6 +1,7 @@
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
 import { signature, withoutComments } from './comments';
+import { cut } from './cut';
 import { embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
@@ -29,6 +30,9 @@ export function splitProperties(content: string) {
   return { properties: properties.replace(/\r/g, '').trim(), body: content.slice(block.length) };
 }
 
+// Deeper lists have no room on a phone.
+const DEEPEST = 12;
+
 // A longer note is shown as it is written.
 const LARGEST = 512 * 1024;
 
@@ -37,8 +41,9 @@ export function preview(content: string) {
   const { body } = splitProperties(content);
   const start = body.slice(0, 4000);
   // Where a comment ends, only the whole text says. A note that is too large shows its comments as they are written.
-  const text = start.includes('%%') && content.length <= LARGEST ? withoutComments(parser, body) : start;
-  return text.slice(0, 800).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
+  let text = start;
+  if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body); } catch { /* It is too deep. */ }
+  const words = text.slice(0, cut(text, 0, 800)).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
     // Links and images of Markdown first, so ![[1]](image.png) is not read as ![[1]].
     .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')
     // Again, for an image inside a link.
@@ -47,9 +52,9 @@ export function preview(content: string) {
     // The number after | is a width, so the name of the file is the text.
     .replace(/!\[\[([^\]|\n]+)\|\s*\d+(?:x\d+)?\s*\]\]/g, '$1')
     .replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]+)\]\]/g, '$1')
-    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240)
-    // Half an emoji at the end is not valid text, and the whole list would not be shown.
-    .replace(/[\uD800-\uDBFF]$/, '');
+    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim();
+  // Half an emoji at the end is not valid text, and the whole list would not be shown.
+  return words.slice(0, cut(words, 0, 240));
 }
 
 // One very long Text is slow to lay out and can exceed the largest texture.
@@ -57,14 +62,16 @@ function chunks(content: string, lines?: number[]) {
   const parts: string[] = [];
   let part: string | undefined;
   for (const [lineNumber, line] of content.split(/\r?\n/).entries()) {
-    for (let at = 0, next; at === 0 || at < line.length; at = next) {
+    let at = 0;
+    do {
       // Half an emoji is not valid text, and the native view would show nothing.
-      next = at + (/[\uD800-\uDBFF]/.test(line.charAt(at + 1999)) ? 1999 : 2000);
+      const next = cut(line, at, 2000);
       if (part !== undefined && part.length > 2000) { parts.push(part); part = undefined; }
       if (part === undefined) lines?.push(lineNumber);
       const piece = line.slice(at, next);
       part = part === undefined ? piece : part + (at ? '' : '\n') + piece;
-    }
+      at = next;
+    } while (at < line.length);
   }
   if (part) parts.push(part);
   return parts;
@@ -153,6 +160,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   let wiki: Map<string, Target> | undefined;
   const links: Target[] = [], images: Target[] = [];
   const lists: (number | null)[] = [];
+  const depth = () => Math.min(lists.length, DEEPEST) || undefined;
   let heading: number | undefined, quote = 0, marker: string | undefined, checked: boolean | undefined;
   // True until a list item gets its first content. Only that content can make the item a task.
   let fresh = false;
@@ -192,7 +200,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   }
   function add(runs: Run[]) {
     if (!runs.length && !marker) return;
-    put({ kind: 'text', runs, heading, depth: lists.length || undefined, marker, checked });
+    put({ kind: 'text', runs, heading, depth: depth(), marker, checked });
     marker = checked = undefined;
   }
   // An image, table, rule or inner list does not sit beside a number, so the number or box of its list item goes on a line before it.
@@ -223,7 +231,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'code_block':
       case 'fence':
         // Code is drawn beside the number of its list item, like text.
-        put({ kind: 'code', text: token.content.trimEnd(), depth: lists.length || undefined, marker });
+        put({ kind: 'code', text: token.content.trimEnd(), depth: depth(), marker });
         marker = undefined;
         fresh = false;
         break;
@@ -236,7 +244,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         for (const [index, part] of chunks(text, starts).entries()) {
           line = first + starts[index]!;
           const name = index ? '' : signature(part), runs: Run[] = name ? [{ text: name, bold: true, comment: true }] : [];
-          put({ kind: 'text', runs: [...runs, { text: part.slice(name.length), comment: true }], depth: lists.length || undefined });
+          put({ kind: 'text', runs: [...runs, { text: part.slice(name.length), comment: true }], depth: depth() });
         }
         break;
       }
@@ -261,7 +269,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           const { target } = follow(first);
           if (target) {
             put({ kind: 'link', text: middle.content, target: reference(links, target),
-              pdf: mediaKind(target.path) === 'pdf', marker, depth: lists.length || undefined });
+              pdf: mediaKind(target.path) === 'pdf', marker, depth: depth() });
             marker = undefined;
             break;
           }
