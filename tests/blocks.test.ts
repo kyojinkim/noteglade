@@ -1,4 +1,6 @@
 import { compile, preview, source } from '../src/viewers/blocks';
+import { parser } from '../src/viewers/links';
+import type { Entry } from '../src/server/catalog';
 
 describe('deep lists and quotes', () => {
   const list = (depth: number) => Array.from({ length: depth }, (_, i) => '  '.repeat(i) + '- Level ' + (i + 1) + '.').join('\n');
@@ -39,4 +41,29 @@ test.each(['👨‍👩‍👧', '🇰🇷', '👍🏽', '1️⃣', '🏴󠁧�
 test('a character that never ends is cut all the same', () => {
   const text = 'e' + '\u0301'.repeat(9000) + '\n\n' + '🇰🇷'.repeat(3000);
   expect(source(text).blocks.map(block => block.text!).join('')).toBe(text);
+});
+
+describe('brackets', () => {
+  const map: Entry = { kind: 'note', id: 'map', path: 'Map.md', name: 'Map.md' };
+  const shown = (note: string) => compile(note, 'Note.md', [map]).blocks[0]!.runs!.map(run => [run.text, run.link !== undefined]);
+
+  test('a [[link]] can be as long as in Baalda', () => {
+    const long = 'x'.repeat(995);
+    expect(shown(`[[Map|${long}y]]`)).toEqual([[long + 'y', true]]);
+    expect(shown(`[[Map|${long}yz]]`)).toEqual([[`[[Map|${long}yz]]`, false]]);
+  });
+
+  test('a [ without an end is text, and links before it stay links', () => {
+    expect(shown('[[Map]] [[a ![b [c')).toEqual([['Map', true], [' [[a ![b [c', false]]);
+    expect(shown('[[a\n[[Map]] [[b')).toEqual([['[[a', false], ['\n', false], ['Map', true], [' [[b', false]]);
+  });
+
+  test('many of them do not slow the note down', () => {
+    const label = jest.spyOn(parser.helpers, 'parseLinkLabel');
+    const many = '['.repeat(100_000) + '!['.repeat(100_000);
+    expect(preview(`a %%${many}%% b`)).toBe('a b');
+    expect(compile(many, 'Note.md', []).blocks.map(block => block.runs!.map(run => run.text).join('')).join('')).toBe(many);
+    expect(label).not.toHaveBeenCalled();
+    label.mockRestore();
+  });
 });

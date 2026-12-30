@@ -16,16 +16,43 @@ parser.block.tokenize = (state, start, end) => {
 };
 type Token = ReturnType<typeof parser.parse>[number];
 
+type Inline = Parameters<Parameters<typeof parser.inline.ruler.push>[1]>[0];
+
+// The first ] or line end from here. It remembers the last answer, which is the same for every place before it, so
+// text full of [ is read once and not once for each one.
+const ends = new WeakMap<Inline, { from: number; end: number }>();
+function labelEnd(state: Inline, from: number) {
+  const last = ends.get(state);
+  if (last && from >= last.from && from <= last.end) return last.end;
+  let end = from;
+  while (end < state.src.length && state.src[end] !== ']' && state.src[end] !== '\n') end++;
+  ends.set(state, { from, end });
+  return end;
+}
+
+// A [ without any ] after it cannot start a link or an image. The parser would look for the ] again at each one.
+const closings = new WeakMap<Inline, number>();
+parser.inline.ruler.before('link', 'unclosed', (state, silent) => {
+  if (state.src[state.pos] !== '[' && !state.src.startsWith('![', state.pos)) return false;
+  if (!closings.has(state)) closings.set(state, state.src.lastIndexOf(']'));
+  if (closings.get(state)! > state.pos) return false;
+  const text = state.src[state.pos] === '[' ? '[' : '![';
+  if (!silent) state.pending += text;
+  state.pos += text.length;
+  return true;
+});
+
 // [[Note]], [[Note|shown text]] and [[Note#Heading]]. This follows the Markdown
 // link rule, so [[1]](note.md) stays an ordinary link.
-type Inline = Parameters<Parameters<typeof parser.inline.ruler.push>[1]>[0];
 function wiki(state: Inline, silent: boolean, open: string) {
   // A link cannot hold another link, but it can hold an image.
   if ((state.linkLevel && open === '[[') || !state.src.startsWith(open, state.pos)) return false;
   const from = state.pos + open.length;
-  // A name is short. Without this limit, text full of [[ is read to its end once for each one.
-  const inner = /^([^\]\n]+)\]\]/.exec(state.src.slice(from, Math.min(state.posMax, from + 514)))?.[1];
-  if (!inner?.trim()) return false;
+  const end = labelEnd(state, from);
+  // Baalda has the same limit.
+  if (end - from > 1000 || end + 2 > state.posMax || !state.src.startsWith(']]', end)) return false;
+  const inner = state.src.slice(from, end);
+  if (!inner.trim()) return false;
   if (!silent) {
     const alias = inner.indexOf('|');
     // After ![[image.png|300]] the text is a width, not a caption and not the text of a link.
@@ -36,7 +63,7 @@ function wiki(state: Inline, silent: boolean, open: string) {
     state.push('text', '', 0).content = shown || inner;
     state.push('link_close', 'a', -1);
   }
-  state.pos = from + inner.length + 2;
+  state.pos = end + 2;
   return true;
 }
 parser.inline.ruler.after('link', 'wiki_link', (state, silent) => wiki(state, silent, '[['));
