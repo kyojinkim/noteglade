@@ -94,14 +94,15 @@ internal object OfflineOwed {
   }
 }
 
-// Space for a removal on a full disk, because the new list of copies is written before anything is deleted.
+// Space for a removal on a full disk, because the new list of copies is written before anything is deleted. Each account
+// has its own next to its list, so the removal of one never uses up what another one needs.
 internal object OfflineRoom {
   private const val SIZE = 4L shl 20
-  fun file(context: Context) = File(context.noBackupFilesDir, "notes/room")
+  fun file(dir: File) = File(dir, "room")
   // Enough for the list as it is, and for some more documents. Takes what is missing, and on a full disk as much of it as
   // there is. A small copy hardly brings space back, so every part that is left here counts for the next removal.
-  fun prepare(context: Context, list: Long) {
-    val file = file(context)
+  fun prepare(dir: File, list: Long) {
+    val file = file(dir)
     if (file.length() >= maxOf(SIZE, list + (1 shl 20))) return
     val size = maxOf(SIZE, list * 2)
     java.io.FileOutputStream(file, true).use { out ->
@@ -117,10 +118,15 @@ internal object OfflineRoom {
       out.fd.sync()
     }
   }
+  // Gives back what was taken for a copy that could not be saved.
+  fun shrink(dir: File, size: Long) {
+    val file = file(dir)
+    if (file.length() > size) java.io.RandomAccessFile(file, "rw").use { it.setLength(size) }
+  }
   // Runs the work again without that file, if the work finds no space.
-  fun using(context: Context, work: () -> Unit) {
+  fun using(dir: File, work: () -> Unit) {
     try { return work() } catch (error: java.io.IOException) {
-      if (!outOfSpace(error) || !file(context).delete()) throw error
+      if (!outOfSpace(error) || !file(dir).delete()) throw error
     }
     // The system can take a moment to give the space back.
     repeat(50) {

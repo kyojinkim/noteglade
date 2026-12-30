@@ -80,6 +80,7 @@ internal object OfflineStore {
     val entry = c.optJSONObject("entry")
     val key = entry?.key().orEmpty()
     val previous = items.optJSONObject(key)
+    val room = OfflineRoom.file(dir).length()
     // Version 0.0.1 also kept files that cannot be shown.
     fun damaged(asset: JSONObject, kind: String): Boolean {
       val file = files.blob(asset.getString("digest"))
@@ -240,17 +241,20 @@ internal object OfflineStore {
       if (op == "put" || op == "unpin") pruneCache(vaults)
       val list = vaults.toString().toByteArray()
       // Without space for its removal, no copy is saved either.
-      if (op == "put") OfflineRoom.prepare(context, list.size.toLong())
-      if (op == "remember") runCatching { OfflineRoom.prepare(context, list.size.toLong()) }
+      if (op == "put") OfflineRoom.prepare(dir, list.size.toLong())
+      if (op == "remember") runCatching { OfflineRoom.prepare(dir, list.size.toLong()) }
       val write = { files.replace(manifest) { it.write(list) } }
-      if (op in removals) OfflineRoom.using(context, write) else write()
+      if (op in removals) OfflineRoom.using(dir, write) else write()
     } catch (error: Exception) {
       // A write that fails leaves every copy as it was. What it stored before belongs to none of them.
-      if (op == "put") runCatching { sweep(stored(manifest)) }
+      if (op == "put") {
+        runCatching { sweep(stored(manifest)) }
+        runCatching { OfflineRoom.shrink(dir, room) }
+      }
       throw error
     }
     sweep(vaults)
-    if (op in removals) runCatching { OfflineRoom.prepare(context, manifest.length()) }
+    if (op in removals) runCatching { OfflineRoom.prepare(dir, manifest.length()) }
     return "null"
   }
 }

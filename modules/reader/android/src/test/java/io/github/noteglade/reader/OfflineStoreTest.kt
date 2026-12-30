@@ -273,21 +273,21 @@ class OfflineStoreTest {
   @Test fun `a removal on a full disk uses the space that is kept for it`() {
     val note = entry("n1", "Plan.md")
     put(note, "text")
-    val room = OfflineRoom.file(context)
+    val room = OfflineRoom.file(folder())
     assertTrue(room.length() > 1 shl 20)
     val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
     var runs = 0
-    OfflineRoom.using(context) {
+    OfflineRoom.using(folder()) {
       runs++
       if (room.exists() || runs < 4) throw full
     }
     assertEquals(4, runs)
     // Without that space the reason reaches the app. Any other failure says nothing about space.
-    assertEquals(full, runCatching { OfflineRoom.using(context) { throw full } }.exceptionOrNull())
+    assertEquals(full, runCatching { OfflineRoom.using(folder()) { throw full } }.exceptionOrNull())
     call("remove") { put("entry", note) }
     assertTrue(room.exists())
     val other = java.io.IOException("broken")
-    assertEquals(other, runCatching { OfflineRoom.using(context) { throw other } }.exceptionOrNull())
+    assertEquals(other, runCatching { OfflineRoom.using(folder()) { throw other } }.exceptionOrNull())
     assertTrue(room.exists())
   }
 
@@ -295,11 +295,39 @@ class OfflineStoreTest {
     // Also when one document makes the list much longer.
     for (id in 1..3) {
       put(entry("n$id", "Plan.md").put("title", "x".repeat(id * 2 shl 20)), "text")
-      assertTrue(OfflineRoom.file(context).length() > File(folder(), "index").length())
+      assertTrue(OfflineRoom.file(folder()).length() > File(folder(), "index").length())
     }
-    assertTrue(OfflineRoom.file(context).delete())
+    assertTrue(OfflineRoom.file(folder()).delete())
     call("remove") { put("entry", entry("n1", "Plan.md")) }
-    assertTrue(OfflineRoom.file(context).length() > File(folder(), "index").length())
+    assertTrue(OfflineRoom.file(folder()).length() > File(folder(), "index").length())
+  }
+
+  @Test fun `each account keeps its own space for a removal`() {
+    val note = entry("n1", "Plan.md")
+    put(note.put("title", "x".repeat(6 shl 20)), "text")
+    val size = OfflineRoom.file(folder()).length()
+    put(note.put("title", "short"), "text", account = "ben")
+    assertTrue(OfflineRoom.file(folder("ben")).delete())
+    call("remove", "ben") { put("entry", note) }
+    assertTrue(OfflineRoom.file(folder("ben")).exists())
+    assertEquals(size, OfflineRoom.file(folder()).length())
+    call("clearAccount", "ben")
+    assertFalse(folder("ben").exists())
+    assertEquals(size, OfflineRoom.file(folder()).length())
+  }
+
+  @Test fun `a copy that could not be saved keeps no space for its removal`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "text")
+    val size = OfflineRoom.file(folder()).length()
+    // The new list cannot be written, because a folder has its name.
+    File(folder(), "index.new/block").mkdirs()
+    val long = entry("n2", "Long.md").put("title", "x".repeat(6 shl 20))
+    assertTrue(runCatching { put(long, "text") }.isFailure)
+    assertEquals(size, OfflineRoom.file(folder()).length())
+    File(folder(), "index.new").deleteRecursively()
+    put(long, "text")
+    assertTrue(OfflineRoom.file(folder()).length() > size)
   }
 
   @Test fun `copies that cannot be listed are not taken for none`() {
