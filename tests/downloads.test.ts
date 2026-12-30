@@ -10,6 +10,7 @@ import {
   type SavedItem, type StoredAsset,
 } from '../src/storage/library';
 import { lastVaultHome } from '../src/storage/secrets';
+import type { Entry } from '../src/server/catalog';
 import { assetOf, documentAt, standsIn, targetOf } from '../src/viewers/links';
 import { base, content, linked, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 
@@ -304,6 +305,23 @@ test.each([['full', true], ['storage', false]] as const)('a check that cannot st
   jest.mocked(putItem).mockResolvedValue(undefined);
   await recheckSaved(all, [first, other], server.signal);
   expect(short()).toEqual([false, false]);
+});
+
+test.each([
+  ['is gone', [], []],
+  ['is refused', data.entries, [new ReaderError('denied')]],
+  ['is too large now', data.entries, [new ReaderError('limit')]],
+] as const)('space is no longer missing for a document that %s', async (_, entries, answers) => {
+  const check = async (entries: readonly Entry[], reply?: Reply | Error) => {
+    const server = mockServer();
+    jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+    jest.spyOn(server.client, 'page').mockImplementation(async () => { if (reply instanceof Error || !reply) throw reply; return reply; });
+    await recheckSaved({ ...access(server), data: { ...data, entries: [...entries] } }, [first], server.signal);
+    return lacksSpace(scope, first);
+  };
+  jest.mocked(putItem).mockRejectedValueOnce(new ReaderError('full'));
+  expect(await check(data.entries, response(page()))).toBe(true);
+  expect(await check(entries, ...answers)).toBe(false);
 });
 
 describe('a file that cannot be shown, on the server and in a copy from version 0.0.1', () => {

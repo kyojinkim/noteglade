@@ -3,7 +3,7 @@ import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
-import { active, check, closing, limited, problem, ReaderError, refusing, unstored, type Client } from '../server/client';
+import { active, check, closing, limited, problem, ReaderError, refusing, unstored, unusable, type Client } from '../server/client';
 import { answers, PATIENCE, type Session } from '../server/session';
 import { beginEntryCheck, closeVaults, denyAsset, denyVault, holdAccess, knownDocuments, reconcileSaved, suspendAccount, suspendVault, versionKeys } from './access';
 import {
@@ -345,8 +345,8 @@ async function markUnshowable(scope: Scope, entry: Entry, reason: ReaderError, g
   return putItem(scope, entry, null, [], checkedAt, true, true).then(() => true, () => false);
 }
 
-// Copies that this phone had no space to update, since the app started. A new connection does not change that. Only a
-// new version that is stored takes one off.
+// Copies that this phone had no space to update, since the app started. A new connection does not change that. One is
+// taken off when its new version is stored, or when the server has none that this phone could store.
 const cramped = new Set<string>();
 const nameIn = ({ base, account, vault }: Scope, { kind, id }: Entry) => [base, account, vault, kind, id].join('\n');
 
@@ -570,6 +570,7 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     let file = false;
     try {
       if (!entry) {
+        outOfSpace(access.scope, item.entry, false);
         const previous = item.entry.kind === 'file' && item.assets[0];
         if (!previous) continue;
         const gone = await checkMissing(access, previous, signal);
@@ -598,7 +599,9 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     catch (error) {
       active(signal);
       const reason = problem(error);
-      if (reason.kind === 'full') outOfSpace(access.scope, item.entry, true);
+      if (reason.kind === 'full' || refusing(reason) || reason.kind === 'unlisted' || unusable(reason)) {
+        outOfSpace(access.scope, item.entry, reason.kind === 'full');
+      }
       turn.stopped(item);
       // An open document and its preview follow this hold.
       await holdAccess(access.scope, item.entry, reason, signal);

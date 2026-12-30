@@ -6,11 +6,12 @@ import {
 const mockOffline = jest.fn<Promise<string>, [string]>();
 const mockRead = jest.fn<Promise<string>, [string]>();
 const mockDiscard = jest.fn(async () => {});
+const mockRequest = jest.fn();
 // The file that keeps refusals for the next start.
 let mockOwed = '';
 const mockReadOwed = jest.fn(async () => mockOwed), mockWriteOwed = jest.fn(async (text: string) => { mockOwed = text; });
 jest.mock('expo', () => ({ requireNativeModule: () => ({
-  offline: mockOffline, readAsset: mockRead, discard: mockDiscard, readOwed: () => mockReadOwed(), writeOwed: (text: string) => mockWriteOwed(text),
+  request: (...args: unknown[]) => mockRequest(...args), offline: mockOffline, readAsset: mockRead, discard: mockDiscard, readOwed: () => mockReadOwed(), writeOwed: (text: string) => mockWriteOwed(text),
 }) }));
 
 const scope = {
@@ -50,6 +51,15 @@ it('indexes static HTML while preserving source and blocking script, template an
   expect(requests[0]).toMatchObject({ content: html, htmlText: 'Voyagé plán Genève', pinned: true });
   expect(requests[1]).not.toHaveProperty('htmlText');
   expect(globalThis).not.toHaveProperty('injected');
+});
+
+it('tells a download that found no space from another failure', async () => {
+  const { transfer } = jest.requireActual<typeof import('../src/platform/io')>('../src/platform/io');
+  const load = () => transfer({ url: 'https://example.invalid' } as never, new AbortController().signal);
+  for (const [code, kind] of [['FULL', 'full'], ['STORAGE', 'storage'], ['OTHER', 'network']] as const) {
+    mockRequest.mockRejectedValueOnce({ code });
+    await expect(load()).rejects.toMatchObject({ kind });
+  }
 });
 
 it('keeps online reuse bound to digest, relative path and kind', async () => {
@@ -215,6 +225,7 @@ describe('a refusal that a full disk does not let this phone store', () => {
       jest.isolateModules(() => { next = jest.requireActual('../src/storage/library'); });
       return next;
     };
+    const putItemOf = (next: ReturnType<typeof restart>) => next.putItem(scope, other, 'text', [], 1, false, true);
     const after = async ({ savedItems }: ReturnType<typeof restart>, at = scope) =>
       (await savedItems(at)).filter(row => row.pending).map(row => row.entry.id);
 
@@ -260,6 +271,21 @@ describe('a refusal that a full disk does not let this phone store', () => {
       expect(mockOwed).toBe(before);
       expect(await after(next)).toEqual(['1', '2', 'photo']);
       expect(JSON.parse(mockOwed)).toHaveLength(3);
+    });
+
+    it('still lets copies and the account go while the file cannot be read', async () => {
+      const next = restart();
+      full = false;
+      mockReadOwed.mockRejectedValue(new Error());
+      mockOffline.mockClear();
+      await next.removeItem(scope, entry);
+      await next.unpin(scope, entry);
+      await next.knownVaultIds(scope);
+      await next.clearAccount(scope);
+      expect(mockOffline.mock.calls.map(([text]) => JSON.parse(text).op)).toEqual(['remove', 'unpin', 'vaultIds', 'clearAccount']);
+      for (const work of [next.savedVaults(scope), next.readSaved(scope, entry), putItemOf(next)]) await expect(work).rejects.toMatchObject({ kind: 'storage' });
+      expect(mockOffline).toHaveBeenCalledTimes(4);
+      mockReadOwed.mockReset().mockImplementation(async () => mockOwed);
     });
 
     it('hides every account when the file is damaged', async () => {

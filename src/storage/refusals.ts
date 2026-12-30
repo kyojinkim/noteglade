@@ -9,6 +9,8 @@ export interface Command {
 
 // The commands that store what the server refused, and those that make something readable or usable.
 export const refusals: ReadonlySet<string> = new Set(['pendingAll', 'pendingAccount', 'pending', 'clearVault', 'revokeAsset']);
+// Those that show and allow nothing, so they may go on while it is not known what is owed.
+export const harmless: ReadonlySet<string> = new Set([...refusals, 'clearAccount', 'remove', 'unpin', 'revokeDashboard', 'vaultIds']);
 export const grants: ReadonlySet<string> = new Set(['put', 'remember', 'auditResult', 'approveDashboard']);
 
 // Refusals that this phone could not store, for example because its disk is full. They count all the same, also

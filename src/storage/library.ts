@@ -7,7 +7,7 @@ import { compile } from '../viewers/blocks';
 import type { Target } from '../viewers/links';
 import { searchWords } from '../search/words';
 import { id, normalizeServer, ReaderError, unstored } from '../server/client';
-import { conceal, forgive, grants, owe, owedWithin, owing, recall, refusals, settle, type Command } from './refusals';
+import { conceal, forgive, grants, harmless, owe, owedWithin, owing, recall, refusals, settle, type Command } from './refusals';
 
 export type Account = { base: string; account: string };
 export type Scope = Account & { vault: string };
@@ -57,14 +57,14 @@ async function run<T = void>(op: string, account: Account, payload: object = {})
   const command: Command = { ...payload, op, base, account: id(account.account) };
   let answer: T;
   // What the server refused goes first. Nothing new is stored while that fails. The rest stays readable, a new refusal is
-  // tried all the same, and a copy can be removed to make room. No command overtakes one that waits here, or a refusal
+  // tried all the same, and a copy can be removed to make room. While it is not even known, nothing is readable. No command overtakes one that waits here, or a refusal
   // that could still fail: done again later, that one would take a copy which was stored after it.
   const refusal = refusals.has(op), last = refusal || op === 'clearAccount';
   const early = owing() || waits(), wait = early || last ? hold() : undefined;
   try {
     if (early) {
       await wait?.turn;
-      await recall(native(), command).catch(error => { if (!refusal) throw storageError(error); });
+      await recall(native(), command).catch(error => { if (!harmless.has(op)) throw storageError(error); });
       if (op !== 'clearAccount') await settle(native(), send).catch(error => { if (grants.has(op)) throw storageError(error); });
     }
     const reply = send<T>(command);
