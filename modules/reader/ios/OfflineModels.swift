@@ -90,10 +90,16 @@ enum OfflineMemory {
   private static let lock = NSLock()
   private static var copies: [String: Data] = [:]
 
-  static func keep(_ handle: String, _ data: Data) throws {
+  // Before the file is read. The library works on one command at a time, so no other copy comes in between.
+  static func check(_ size: Int) throws {
     lock.lock()
     defer { lock.unlock() }
-    guard copies.values.reduce(data.count, { $0 + $1.count }) <= limit else { throw OfflineFailure.full }
+    guard copies.values.reduce(size, { $0 + $1.count }) <= limit else { throw OfflineFailure.full }
+  }
+  static func keep(_ handle: String, _ data: Data) throws {
+    try check(data.count)
+    lock.lock()
+    defer { lock.unlock() }
     copies[handle] = data
   }
   static func data(_ handle: String) -> Data? {

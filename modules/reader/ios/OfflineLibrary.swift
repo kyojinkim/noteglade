@@ -29,6 +29,7 @@ struct OfflineLibrary {
   // There is no library yet, and no space for one. That must not keep the app from the server.
   let homeless: Bool
   let owed: OfflineOwed
+  let room: OfflineRoom
   let media: URL
   let cacheLimit: Int
 
@@ -41,6 +42,7 @@ struct OfflineLibrary {
       homeless = true
     }
     owed = OfflineOwed(directory: directory)
+    room = OfflineRoom(directory: directory)
     self.media = media
     self.cacheLimit = cacheLimit
   }
@@ -55,10 +57,18 @@ struct OfflineLibrary {
     try processCleanup(command, account: account, removal: removal)
     if removal { return "null" }
     // Without a place for what the server refuses later, no copy is saved. The name comes first at every check of a vault.
-    if command.op == "put" { try owed.prepare() }
-    if command.op == "remember" { try? owed.prepare() }
-    let result = try db.transaction(growing: command.op == "put") { try execute(command, account: account) }
-    if command.op == "put" || command.op == "unpin" {
+    if command.op == "put" {
+      try owed.prepare()
+      try room.prepare()
+    }
+    if command.op == "remember" {
+      try? owed.prepare()
+      try? room.prepare()
+    }
+    let work = { try execute(command, account: account) }
+    let result = try command.op == "unpin" ? carryOut(work) : db.transaction(growing: command.op == "put", work)
+    if command.op == "put" {
+      try? finishCleanup()
       db.releaseSpace()
     }
     // Only decides which temporary copy goes first. On a full disk it fails, and the copy is read all the same.

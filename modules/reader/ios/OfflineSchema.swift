@@ -11,7 +11,7 @@ extension OfflineDatabase {
     if version == 0 { try script("PRAGMA auto_vacuum = INCREMENTAL") }
     // All of it or nothing. A full disk must not leave a library that has only some of its tables.
     if version < 3 {
-      try transaction(growing: true) {
+      try transaction(growing: version == 0) {
         if version == 0 {
           try script("""
             CREATE TABLE vaults (

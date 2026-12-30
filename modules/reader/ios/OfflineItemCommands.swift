@@ -43,7 +43,8 @@ extension OfflineLibrary {
             WHERE l.scope=i.scope AND l.kind=i.kind AND l.item=i.item)), 0)
         FROM items i WHERE i.scope=? AND i.kind=? AND i.item=?
         """, key)
-      let action = size > cacheLimit ? "DELETE FROM items" : "UPDATE items SET pinned=0, searchable=''"
+      // The search text stays, because only a copy that is kept is searched. Without it the whole row is written again.
+      let action = size > cacheLimit ? "INSERT INTO cleanup SELECT scope,'remove',kind,item FROM items" : "UPDATE items SET pinned=0"
       try db.execute(action + " WHERE scope=? AND kind=? AND item=?", key)
       try pruneCache()
     case "read", "open":
@@ -93,6 +94,7 @@ extension OfflineLibrary {
     } catch {
       try? FileManager.default.removeItem(at: file)
       guard outOfSpace(error) else { throw error }
+      try OfflineMemory.check(asset.2)
       var copy = Data(capacity: asset.2)
       try db.transfer(rowID: asset.0, digest: asset.1, size: asset.2, take: { copy.append($0) })
       try OfflineMemory.keep(handle, copy)

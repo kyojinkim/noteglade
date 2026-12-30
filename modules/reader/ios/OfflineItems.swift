@@ -105,6 +105,10 @@ extension OfflineLibrary {
     try db.transfer(rowID: rowID, digest: asset.digest, size: asset.size, next: { try file.read(upToCount: $0) })
   }
 
+  // The files that no copy keeps.
+  static let loose = "NOT EXISTS (SELECT 1 FROM links l WHERE l.scope=assets.scope AND l.blob=assets.blob)"
+
+  // Only records what has to go. It is deleted after the commit, in steps that need little space.
   func pruneCache() throws {
     // Charge each blob to its most recently used owner, with any pinned owner taking precedence.
     let order = try db.rows("""
@@ -122,9 +126,9 @@ extension OfflineLibrary {
     for (offset, item) in order.enumerated() {
       bytes += item.1
       if bytes > cacheLimit || offset >= 1000 {
-        try db.execute("DELETE FROM items WHERE rowid=? AND pinned=0", [item.0])
+        try db.execute("INSERT INTO cleanup SELECT scope,'remove',kind,item FROM items WHERE rowid=? AND pinned=0", [item.0])
       }
     }
-    try db.execute("DELETE FROM assets WHERE NOT EXISTS(SELECT 1 FROM links l WHERE l.scope=assets.scope AND l.blob=assets.blob)")
+    try db.execute("INSERT INTO cleanup SELECT scope,'revokeAsset','',blob FROM assets WHERE " + Self.loose)
   }
 }
