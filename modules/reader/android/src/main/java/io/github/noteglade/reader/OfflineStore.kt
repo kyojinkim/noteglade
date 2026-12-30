@@ -88,14 +88,8 @@ internal object OfflineStore {
     try {
       if (op == "remember" || op == "put") made.getOrThrow()
       // Without a place for what the server refuses later, no copy is saved. The name comes first at every check of a vault.
-      if (op == "put") {
-        OfflineOwed.prepare(context)
-        OfflineRoom.prepare(context, manifest.length())
-      }
-      if (op == "remember") {
-        runCatching { OfflineOwed.prepare(context) }
-        runCatching { OfflineRoom.prepare(context, manifest.length()) }
-      }
+      if (op == "put") OfflineOwed.prepare(context)
+      if (op == "remember") runCatching { OfflineOwed.prepare(context) }
       when (op) {
         "vaultIds" -> return JSONArray(vaults.keys().asSequence().toList()).toString()
         "vaults" -> return JSONArray(vaults.objects().filter { v -> v.getJSONObject("items").objects().any { it.visible() } }
@@ -244,7 +238,11 @@ internal object OfflineStore {
         else -> failure("STORAGE")
       }
       if (op == "put" || op == "unpin") pruneCache(vaults)
-      val write = { files.replace(manifest) { it.write(vaults.toString().toByteArray()) } }
+      val list = vaults.toString().toByteArray()
+      // Without space for its removal, no copy is saved either.
+      if (op == "put") OfflineRoom.prepare(context, list.size.toLong())
+      if (op == "remember") runCatching { OfflineRoom.prepare(context, list.size.toLong()) }
+      val write = { files.replace(manifest) { it.write(list) } }
       if (op in removals) OfflineRoom.using(context, write) else write()
     } catch (error: Exception) {
       // A write that fails leaves every copy as it was. What it stored before belongs to none of them.

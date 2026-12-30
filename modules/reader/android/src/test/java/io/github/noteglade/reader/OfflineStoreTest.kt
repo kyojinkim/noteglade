@@ -292,7 +292,12 @@ class OfflineStoreTest {
   }
 
   @Test fun `the space for a removal grows with the list of copies`() {
-    for (id in 1..3) put(entry("n$id", "Plan.md").put("title", "x".repeat(2 shl 20)), "text")
+    // Also when one document makes the list much longer.
+    for (id in 1..3) {
+      put(entry("n$id", "Plan.md").put("title", "x".repeat(id * 2 shl 20)), "text")
+      assertTrue(OfflineRoom.file(context).length() > File(folder(), "index").length())
+    }
+    assertTrue(OfflineRoom.file(context).delete())
     call("remove") { put("entry", entry("n1", "Plan.md")) }
     assertTrue(OfflineRoom.file(context).length() > File(folder(), "index").length())
   }
