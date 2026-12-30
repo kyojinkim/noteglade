@@ -121,7 +121,7 @@ TypeScript handles sign-in, sync, storage and access checks. SwiftUI and Jetpack
 - The app connects only to the server you choose and the file storage that server points to. It has no analytics.
 - Only HTTPS is accepted, and redirects are refused. Session tokens go only to your server and stay in the device's Keychain.
 - Attachments are checked for size and SHA-256 before they are shown.
-- Access is checked again when you open a document and when the phone reaches the server again. Without an answer from the server, the phone cannot know that access was removed. Saved copies stay readable until the server refuses them, and a copy that stands in for a slow or failed document is marked **Saved copy**. A page also says when only some of its files are saved copies.
+- Access is checked again when you open a document and when the phone reaches the server again. Without an answer from the server, the phone cannot know that access was removed. Saved copies stay readable until the server refuses them. If the phone cannot store a refusal, for example because its storage is full, and the app then closes, the copy can be read offline until the phone reaches the server again. A copy that stands in for a slow or failed document is marked **Saved copy**. A page also says when only some of its files are saved copies.
 - Saved copies use iOS file protection or Android private storage and are excluded from backups. Signing out deletes them.
 
 ### Interactive HTML
