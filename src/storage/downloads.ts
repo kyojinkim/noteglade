@@ -357,6 +357,11 @@ function outOfSpace(scope: Scope, entry: Entry, full: boolean) {
   else cramped.delete(nameIn(scope, entry));
 }
 
+// The server answered, and has nothing that would need the space. An open document can also bring this answer.
+export function needsNoSpace(scope: Scope, entry: Entry, reason: ReaderError) {
+  if (refusing(reason) || reason.kind === 'unlisted' || unusable(reason)) outOfSpace(scope, entry, false);
+}
+
 export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
   current?: Note | StoredAsset, publishText?: () => Promise<void>, unshown?: Set<string>) {
   const partial = await store(access, entry, signal, previous, current, publishText, unshown);
@@ -599,9 +604,8 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     catch (error) {
       active(signal);
       const reason = problem(error);
-      if (reason.kind === 'full' || refusing(reason) || reason.kind === 'unlisted' || unusable(reason)) {
-        outOfSpace(access.scope, item.entry, reason.kind === 'full');
-      }
+      if (reason.kind === 'full') outOfSpace(access.scope, item.entry, true);
+      needsNoSpace(access.scope, item.entry, reason);
       turn.stopped(item);
       // An open document and its preview follow this hold.
       await holdAccess(access.scope, item.entry, reason, signal);

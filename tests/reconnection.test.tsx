@@ -150,6 +150,29 @@ test('Saved says that the phone is full until a check can store the newer copy',
   await waitFor(() => expect(saved()).toMatchObject({ full: false, busy: false, total: 1 }));
 });
 
+test('Saved does not say so any more when an open document is refused', async () => {
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  let refused = false;
+  const online = jest.mocked(transfer).getMockImplementation()!;
+  jest.mocked(transfer).mockImplementation(async (request, signal) => {
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('/api/notes')) return response({ notes: [{ id: entry.id, relPath: entry.path, title: null }] });
+    if (pathname.endsWith('/bootstrap')) return refused ? response({ error: 'You do not have access to this attachment' }, 403) : response(snapshot);
+    if (pathname.includes('/bootstrap/')) return response(page(update('Newer text')));
+    return online(request, signal);
+  });
+  jest.mocked(putItem).mockRejectedValue(new ReaderError('full'));
+  await render(<App />);
+  await expectOnlineVault();
+  await go('saved');
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false }));
+  refused = true;
+  await tapSaved('open', 'note:' + entry.id);
+  await waitFor(() => expect(setPending).toHaveBeenCalled());
+  await waitFor(() => expect(saved()).toMatchObject({ full: false }));
+});
+
 test('disconnecting during the initial server check discards the late online result', async () => {
   jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
   jest.mocked(savedVaults).mockResolvedValue([]);

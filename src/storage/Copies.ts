@@ -5,7 +5,7 @@ import { keyOf, titleOf } from '../screens/library/model';
 import type { Entry } from '../server/catalog';
 import { active, closing, passing, problem, unstored } from '../server/client';
 import { denyVault, holdAccess, holdNotes, reconcileSaved, suspendVault } from './access';
-import { saveCopy, type Access } from './downloads';
+import { needsNoSpace, saveCopy, type Access } from './downloads';
 import { removeItem, savedItems, unpin, type SavedItem, type StoredAsset } from './library';
 
 type Source = Note | StoredAsset;
@@ -97,6 +97,7 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       } else if (closing(reason)) {
         await suspendVault(scope, reason.message);
       } else if (entry) {
+        needsNoSpace(scope, entry, reason);
         // Also without a copy, because its preview and its words for the search are on this phone.
         await holdAccess(scope, entry, reason, signal);
         if (!signal.aborted) await update();

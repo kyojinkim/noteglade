@@ -310,6 +310,7 @@ test.each([['full', true], ['storage', false]] as const)('a check that cannot st
 test.each([
   ['is gone', [], []],
   ['is refused', data.entries, [new ReaderError('denied')]],
+  ['is not listed any more', data.entries, [new ReaderError('unlisted')]],
   ['is too large now', data.entries, [new ReaderError('limit')]],
 ] as const)('space is no longer missing for a document that %s', async (_, entries, answers) => {
   const check = async (entries: readonly Entry[], reply?: Reply | Error) => {
