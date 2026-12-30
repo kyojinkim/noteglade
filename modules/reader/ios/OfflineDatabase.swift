@@ -76,10 +76,28 @@ struct OfflineRoom {
 
   init(directory: URL) { file = directory.appendingPathComponent("room") }
 
+  // Takes what is missing, and on a full disk as much of it as there is. A small copy hardly brings space back, so
+  // every part that is left here counts for the next removal.
   func prepare() throws {
     var info = stat()
-    if stat(file.path, &info) == 0, info.st_size == Self.size { return }
-    try Data(repeating: 32, count: Self.size).write(to: file, options: .atomic)
+    var length = stat(file.path, &info) == 0 ? Int(info.st_size) : 0
+    guard length < Self.size else { return }
+    let room = open(file.path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o600)
+    guard room >= 0 else { throw noSpace(errno) ? OfflineFailure.full : .storage }
+    defer { close(room) }
+    var part = 512 * 1024
+    while length < Self.size {
+      let written = Data(repeating: 32, count: min(part, Self.size - length)).withUnsafeBytes { write(room, $0.baseAddress, $0.count) }
+      if written > 0 {
+        length += written
+        continue
+      }
+      guard noSpace(errno) else { throw OfflineFailure.storage }
+      part /= 2
+      guard part >= 4096 else { throw OfflineFailure.full }
+      // The system can take a moment to give the space back.
+      usleep(10_000)
+    }
   }
 
   func release() -> Bool { unlink(file.path) == 0 }

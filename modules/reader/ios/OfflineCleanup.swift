@@ -73,16 +73,12 @@ extension OfflineLibrary {
   private func makingRoom<T>(_ work: () throws -> T) throws -> T {
     do { return try work() } catch where outOfSpace(error) {
       guard room.release() else { throw error }
-      defer { try? waiting(5, room.prepare) }
-      return try waiting(50, work)
+      defer { try? room.prepare() }
+      // The system can take a moment to give the space back.
+      for _ in 0..<50 {
+        do { return try work() } catch where outOfSpace(error) { usleep(20_000) }
+      }
+      return try work()
     }
-  }
-
-  // The system can take a moment to give space back.
-  private func waiting<T>(_ times: Int, _ work: () throws -> T) throws -> T {
-    for _ in 0..<times {
-      do { return try work() } catch where outOfSpace(error) { usleep(20_000) }
-    }
-    return try work()
   }
 }

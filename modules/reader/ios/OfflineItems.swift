@@ -129,6 +129,6 @@ extension OfflineLibrary {
         try db.execute("INSERT INTO cleanup SELECT scope,'remove',kind,item FROM items WHERE rowid=? AND pinned=0", [item.0])
       }
     }
-    try db.execute("INSERT INTO cleanup SELECT scope,'revokeAsset','',blob FROM assets WHERE " + Self.loose)
+    try db.execute("INSERT INTO cleanup SELECT scope,'revokeAsset','',blob FROM assets WHERE \(Self.loose) AND NOT EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=assets.scope AND c.operation='revokeAsset' AND c.subject=assets.blob)")
   }
 }

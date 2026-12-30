@@ -65,7 +65,7 @@ private struct Fixture {
 // A small disk of its own, which can really be full.
 private final class Volume {
   let url: URL
-  let file: FileHandle
+  private(set) var file: FileHandle
   private let filler: URL
 
   init(_ root: URL, _ name: String, megabytes: Int) throws {
@@ -85,8 +85,17 @@ private final class Volume {
     }
   }
   func empty() throws {
-    try file.truncate(atOffset: 0)
-    try file.synchronize()
+    // A disk without any space cannot shorten a file, only delete it. The space comes back a moment later.
+    try file.close()
+    try FileManager.default.removeItem(at: filler)
+    let probe = url.appendingPathComponent("probe")
+    for _ in 0..<100 {
+      if (try? Data(count: 10 << 20).write(to: probe)) != nil { break }
+      usleep(20_000)
+    }
+    try FileManager.default.removeItem(at: probe)
+    try check(FileManager.default.createFile(atPath: filler.path, contents: nil))
+    file = try FileHandle(forWritingTo: filler)
   }
   func detach() { try? Self.hdiutil("detach", "-force", url.path) }
 
@@ -464,6 +473,19 @@ private final class Volume {
         try FileManager.default.removeItem(at: local.directory)
       }
     }
+    // Small copies give back less space than their removal needs. That must not use up what the next one needs.
+    let few = Fixture(directory: volume.url.appendingPathComponent("few"), media: media)
+    let ids = (0..<8).map { add(note, ["id": "few\($0)", "path": "few\($0).md"]) }
+    for entry in ids { try few.put(entry, "small") }
+    for (index, entry) in ids.enumerated() {
+      volume.fill()
+      try few.request(index % 2 == 0 ? "remove" : "unpin", ["entry": entry])
+      try check(few.records().count == ids.count - index - 1)
+    }
+    volume.fill()
+    try few.request("clearAccount")
+    try check(few.count("items") == 0)
+    try volume.empty()
     // An older library needs less space than a new one to be read and removed.
     let old = Fixture(directory: volume.url.appendingPathComponent("old"), media: media)
     try old.put(note, "old")
@@ -571,6 +593,10 @@ private final class Volume {
     try fails(.storage) { try local.request("revokeAsset", ["blob": "blob"]) }
     try fails(.missing) { _ = try local.open(note, map) }
     try fails(.missing) { _ = try local.open(image, map) }
+    // Trying again adds nothing to what waits.
+    let waiting = try local.count("cleanup")
+    _ = try local.records()
+    try check(local.count("cleanup") == waiting)
     // The text of the note says so too, like the list of copies.
     let kept = (try local.request("read", ["entry": note]) as? Fields)?["assets"] as? [Fields]
     try check(kept?.count == 1 && kept?.first?["pending"] as? Bool == true)
