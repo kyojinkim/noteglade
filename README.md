@@ -32,7 +32,7 @@ If you already generated `ios/` or `android/`, use a fresh checkout or back up a
 | --- | --- |
 | iOS 26 and later | Supported. Earlier versions are not |
 | Android 14 (API 34) and later | Native preview with offline reading, PDF and dashboard support |
-| Self-hosted Baalda | Tested against revision [`2053b3d`](https://github.com/naveedharri/baalda/tree/2053b3d0d7c4d95e26ec31696ad7acd0f6e7134c) |
+| Self-hosted Baalda | Tested with [0.1.133](https://github.com/naveedharri/baalda/releases/tag/v0.1.133). Needs 0.1.76 or later, and 0.1.83 or later for the vault's home page |
 | Baalda Cloud | Available on the sign-in screen, but not tested with a real account |
 
 ## Android preview
