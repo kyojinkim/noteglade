@@ -1,5 +1,6 @@
-// What belongs to the character before it: accents, the color of a skin, the parts of a flag, Korean vowels and ends.
-const joined = /^[\p{M}\u1160-\u11FF\u200C\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/u;
+// What belongs to the character before it: accents, the color of a skin, the parts of a flag, Korean vowels and ends,
+// a vowel of Thai and Lao, and the marks of narrow Japanese letters.
+const joined = /^[\p{M}\u0E33\u0EB3\uFF9E\uFF9F\u1160-\u11FF\u200C\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/u;
 // The sign that joins two consonants of an Indian script into one character.
 const virama = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0C4D\u0CCD\u0D4D]/;
 // Two of these make the flag of a country.

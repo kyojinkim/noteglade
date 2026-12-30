@@ -18,8 +18,8 @@ describe('deep lists and quotes', () => {
   });
 });
 
-// The accent and the Korean letters are separate characters here, and the last one joins two consonants of Hindi.
-test.each(['👨‍👩‍👧', '🇰🇷', '👍🏽', '1️⃣', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'e\u0301', '\u1112\u1161\u11AB', '\u0915\u094D\u0937'])('a long text is not cut inside %s', character => {
+// The accent and the Korean letters are separate characters here, followed by joined ones of Hindi, Thai and Japanese.
+test.each(['👨‍👩‍👧', '🇰🇷', '👍🏽', '1️⃣', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'e\u0301', '\u1112\u1161\u11AB', '\u0915\u094D\u0937', '\u0E17\u0E33', '\uFF76\uFF9E'])('a long text is not cut inside %s', character => {
   // One block takes two pieces of 2000.
   for (let before = 3980; before <= 4000; before++) {
     const text = 'x'.repeat(before) + character.repeat(3) + 'y'.repeat(2500);
