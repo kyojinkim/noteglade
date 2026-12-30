@@ -23,6 +23,7 @@ const messages = {
   offline: 'This item isn’t downloaded. Reconnect and save it for offline use.',
   pending: 'Access needs to be checked. Reconnect to your vault and try again.',
   storage: 'Could not access protected storage. Unlock your device and check free space.',
+  full: 'Not enough storage. Free up some space, then try again.',
   cancelled: 'Request cancelled.',
 };
 
@@ -53,6 +54,11 @@ export const limited = ({ kind, retryMs }: ReaderError) => kind === 'busy' && re
 // This app cannot use what it got. Asking again brings the same.
 export function unusable({ kind }: ReaderError) {
   return kind === 'limit' || kind === 'integrity' || kind === 'media';
+}
+
+// This phone could not store or read something. That says nothing about the document or the server.
+export function unstored({ kind }: ReaderError) {
+  return kind === 'storage' || kind === 'full';
 }
 
 // Baalda answered, but not with permission to read. Nothing else may block a saved copy.

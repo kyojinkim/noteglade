@@ -6,7 +6,7 @@ import type { Destination } from '../src/screens/VaultTabs';
 // Stands in for the SwiftUI side. Each native view keeps its props, so a test
 // reads what TypeScript sends and answers with the events that Swift emits.
 export const offline = jest.fn<Promise<string>, [string]>();
-export const runtime = { runtimeDigest: 'a'.repeat(64), offline };
+export const runtime = { runtimeDigest: 'a'.repeat(64), offline, readOwed: async () => '', writeOwed: async () => {} };
 export const commands = {
   setZoom: jest.fn(async () => {}), showPage: jest.fn(async () => {}),
   reply: jest.fn(async () => {}), supply: jest.fn(async () => {}),

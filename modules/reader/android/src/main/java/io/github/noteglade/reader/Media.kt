@@ -53,7 +53,7 @@ internal class Downloads {
     try {
       return withContext(Dispatchers.IO) {
         if (pending.call.isCanceled()) failure("CANCELLED")
-        execute(context, pending)
+        storing { execute(context, pending) }
       }
     } finally { calls.remove(id, pending) }
   }

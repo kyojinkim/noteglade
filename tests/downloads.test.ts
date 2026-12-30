@@ -2,7 +2,7 @@ import { discard } from '../src/platform/io';
 import { embedded, presentationMime } from '../src/reader/assets';
 import { ReaderError, type Reply } from '../src/server/client';
 import {
-  authorizedAsset, behind, cacheFile, holdAccess, listVaults, loadCatalog, localFile, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
+  authorizedAsset, behind, cacheFile, holdAccess, lacksSpace, listVaults, loadCatalog, localFile, pageAssets, recheckSaved, refreshQueue, saveCopy, scopeFor,
 } from '../src/storage/downloads';
 import { beginEntryCheck, reconcileSaved, watchHolds, watchVault } from '../src/storage/access';
 import {
@@ -10,6 +10,7 @@ import {
   type SavedItem, type StoredAsset,
 } from '../src/storage/library';
 import { lastVaultHome } from '../src/storage/secrets';
+import type { Entry } from '../src/server/catalog';
 import { assetOf, documentAt, standsIn, targetOf } from '../src/viewers/links';
 import { base, content, linked, data, entry, mockServer, opened, page, response, snapshot, update } from './fixtures';
 
@@ -274,12 +275,54 @@ test('the file on screen is saved although the name of its vault could not be st
   await expect(saveCopy(access(server), file, server.signal, undefined, shown)).rejects.toMatchObject({ kind: 'storage' });
 });
 
-test('a full disk leaves the copy of a note as it is', async () => {
+test.each(['storage', 'full'] as const)('a disk that fails (%s) leaves the copy of a note as it is', async kind => {
   const saved = { ...first, assets: [{ path: image.relPath, blob: 'last', digest: image.sha256, size: 32, kind: 'image' as const }] };
-  jest.mocked(openSaved).mockRejectedValue(new ReaderError('storage'));
+  jest.mocked(openSaved).mockRejectedValue(new ReaderError(kind));
   const server = mockServer(response({ blobs: [image] }), response({ direct: false }), new ReaderError('media'));
-  await expect(saveCopy(access(server), entry, server.signal, saved, note)).rejects.toMatchObject({ kind: 'storage' });
+  await expect(saveCopy(access(server), entry, server.signal, saved, note)).rejects.toMatchObject({ kind });
   expect(putItem).not.toHaveBeenCalled();
+});
+
+test('an attachment that does not fit on the phone leaves the copy of its note as it is', async () => {
+  const server = mockServer(response({ blobs: [image] }), new ReaderError('full'));
+  await expect(saveCopy(access(server), entry, server.signal, first, note)).rejects.toMatchObject({ kind: 'full' });
+  expect(putItem).not.toHaveBeenCalled();
+});
+
+test.each([['full', true], ['storage', false]] as const)('a check that cannot store a copy (%s) tells whether space is missing, until one is stored', async (kind, full) => {
+  const other = { ...first, entry: { ...entry, id: 'other', path: 'Other.md', name: 'Other.md' } };
+  const server = mockServer(), all = { ...access(server), data: { ...data, entries: [...data.entries, other.entry] } };
+  const answer = jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+  jest.spyOn(server.client, 'page').mockImplementation(async () => response(page()));
+  const short = () => [first, other].map(item => lacksSpace(all.scope, item));
+  jest.mocked(putItem).mockRejectedValueOnce(new ReaderError(kind));
+  await recheckSaved(all, [first], server.signal);
+  expect(short()).toEqual([full, false]);
+  // This check gets no answer about the copy that can be read.
+  answer.mockRejectedValueOnce(new ReaderError('invalid'));
+  await recheckSaved(all, [first], server.signal).catch(() => {});
+  expect(short()).toEqual([full, false]);
+  jest.mocked(putItem).mockResolvedValue(undefined);
+  await recheckSaved(all, [first, other], server.signal);
+  expect(short()).toEqual([false, false]);
+});
+
+test.each([
+  ['is gone', [], []],
+  ['is refused', data.entries, [new ReaderError('denied')]],
+  ['is not listed any more', data.entries, [new ReaderError('unlisted')]],
+  ['is too large now', data.entries, [new ReaderError('limit')]],
+] as const)('space is no longer missing for a document that %s', async (_, entries, answers) => {
+  const check = async (entries: readonly Entry[], reply?: Reply | Error) => {
+    const server = mockServer();
+    jest.spyOn(server.client, 'snapshot').mockResolvedValue(snapshot);
+    jest.spyOn(server.client, 'page').mockImplementation(async () => { if (reply instanceof Error || !reply) throw reply; return reply; });
+    await recheckSaved({ ...access(server), data: { ...data, entries: [...entries] } }, [first], server.signal);
+    return lacksSpace(scope, first);
+  };
+  jest.mocked(putItem).mockRejectedValueOnce(new ReaderError('full'));
+  expect(await check(data.entries, response(page()))).toBe(true);
+  expect(await check(entries, ...answers)).toBe(false);
 });
 
 describe('a file that cannot be shown, on the server and in a copy from version 0.0.1', () => {

@@ -6,7 +6,7 @@ import { expo } from '../app.json';
 import { transfer } from '../src/platform/io';
 import { ReaderError, type Reply } from '../src/server/client';
 import {
-  clearVault, markAccountPending, markPending, readSaved, savedItems, savedVaults, setPending,
+  clearVault, markAccountPending, markPending, putItem, readSaved, savedItems, savedVaults, setPending,
 } from '../src/storage/library';
 import { lastVault, savedSession, takePlace } from '../src/storage/secrets';
 import { base, data, entry, page, response, snapshot, update } from './fixtures';
@@ -104,6 +104,73 @@ test('Saved retries the server when connectivity returns without a network notif
   jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
   await tapSaved('retry');
   await expectOnlineVault();
+});
+
+test('Saved says that the phone is full until a check can store the newer copy', async () => {
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  let damaged = false;
+  const events = jest.spyOn(AppState, 'addEventListener');
+  const returnToApp = () => act(async () => {
+    for (const state of ['background', 'active'] as const) {
+      for (const [name, listener] of events.mock.calls) if (name === 'change') listener(state);
+    }
+  });
+  const online = jest.mocked(transfer).getMockImplementation()!;
+  jest.mocked(transfer).mockImplementation(async (request, signal) => {
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('/api/notes')) return response({ notes: [{ id: entry.id, relPath: entry.path, title: null }] });
+    if (pathname.endsWith('/bootstrap')) return response(damaged ? {} : snapshot);
+    if (pathname.includes('/bootstrap/')) return response(page(update('Newer text')));
+    return online(request, signal);
+  });
+  jest.mocked(putItem).mockRejectedValue(new ReaderError('full'));
+  await render(<App />);
+  await expectOnlineVault();
+  await go('saved');
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false, total: 1 }));
+  // Neither a return to the app nor an answer that cannot be read stores the newer copy.
+  const stores = jest.mocked(putItem).mock.calls.length;
+  await returnToApp();
+  await waitFor(() => expect(jest.mocked(putItem).mock.calls.length).toBeGreaterThan(stores));
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false }));
+  damaged = true;
+  await tapSaved('retry');
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false }));
+  // Neither does a new connection.
+  await notify(false);
+  await waitFor(() => expect(saved()).toMatchObject({ offline: true }));
+  const requests = jest.mocked(transfer).mock.calls.length;
+  await notify(true);
+  await waitFor(() => expect(jest.mocked(transfer).mock.calls.slice(requests).some(([{ url }]) => new URL(url).pathname.endsWith('/bootstrap'))).toBe(true));
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false, offline: false }));
+  damaged = false;
+  jest.mocked(putItem).mockResolvedValue(undefined);
+  await tapSaved('retry');
+  await waitFor(() => expect(saved()).toMatchObject({ full: false, busy: false, total: 1 }));
+});
+
+test('Saved does not say so any more when an open document is refused', async () => {
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true });
+  jest.mocked(savedItems).mockResolvedValue([copy]);
+  let refused = false;
+  const online = jest.mocked(transfer).getMockImplementation()!;
+  jest.mocked(transfer).mockImplementation(async (request, signal) => {
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('/api/notes')) return response({ notes: [{ id: entry.id, relPath: entry.path, title: null }] });
+    if (pathname.endsWith('/bootstrap')) return refused ? response({ error: 'You do not have access to this attachment' }, 403) : response(snapshot);
+    if (pathname.includes('/bootstrap/')) return response(page(update('Newer text')));
+    return online(request, signal);
+  });
+  jest.mocked(putItem).mockRejectedValue(new ReaderError('full'));
+  await render(<App />);
+  await expectOnlineVault();
+  await go('saved');
+  await waitFor(() => expect(saved()).toMatchObject({ full: true, busy: false }));
+  refused = true;
+  await tapSaved('open', 'note:' + entry.id);
+  await waitFor(() => expect(setPending).toHaveBeenCalled());
+  await waitFor(() => expect(saved()).toMatchObject({ full: false }));
 });
 
 test('disconnecting during the initial server check discards the late online result', async () => {

@@ -27,6 +27,11 @@ public class ReaderIOModule: Module {
     return active.removeValue(forKey: id)
   }
 
+  private static func offlineDirectory() throws -> URL {
+    try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      .appendingPathComponent("OfflineLibrary", isDirectory: true)
+  }
+
   public func definition() -> ModuleDefinition {
     Name("ReaderIO")
 
@@ -63,15 +68,12 @@ public class ReaderIOModule: Module {
     }
     AsyncFunction("cancel") { (id: String) in self.remove(id)?.cancel() }
     AsyncFunction("discard") { (handle: String) in
-      if let url = MediaFiles.location(handle) { try? FileManager.default.removeItem(at: url) }
+      MediaFiles.discard(handle)
     }.runOnQueue(storageQueue)
     AsyncFunction("clear") { try MediaFiles.clear() }.runOnQueue(storageQueue)
     AsyncFunction("offline") { (request: String, promise: Promise) in
       do {
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                               appropriateFor: nil, create: true)
-        let directory = root.appendingPathComponent("OfflineLibrary", isDirectory: true)
-        let store = try OfflineLibrary(directory: directory, media: MediaFiles.directory)
+        let store = try OfflineLibrary(directory: Self.offlineDirectory(), media: MediaFiles.directory)
         promise.resolve(try store.run(request))
       } catch OfflineFailure.missing {
         promise.reject("MISSING", "Saved item unavailable")
@@ -79,22 +81,34 @@ public class ReaderIOModule: Module {
         promise.reject("INTEGRITY", "File verification failed")
       } catch OfflineFailure.limit {
         promise.reject("LIMIT", "Saved item too large")
+      } catch where outOfSpace(error) {
+        promise.reject("FULL", "Not enough storage")
+      } catch {
+        promise.reject("STORAGE", "Offline storage unavailable")
+      }
+    }.runOnQueue(storageQueue)
+    AsyncFunction("readOwed") { try OfflineOwed(directory: Self.offlineDirectory()).read() }.runOnQueue(storageQueue)
+    AsyncFunction("writeOwed") { (text: String, promise: Promise) in
+      do {
+        try OfflineOwed(directory: Self.offlineDirectory()).write(text)
+        promise.resolve(nil)
+      } catch where outOfSpace(error) {
+        promise.reject("FULL", "Not enough storage")
       } catch {
         promise.reject("STORAGE", "Offline storage unavailable")
       }
     }.runOnQueue(storageQueue)
     AsyncFunction("readAsset") { (handle: String, promise: Promise) in
-      guard let url = MediaFiles.location(handle) else {
+      guard MediaFiles.location(handle) != nil else {
         promise.reject("MISSING", "File unavailable")
         return
       }
       do {
-        let properties = try url.resourceValues(forKeys: [.fileSizeKey])
-        guard let size = properties.fileSize, size > 0, size <= 8 * 1024 * 1024 else {
+        guard let size = MediaFiles.size(handle), size > 0, size <= 8 * 1024 * 1024 else {
           promise.reject("LIMIT", "File too large")
           return
         }
-        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        let bytes = try MediaFiles.bytes(handle)
         guard bytes.count == size else {
           promise.reject("INTEGRITY", "File verification failed")
           return

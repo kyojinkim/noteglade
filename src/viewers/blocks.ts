@@ -1,11 +1,14 @@
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
+import { signature, withoutComments } from './comments';
+import { cut } from './cut';
 import { embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
 // In a table an image is part of its cell: `image` is its index and `text` its caption.
-interface Run { text: string; bold?: true; italic?: true; strike?: true; code?: true; link?: number; missing?: true; image?: number }
+// `comment`: not part of the text of the note. It is drawn on a color of its own.
+interface Run { text: string; bold?: true; italic?: true; strike?: true; code?: true; link?: number; missing?: true; image?: number; comment?: true }
 interface Block {
   kind: 'text' | 'code' | 'rule' | 'link' | 'image' | 'caption' | 'table' | 'source';
   runs?: Run[]; text?: string; target?: number; pdf?: boolean;
@@ -27,9 +30,20 @@ export function splitProperties(content: string) {
   return { properties: properties.replace(/\r/g, '').trim(), body: content.slice(block.length) };
 }
 
+// Deeper lists have no room on a phone.
+const DEEPEST = 12;
+
+// A longer note is shown as it is written.
+const LARGEST = 512 * 1024;
+
 // The first words of a note as plain text, for a list row.
 export function preview(content: string) {
-  return splitProperties(content).body.slice(0, 800).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
+  const { body } = splitProperties(content);
+  const start = body.slice(0, 4000);
+  // Where a comment ends, only the whole text says. A note that is too large shows its comments as they are written.
+  let text = start;
+  if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body, start.length); } catch { /* It is too deep. */ }
+  const words = text.slice(0, cut(text, 0, 800)).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
     // Links and images of Markdown first, so ![[1]](image.png) is not read as ![[1]].
     .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')
     // Again, for an image inside a link.
@@ -38,7 +52,9 @@ export function preview(content: string) {
     // The number after | is a width, so the name of the file is the text.
     .replace(/!\[\[([^\]|\n]+)\|\s*\d+(?:x\d+)?\s*\]\]/g, '$1')
     .replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]+)\]\]/g, '$1')
-    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim();
+  // Half an emoji at the end is not valid text, and the whole list would not be shown.
+  return words.slice(0, cut(words, 0, 240));
 }
 
 // One very long Text is slow to lay out and can exceed the largest texture.
@@ -46,12 +62,16 @@ function chunks(content: string, lines?: number[]) {
   const parts: string[] = [];
   let part: string | undefined;
   for (const [lineNumber, line] of content.split(/\r?\n/).entries()) {
-    for (let at = 0; at === 0 || at < line.length; at += 2000) {
+    let at = 0;
+    do {
+      // Half an emoji is not valid text, and the native view would show nothing.
+      const next = cut(line, at, 2000);
       if (part !== undefined && part.length > 2000) { parts.push(part); part = undefined; }
       if (part === undefined) lines?.push(lineNumber);
-      const piece = line.slice(at, at + 2000);
+      const piece = line.slice(at, next);
       part = part === undefined ? piece : part + (at ? '' : '\n') + piece;
-    }
+      at = next;
+    } while (at < line.length);
   }
   if (part) parts.push(part);
   return parts;
@@ -82,6 +102,9 @@ function end(text: string) {
   while (blank(text, at - 1)) at--;
   return text.slice(0, at);
 }
+
+// A narrow space that does not break, so the color of a comment starts before its first letter.
+const pad: Run = { text: '\u202F', comment: true };
 
 // Nonnegative positions from older builds are block indices. New positions
 // identify a source line and the block within it (several inline images can share a line).
@@ -121,7 +144,7 @@ export function resume(note: Compiled, content: string, saved = 0) {
 }
 
 export function compile(content: string, path: string, entries: readonly Entry[], kept?: Kept): Compiled {
-  if (content.length > 512 * 1024) return plain(content);
+  if (content.length > LARGEST) return plain(content);
   const known = kept ? withKept(entries, kept) : entries;
   const { properties, body } = splitProperties(content);
   let tokens;
@@ -137,6 +160,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   let wiki: Map<string, Target> | undefined;
   const links: Target[] = [], images: Target[] = [];
   const lists: (number | null)[] = [];
+  const depth = () => Math.min(lists.length, DEEPEST) || undefined;
   let heading: number | undefined, quote = 0, marker: string | undefined, checked: boolean | undefined;
   // True until a list item gets its first content. Only that content can make the item a task.
   let fresh = false;
@@ -176,7 +200,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   }
   function add(runs: Run[]) {
     if (!runs.length && !marker) return;
-    put({ kind: 'text', runs, heading, depth: lists.length || undefined, marker, checked });
+    put({ kind: 'text', runs, heading, depth: depth(), marker, checked });
     marker = checked = undefined;
   }
   // An image, table, rule or inner list does not sit beside a number, so the number or box of its list item goes on a line before it.
@@ -207,10 +231,23 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'code_block':
       case 'fence':
         // Code is drawn beside the number of its list item, like text.
-        put({ kind: 'code', text: token.content.trimEnd(), depth: lists.length || undefined, marker });
+        put({ kind: 'code', text: token.content.trimEnd(), depth: depth(), marker });
         marker = undefined;
         fresh = false;
         break;
+      case 'comment_block': {
+        lead();
+        fresh = false;
+        const text = token.content.trim(), starts: number[] = [];
+        // The text starts below the line of the mark, and below empty lines.
+        const first = line + token.content.slice(0, token.content.indexOf(text)).split('\n').length;
+        for (const [index, part] of chunks(text, starts).entries()) {
+          line = first + starts[index]!;
+          const name = index ? '' : signature(part), runs: Run[] = name ? [{ text: name, bold: true, comment: true }] : [];
+          put({ kind: 'text', runs: [...runs, { text: part.slice(name.length), comment: true }], depth: depth() });
+        }
+        break;
+      }
       case 'table_open': lead(); tableLine = line; rowLines = []; rows = []; fresh = false; break;
       case 'tr_open': rowLines.push(line); rows?.push([]); break;
       case 'table_close':
@@ -232,7 +269,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           const { target } = follow(first);
           if (target) {
             put({ kind: 'link', text: middle.content, target: reference(links, target),
-              pdf: mediaKind(target.path) === 'pdf', marker, depth: lists.length || undefined });
+              pdf: mediaKind(target.path) === 'pdf', marker, depth: depth() });
             marker = undefined;
             break;
           }
@@ -244,6 +281,20 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         let embedded: 'image' | 'inner' | undefined;
         // True from an image to the next text.
         let after = false;
+        // 'open' until the comment gets its first text. An empty one shows nothing.
+        let comment: 'open' | 'more' | undefined;
+        // How much of the name of its author is still to come. A link can hold only a part of the name.
+        let name = 0;
+        const author = (from: number) => {
+          let text = '';
+          for (let at = from; at < parts.length; at++) {
+            const part = parts[at]!;
+            if (part.type === 'text') text += part.content;
+            else if (part.type === 'softbreak') text += '\n';
+            else if (!part.nesting || part.type === 'comment_close' || embedOf(part) !== undefined) break;
+          }
+          return signature(text).length;
+        };
         const picture = (target: Target | undefined, caption: string) => {
           const found = target && mediaKind(target.path) === 'image' ? reference(images, placed(target, entries)) : undefined;
           // An image that cannot be shown is text inside a table, and inside a link it is the text of that link.
@@ -257,12 +308,14 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           if (found !== undefined) put({ kind: 'image', text: caption, target: found, link });
           else put({ kind: 'caption', text: 'Image unavailable · ' + (caption || 'External source') });
         };
-        for (const part of parts) {
+        for (const [at, part] of parts.entries()) {
           switch (part.type) {
             case 'strong_open': case 'strong_close': bold = part.nesting === 1; break;
             case 'em_open': case 'em_close': italic = part.nesting === 1; break;
             case 's_open': case 's_close': strike = part.nesting === 1; break;
-            case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n' }); break;
+            case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n', comment: comment && true }); break;
+            case 'comment_open': comment = 'open'; name = author(at + 1); break;
+            case 'comment_close': comment = undefined; name = 0; if (runs[runs.length - 1]?.comment) runs.push(pad); break;
             case 'link_open': {
               const { led, target, named } = follow(part);
               const caption = embedOf(part);
@@ -291,9 +344,16 @@ export function compile(content: string, path: string, entries: readonly Entry[]
               // Text after an image starts on its own line, so it keeps no space from that side.
               const beside = after || runs[runs.length - 1]?.image !== undefined;
               const text = beside && part.type !== 'code_inline' ? start(part.content) : part.content;
+              name = Math.max(0, name - (part.content.length - text.length));
               if (!text || embedded === 'image') break;
-              runs.push({ text, bold: bold || undefined, italic: italic || undefined,
-                strike: strike || undefined, code: part.type === 'code_inline' || undefined, link, missing });
+              // The name of the author stands out.
+              const named = text.slice(0, name);
+              name -= named.length;
+              if (comment === 'open') runs.push(pad);
+              if (named) runs.push({ text: named, bold: true, link, missing, comment: true });
+              comment &&= 'more';
+              if (named.length < text.length) runs.push({ text: text.slice(named.length), bold: bold || undefined, italic: italic || undefined,
+                strike: strike || undefined, code: part.type === 'code_inline' || undefined, link, missing, comment: comment && true });
               after = false;
           }
         }

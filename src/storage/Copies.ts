@@ -3,9 +3,9 @@ import { Alert, Platform } from 'react-native';
 import type { Note } from '../reader/documents';
 import { keyOf, titleOf } from '../screens/library/model';
 import type { Entry } from '../server/catalog';
-import { active, closing, passing, problem } from '../server/client';
+import { active, closing, passing, problem, unstored } from '../server/client';
 import { denyVault, holdAccess, holdNotes, reconcileSaved, suspendVault } from './access';
-import { saveCopy, type Access } from './downloads';
+import { needsNoSpace, saveCopy, type Access } from './downloads';
 import { removeItem, savedItems, unpin, type SavedItem, type StoredAsset } from './library';
 
 type Source = Note | StoredAsset;
@@ -45,6 +45,8 @@ export function useCopy(entry?: Entry, current?: Source) {
   if (!current || copies.access.offline || !copies.allowed) return;
   return { label: 'Save offline', status: undefined, saved: false, icon: 'arrow.down.circle' as const, action: () => copies.save(entry, current) };
 }
+
+const device = () => Platform.OS === 'android' ? 'phone' : 'iPhone';
 
 interface Actions {
   access: Access;
@@ -95,6 +97,7 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       } else if (closing(reason)) {
         await suspendVault(scope, reason.message);
       } else if (entry) {
+        needsNoSpace(scope, entry, reason);
         // Also without a copy, because its preview and its words for the search are on this phone.
         await holdAccess(scope, entry, reason, signal);
         if (!signal.aborted) await update();
@@ -119,8 +122,10 @@ export function useCopies({ access, items, allowed, controller, changed, expired
       if (signal.aborted) return;
       const reason = problem(error);
       if (reason.kind === 'session') { expired(); return; }
-      if (reason.kind !== 'storage') await failed(entry, reason);
-      if (!signal.aborted) Alert.alert('Couldn’t update download', reason.message);
+      if (!unstored(reason)) await failed(entry, reason);
+      if (signal.aborted) return;
+      if (reason.kind === 'full') Alert.alert('Not enough storage', `Free up some space on this ${device()}, then try again.`);
+      else Alert.alert('Couldn’t update download', reason.message);
     } finally {
       if (!signal.aborted) setWorking(undefined);
     }
@@ -140,8 +145,7 @@ export function useCopies({ access, items, allowed, controller, changed, expired
     const remove = (erase: boolean) => {
       void perform(entry, () => (erase ? removeItem : unpin)(scope, entry));
     };
-    const device = Platform.OS === 'android' ? 'phone' : 'iPhone';
-    const message = `Changes only affect this ${device}. The original stays in your vault.`;
+    const message = `Changes only affect this ${device()}. The original stays in your vault.`;
     if (Platform.OS === 'android' && !offline && allowed) {
       // Android dialogs expose at most three buttons.
       Alert.alert(titleOf(entry), message, [

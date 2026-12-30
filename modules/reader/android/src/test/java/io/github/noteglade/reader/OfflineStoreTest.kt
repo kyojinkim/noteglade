@@ -115,6 +115,19 @@ class OfflineStoreTest {
     assertEquals("MISSING", code { read(b) })
   }
 
+  @Test fun `every account waits when it is not known what was refused`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "mine")
+    put(note, "theirs", account = "ben")
+    File(folder("carl").apply { mkdirs() }, "index").writeText("{")
+    call("pendingAll", account = "dora")
+    assertEquals("MISSING", code { read(note) })
+    assertEquals("MISSING", code { read(note, account = "ben") })
+    put(note, "mine")
+    assertEquals("mine", read(note).getString("content"))
+    assertEquals("MISSING", code { read(note, account = "ben") })
+  }
+
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun `a refused file is hidden in the notes that show it too`() {
     val note = entry("n1", "Plan.md")
@@ -180,6 +193,170 @@ class OfflineStoreTest {
     val opened = JSONObject(call("open") { put("entry", note).put("path", "img/a.png") })
     assertTrue(MediaFiles.file(context, opened.getString("handle")).readBytes().contentEquals(bytes))
     for (name in listOf("blob", "digest")) assertEquals(image.getString(name), opened.getString(name))
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `a saved file opens when there is no space for a copy`() {
+    val note = entry("n1", "Plan.md")
+    val bytes = picture()
+    val image = asset("a.png", bytes)
+    put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
+    fun open() = JSONObject(call("open") { put("entry", note).put("path", "a.png") }).getString("handle")
+    // Something else in the place of the folder stands in for a full disk.
+    val copies = File(context.cacheDir, "reader").apply { deleteRecursively(); writeText("") }
+    val first = open()
+    val second = open()
+    assertTrue(MediaFiles.file(context, first).readBytes().contentEquals(bytes))
+    assertTrue(opens(MediaFiles.file(context, first), "image"))
+    copies.delete()
+    // Only the handle goes. The saved file stays.
+    MediaFiles.discard(context, first)
+    assertFalse(MediaFiles.file(context, first).exists())
+    put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", second)))
+    // The file can also be saved for another account from there.
+    put(note, "text", assets = JSONArray().put(JSONObject(image.toString()).put("handle", second)), account = "ben")
+    assertTrue(File(folder("ben"), image.getString("digest")).readBytes().contentEquals(bytes))
+    MediaFiles.clear(context)
+    assertFalse(MediaFiles.file(context, second).exists())
+    assertTrue(MediaFiles.file(context, open()).readBytes().contentEquals(bytes))
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun `an open file stays until it is closed when its copy goes`() {
+    val note = entry("n1", "Plan.md")
+    val bytes = picture()
+    val image = asset("a.png", bytes)
+    fun save(text: String) = put(note, text, assets = JSONArray().put(JSONObject(image.toString()).put("handle", handle(bytes))))
+    // Something else in the place of the folder stands in for a full disk.
+    fun open(op: String = "open"): String {
+      val copies = File(context.cacheDir, "reader").apply { deleteRecursively(); writeText("") }
+      val answer = call(op) {
+        put("entry", note)
+        for (field in listOf("blob", "digest", "path", "kind")) put(field, image.getString(field))
+      }
+      copies.delete()
+      return if (op == "open") JSONObject(answer).getString("handle") else JSONArray("[$answer]").getString(0)
+    }
+    val file = File(folder(), image.getString("digest"))
+    fun shown(handle: String) = MediaFiles.file(context, handle).let { it.exists() && it.readBytes().contentEquals(bytes) }
+    val ways = mapOf<String, () -> Unit>("removed" to { call("remove") { put("entry", note) } },
+      "replaced" to { put(note, "a newer text without it") },
+      "refused" to { call("revokeAsset") { put("blob", image.getString("blob")) } })
+    for ((name, away) in ways) {
+      save("first")
+      val first = open()
+      val second = open("openVerified")
+      away()
+      // The storage does not give it any more, but both viewers can still turn their pages.
+      assertEquals(name, "MISSING", code { call("open") { put("entry", note).put("path", "a.png") } })
+      assertTrue(name, shown(first) && shown(second))
+      MediaFiles.discard(context, first)
+      assertTrue(name, shown(second))
+      MediaFiles.discard(context, second)
+      assertFalse(name, file.exists())
+    }
+    // A copy that is saved again keeps the file, also after the viewer is closed.
+    save("first")
+    val again = open()
+    call("remove") { put("entry", note) }
+    save("second")
+    MediaFiles.discard(context, again)
+    assertTrue(file.exists())
+    // A restart of the screen closes every viewer.
+    open()
+    call("remove") { put("entry", note) }
+    assertTrue(file.exists())
+    MediaFiles.clear(context)
+    assertFalse(file.exists())
+  }
+
+  @Test fun `a removal on a full disk uses the space that is kept for it`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "text")
+    val room = OfflineRoom.file(folder())
+    assertTrue(room.length() > 1 shl 20)
+    val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
+    var runs = 0
+    OfflineRoom.using(folder()) {
+      runs++
+      if (room.exists() || runs < 4) throw full
+    }
+    assertEquals(4, runs)
+    // Without that space the reason reaches the app. Any other failure says nothing about space.
+    assertEquals(full, runCatching { OfflineRoom.using(folder()) { throw full } }.exceptionOrNull())
+    call("remove") { put("entry", note) }
+    assertTrue(room.exists())
+    val other = java.io.IOException("broken")
+    assertEquals(other, runCatching { OfflineRoom.using(folder()) { throw other } }.exceptionOrNull())
+    assertTrue(room.exists())
+  }
+
+  @Test fun `the space for a removal grows with the list of copies`() {
+    // Also when one document makes the list much longer.
+    for (id in 1..3) {
+      put(entry("n$id", "Plan.md").put("title", "x".repeat(id * 2 shl 20)), "text")
+      assertTrue(OfflineRoom.file(folder()).length() > File(folder(), "index").length())
+    }
+    assertTrue(OfflineRoom.file(folder()).delete())
+    call("remove") { put("entry", entry("n1", "Plan.md")) }
+    assertTrue(OfflineRoom.file(folder()).length() > File(folder(), "index").length())
+  }
+
+  @Test fun `each account keeps its own space for a removal`() {
+    val note = entry("n1", "Plan.md")
+    put(note.put("title", "x".repeat(6 shl 20)), "text")
+    val size = OfflineRoom.file(folder()).length()
+    put(note.put("title", "short"), "text", account = "ben")
+    assertTrue(OfflineRoom.file(folder("ben")).delete())
+    call("remove", "ben") { put("entry", note) }
+    assertTrue(OfflineRoom.file(folder("ben")).exists())
+    assertEquals(size, OfflineRoom.file(folder()).length())
+    call("clearAccount", "ben")
+    assertFalse(folder("ben").exists())
+    assertEquals(size, OfflineRoom.file(folder()).length())
+  }
+
+  @Test fun `a copy that could not be saved keeps no space for its removal`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "text")
+    val size = OfflineRoom.file(folder()).length()
+    // The new list cannot be written, because a folder has its name.
+    File(folder(), "index.new/block").mkdirs()
+    val long = entry("n2", "Long.md").put("title", "x".repeat(6 shl 20))
+    assertTrue(runCatching { put(long, "text") }.isFailure)
+    assertEquals(size, OfflineRoom.file(folder()).length())
+    File(folder(), "index.new").deleteRecursively()
+    put(long, "text")
+    assertTrue(OfflineRoom.file(folder()).length() > size)
+  }
+
+  @Test fun `copies that cannot be listed are not taken for none`() {
+    put(entry("n1", "Plan.md"), "text")
+    // Something else in the place of the folder stands in for one that cannot be read.
+    val notes = File(context.noBackupFilesDir, "notes")
+    val away = File(context.noBackupFilesDir, "away")
+    assertTrue(notes.renameTo(away))
+    assertEquals("null", call("pendingAll"))
+    notes.writeText("")
+    assertEquals("STORAGE", code { call("pendingAll") })
+    assertTrue(notes.delete() && away.renameTo(notes))
+    assertEquals("null", call("pendingAll"))
+    assertEquals("MISSING", code { read(entry("n1", "Plan.md")) })
+  }
+
+  @Test fun `a refusal for a damaged list does not hold back the others`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "text", account = "ben")
+    File(folder("ben"), "index").writeText("{\"work\":")
+    for (op in listOf("pendingAccount", "pending", "clearVault", "revokeAsset"))
+      assertEquals("null", call(op, "ben") { put("blob", "b") })
+    // The list stays as it is. Nothing is read through it, and a new copy does not take its place.
+    assertTrue(runCatching { read(note, "ben") }.isFailure && runCatching { put(note, "new", account = "ben") }.isFailure)
+    assertEquals("{\"work\":", File(folder("ben"), "index").readText())
+    assertEquals("[]", call("vaultIds", "ben"))
+    call("clearAccount", "ben")
+    put(note, "new", account = "ben")
+    assertEquals("new", read(note, "ben").getString("content"))
   }
 
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -321,5 +498,71 @@ class OfflineStoreTest {
   @Test fun `an unknown command and an oversized note are refused`() {
     assertEquals("STORAGE", code { call("drop") })
     assertEquals("LIMIT", code { put(entry("big", "Big.md"), "x".repeat(10485761)) })
+  }
+
+  @Test fun `a copy stays readable when the list of copies cannot be replaced`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "old")
+    val index = File(folder(), "index")
+    val kept = index.readBytes()
+    // A folder that is not empty cannot be replaced by a file.
+    index.delete()
+    File(index, "block").mkdirs()
+    val error = runCatching { OfflineFiles(context, folder()).replace(index) { it.write(1) } }.exceptionOrNull()
+    assertTrue(error is java.io.IOException)
+    assertFalse(File(folder(), "index.new").exists())
+    index.deleteRecursively()
+    index.writeBytes(kept)
+    // The new list cannot be written, because a folder has its name.
+    File(folder(), "index.new/block").mkdirs()
+    assertTrue(runCatching { put(note, "new") }.isFailure)
+    assertEquals("old", read(note).getString("content"))
+    File(folder(), "index.new").deleteRecursively()
+    put(note, "new")
+    assertEquals("new", read(note).getString("content"))
+  }
+
+  @Test fun `a list of copies that cannot be read is no empty list`() {
+    val note = entry("n1", "Plan.md")
+    put(note, "kept")
+    val index = File(folder(), "index")
+    index.setReadable(false)
+    assertTrue(runCatching { call("items") }.isFailure)
+    assertTrue(runCatching { call("remember") { put("name", "Work") } }.isFailure)
+    index.setReadable(true)
+    assertEquals("kept", read(note).getString("content"))
+  }
+
+  @Test fun `what a full disk kept out of the list is written inside a file of a fixed size`() {
+    assertEquals("", OfflineOwed.read(context))
+    put(entry("n1", "Plan.md"), "text")
+    val file = File(context.noBackupFilesDir, "notes/owed")
+    for (text in listOf("first", "x".repeat(OfflineOwed.SIZE), "é", "")) {
+      OfflineOwed.write(context, text)
+      assertEquals(text, OfflineOwed.read(context))
+      assertEquals(OfflineOwed.SIZE.toLong(), file.length())
+    }
+    assertEquals("LIMIT", code { OfflineOwed.write(context, "x".repeat(OfflineOwed.SIZE + 1)) })
+    call("clearAccount")
+    assertTrue(file.exists())
+    // Without a place for it, no copy is saved.
+    file.delete()
+    File(file, "block").mkdirs()
+    assertTrue(runCatching { put(entry("n2", "Next.md"), "text") }.isFailure)
+    assertEquals(0, JSONArray(call("items")).length())
+    call("remember") { put("name", "Work") }
+  }
+
+  @Test fun `a full disk is told apart from other failures`() {
+    val system = android.system.ErrnoException("write", android.system.OsConstants.ENOSPC)
+    for (error in listOf(java.io.IOException("write failed", system), java.io.IOException("No space left on device"),
+      java.nio.file.FileSystemException("index.new", "index", "No space left on device"),
+      java.io.IOException("Failed to create new file", java.io.FileNotFoundException("open failed: ENOSPC (No space left on device)")))) {
+      assertEquals("FULL", code { storing { throw error } })
+    }
+    assertEquals("LIMIT", code { storing { failure("LIMIT") } })
+    val other = java.io.IOException("Connection reset")
+    assertEquals(other, runCatching { storing { throw other } }.exceptionOrNull())
+    assertEquals("kept", storing { "kept" })
   }
 }

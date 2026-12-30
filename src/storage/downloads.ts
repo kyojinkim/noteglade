@@ -3,7 +3,7 @@ import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
 import { resolveBlob } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
-import { active, check, closing, limited, problem, ReaderError, refusing, type Client } from '../server/client';
+import { active, check, closing, limited, problem, ReaderError, refusing, unstored, unusable, type Client } from '../server/client';
 import { answers, PATIENCE, type Session } from '../server/session';
 import { beginEntryCheck, closeVaults, denyAsset, denyVault, holdAccess, knownDocuments, reconcileSaved, suspendAccount, suspendVault, versionKeys } from './access';
 import {
@@ -345,8 +345,32 @@ async function markUnshowable(scope: Scope, entry: Entry, reason: ReaderError, g
   return putItem(scope, entry, null, [], checkedAt, true, true).then(() => true, () => false);
 }
 
-// Keep temporary handles until the transaction has verified the complete selection.
+// Copies that this phone had no space to update, since the app started. A new connection does not change that. One is
+// taken off when its new version is stored, or when the server has none that this phone could store.
+const cramped = new Set<string>();
+const nameIn = ({ base, account, vault }: Scope, { kind, id }: Entry) => [base, account, vault, kind, id].join('\n');
+
+export const lacksSpace = (scope: Scope, { entry }: SavedItem) => cramped.has(nameIn(scope, entry));
+
+function outOfSpace(scope: Scope, entry: Entry, full: boolean) {
+  if (full) cramped.add(nameIn(scope, entry));
+  else cramped.delete(nameIn(scope, entry));
+}
+
+// The server answered, and has nothing that would need the space. An open document can also bring this answer.
+export function needsNoSpace(scope: Scope, entry: Entry, reason: ReaderError) {
+  if (refusing(reason) || reason.kind === 'unlisted' || unusable(reason)) outOfSpace(scope, entry, false);
+}
+
 export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
+  current?: Note | StoredAsset, publishText?: () => Promise<void>, unshown?: Set<string>) {
+  const partial = await store(access, entry, signal, previous, current, publishText, unshown);
+  outOfSpace(access.scope, entry, false);
+  return partial;
+}
+
+// Keep temporary handles until the transaction has verified the complete selection.
+async function store(access: Access, entry: Entry, signal: AbortSignal, previous?: SavedItem,
   current?: Note | StoredAsset, publishText?: () => Promise<void>, unshown?: Set<string>) {
   const { client, data, scope, offline } = access;
   check(!offline, 'offline');
@@ -415,7 +439,7 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
         await add(await authorizedAsset(access, { path }, signal, deps.html, manifest, remaining, unshown));
       } catch (error) {
         const reason = problem(error);
-        if (closing(reason) || ['session', 'cancelled', 'storage'].includes(reason.kind)) throw error;
+        if (closing(reason) || unstored(reason) || ['session', 'cancelled'].includes(reason.kind)) throw error;
         if (limited(reason)) full = reason;
         // The file can have moved since. Another one that took its path is not a new version of it.
         const old = previous && assetOf(previous.assets, settle({ path }, data.entries));
@@ -431,7 +455,7 @@ export async function saveCopy(access: Access, entry: Entry, signal: AbortSignal
           await asked.get(reason);
           const kept = usable && !old.pending && old.size <= remaining && standsIn(old, { path }, data.entries) ? await openSaved(scope, previous.entry, old.path).catch(error => {
             // A full disk says nothing about the file, so the copy stays as it is.
-            if (problem(error).kind === 'storage') throw error;
+            if (unstored(problem(error))) throw error;
           }) : undefined;
           if (usable && kept) { await add({ ...old, ...kept, path }); continue; }
         }
@@ -519,7 +543,7 @@ const tried = new WeakMap<Client, Map<string, number>>();
 function inTurn({ client, scope }: Access, items: readonly SavedItem[]) {
   const times = tried.get(client) ?? new Map<string, number>();
   tried.set(client, times);
-  const id = ({ entry }: SavedItem) => [scope.vault, entry.kind, entry.id].join('\n');
+  const id = ({ entry }: SavedItem) => nameIn(scope, entry);
   const since = (item: SavedItem) => times.get(id(item)) ?? (item.pending ? 0 : item.checkedAt);
   let begun = false;
   return {
@@ -551,6 +575,7 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     let file = false;
     try {
       if (!entry) {
+        outOfSpace(access.scope, item.entry, false);
         const previous = item.entry.kind === 'file' && item.assets[0];
         if (!previous) continue;
         const gone = await checkMissing(access, previous, signal);
@@ -579,6 +604,8 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
     catch (error) {
       active(signal);
       const reason = problem(error);
+      if (reason.kind === 'full') outOfSpace(access.scope, item.entry, true);
+      needsNoSpace(access.scope, item.entry, reason);
       turn.stopped(item);
       // An open document and its preview follow this hold.
       await holdAccess(access.scope, item.entry, reason, signal);

@@ -23,26 +23,52 @@ struct OfflineLibrary {
   static let reads: Set = ["vaultIds", "vaults", "items", "read", "auditRead", "open", "search", "hasAsset", "openVerified",
     "dashboards", "dashboardApproval"]
 
+  static let additions: Set = ["remember", "put", "approveDashboard"]
+
   let db: OfflineDatabase
+  // There is no library yet, and no space for one. That must not keep the app from the server.
+  let homeless: Bool
+  let owed: OfflineOwed
+  let room: OfflineRoom
   let media: URL
   let cacheLimit: Int
 
   init(directory: URL, media: URL, cacheLimit: Int = 64 * 1024 * 1024) throws {
-    db = try OfflineDatabase(directory: directory)
+    do {
+      db = try OfflineDatabase(directory: directory)
+      homeless = false
+    } catch where outOfSpace(error) && OfflineDatabase.isEmpty(directory) {
+      db = try OfflineDatabase()
+      homeless = true
+    }
+    owed = OfflineOwed(directory: directory)
+    room = OfflineRoom(directory: directory)
     self.media = media
     self.cacheLimit = cacheLimit
   }
 
   func run(_ json: String) throws -> String {
     let command = try decodeJSON(LibraryCommand.self, json)
+    if homeless && Self.additions.contains(command.op) { throw OfflineFailure.full }
     let account = [command.base, command.account]
     // Commit a small denial record before potentially expensive BLOB cleanup.
     // A crash here or during the deletion must not re-enable reads on restart.
     let removal = ["remove", "clearAccount", "clearVault", "revokeAsset"].contains(command.op)
     try processCleanup(command, account: account, removal: removal)
     if removal { return "null" }
-    let result = try db.transaction { try execute(command, account: account) }
-    if command.op == "put" || command.op == "unpin" {
+    // Without a place for what the server refuses later, no copy is saved. The name comes first at every check of a vault.
+    if command.op == "put" {
+      try owed.prepare()
+      try room.prepare()
+    }
+    if command.op == "remember" {
+      try? owed.prepare()
+      try? room.prepare()
+    }
+    let work = { try execute(command, account: account) }
+    let result = try command.op == "unpin" ? carryOut(work) : db.transaction(growing: command.op == "put", work)
+    if command.op == "put" {
+      try? finishCleanup()
       db.releaseSpace()
     }
     // Only decides which temporary copy goes first. On a full disk it fails, and the copy is read all the same.
@@ -51,6 +77,13 @@ struct OfflineLibrary {
         UPDATE items SET lastUse=? WHERE kind=? AND item=?
           AND scope=(SELECT scope FROM vaults WHERE base=? AND account=? AND vault=?)
         """, [now, entry.kind, entry.id] + account + [vault])
+    }
+    if command.op == "openVerified", let blob = command.blob, let path = command.path, let vault = command.vault {
+      try? db.execute("""
+        UPDATE items SET lastUse=? WHERE scope=(SELECT scope FROM vaults WHERE base=? AND account=? AND vault=?) AND EXISTS
+          (SELECT 1 FROM links l WHERE l.scope=items.scope AND l.kind=items.kind AND l.item=items.item
+            AND l.blob=? AND l.path=?)
+        """, [now] + account + [vault, blob, path])
     }
     return result
   }
@@ -71,6 +104,11 @@ struct OfflineLibrary {
     case "pendingAccount":
       try db.execute("UPDATE items SET pending=1 WHERE " + accountWhere, account)
       try db.execute("UPDATE links SET pending=max(pending,1) WHERE " + accountWhere, account)
+      return "null"
+    // What the server refused is not known any more, so every copy of every account waits for it.
+    case "pendingAll":
+      try db.execute("UPDATE items SET pending=1")
+      try db.execute("UPDATE links SET pending=max(pending,1)")
       return "null"
     default: break
     }

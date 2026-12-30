@@ -28,7 +28,7 @@ enum LinkMark: String {
 struct NoteBlock: Decodable {
   struct Run: Decodable {
     let text: String
-    let bold, italic, strike, code, missing: Bool?
+    let bold, italic, strike, code, missing, comment: Bool?
     let link, image: Int?
   }
   let kind: String

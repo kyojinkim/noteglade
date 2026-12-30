@@ -11,6 +11,7 @@ const io = requireNativeModule<{
   thumbnail(handle: string): Promise<string | null>;
   clear(): Promise<void>;
 }>('ReaderIO');
+const failures: Record<string, ReaderError['kind']> = { INTEGRITY: 'integrity', LIMIT: 'limit', MEDIA: 'media', FULL: 'full' };
 
 export const discard = (handle: string) => waits() ? passed().then(() => io.discard(handle)) : io.discard(handle);
 export const thumbnail = (handle: string) => io.thumbnail(handle);
@@ -29,8 +30,8 @@ export const transfer: Transport = async (request, signal) => {
     return { ...result, bytes: result.error ? new TextEncoder().encode(result.error) : new Uint8Array() };
   } catch (error) {
     active(signal);
-    const code = (error as { code?: string }).code;
-    throw new ReaderError(code === 'INTEGRITY' ? 'integrity' : code === 'LIMIT' ? 'limit' : code === 'MEDIA' ? 'media' : 'network');
+    const code = (error as { code?: string }).code ?? '';
+    throw new ReaderError(failures[code] ?? 'network');
   } finally {
     signal.removeEventListener('abort', cancel);
     cancel();

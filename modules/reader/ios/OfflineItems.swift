@@ -93,10 +93,22 @@ extension OfflineLibrary {
         kind=excluded.kind,data=excluded.data
       """, key + [asset.digest, asset.size, asset.kind, asset.size])
     let rowID = try db.integer("SELECT rowid FROM assets WHERE scope=? AND blob=?", key)
-    try db.transfer(rowID: rowID, file: media.appendingPathComponent(handle), digest: asset.digest,
-                    size: asset.size, writing: true)
+    if var copy = OfflineMemory.data(handle) {
+      try db.transfer(rowID: rowID, digest: asset.digest, size: asset.size, next: { count in
+        defer { copy = copy.dropFirst(count) }
+        return Data(copy.prefix(count))
+      })
+      return
+    }
+    let file = try FileHandle(forReadingFrom: media.appendingPathComponent(handle))
+    defer { try? file.close() }
+    try db.transfer(rowID: rowID, digest: asset.digest, size: asset.size, next: { try file.read(upToCount: $0) })
   }
 
+  // The files that no copy keeps.
+  static let loose = "NOT EXISTS (SELECT 1 FROM links l WHERE l.scope=assets.scope AND l.blob=assets.blob)"
+
+  // Only records what has to go. It is deleted after the commit, in steps that need little space.
   func pruneCache() throws {
     // Charge each blob to its most recently used owner, with any pinned owner taking precedence.
     let order = try db.rows("""
@@ -114,9 +126,9 @@ extension OfflineLibrary {
     for (offset, item) in order.enumerated() {
       bytes += item.1
       if bytes > cacheLimit || offset >= 1000 {
-        try db.execute("DELETE FROM items WHERE rowid=? AND pinned=0", [item.0])
+        try db.execute("INSERT INTO cleanup SELECT scope,'remove',kind,item FROM items WHERE rowid=? AND pinned=0", [item.0])
       }
     }
-    try db.execute("DELETE FROM assets WHERE NOT EXISTS(SELECT 1 FROM links l WHERE l.scope=assets.scope AND l.blob=assets.blob)")
+    try db.execute("INSERT INTO cleanup SELECT scope,'revokeAsset','',blob FROM assets WHERE \(Self.loose) AND NOT EXISTS (SELECT 1 FROM cleanup c WHERE c.scope=assets.scope AND c.operation='revokeAsset' AND c.subject=assets.blob)")
   }
 }

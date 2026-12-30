@@ -12,7 +12,7 @@ interface ReaderIO {
 
 const io = requireNativeModule<ReaderIO>('ReaderIO');
 const failures: Record<string, ReaderError['kind']> = {
-  STORAGE: 'storage', TIMEOUT: 'timeout', INTEGRITY: 'integrity', LIMIT: 'limit', MEDIA: 'media',
+  STORAGE: 'storage', FULL: 'full', TIMEOUT: 'timeout', INTEGRITY: 'integrity', LIMIT: 'limit', MEDIA: 'media',
 };
 
 let nextJob = 0;

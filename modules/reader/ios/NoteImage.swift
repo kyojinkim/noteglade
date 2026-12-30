@@ -73,8 +73,7 @@ struct NoteImage: SwiftUI.View {
   }
 
   nonisolated private static func decode(_ handle: String) -> UIImage? {
-    guard let url = MediaFiles.location(handle),
-          let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+    guard let source = MediaFiles.source(handle),
           let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

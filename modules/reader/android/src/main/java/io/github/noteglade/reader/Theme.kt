@@ -37,6 +37,13 @@ internal fun readerColors(): ColorScheme {
     outlineVariant = tone(0xffc3c8d5,0xff424753))
 }
 
+// The colors of a comment in Baalda.
+internal class CommentColors(val paper: Color, val text: Color, val author: Color)
+
+@Composable
+internal fun commentColors() = if (isSystemInDarkTheme()) CommentColors(Color(0x2ef0b429), Color(0xfff3dc9c), Color(0xfff2c45c))
+  else CommentColors(Color(0xfffff1c7), Color(0xff5a470c), Color(0xff8a5a00))
+
 @Composable
 internal fun BrandMark() {
   val context = LocalContext.current
