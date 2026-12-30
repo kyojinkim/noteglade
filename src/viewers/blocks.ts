@@ -42,7 +42,7 @@ export function preview(content: string) {
   const start = body.slice(0, 4000);
   // Where a comment ends, only the whole text says. A note that is too large shows its comments as they are written.
   let text = start;
-  if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body); } catch { /* It is too deep. */ }
+  if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body, start.length); } catch { /* It is too deep. */ }
   const words = text.slice(0, cut(text, 0, 800)).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
     // Links and images of Markdown first, so ![[1]](image.png) is not read as ![[1]].
     .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')

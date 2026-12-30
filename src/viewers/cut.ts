@@ -1,12 +1,14 @@
 // What belongs to the character before it: accents, the color of a skin, the parts of a flag, Korean vowels and ends.
 const joined = /^[\p{M}\u1160-\u11FF\u200C\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/u;
+// The sign that joins two consonants of an Indian script into one character.
+const virama = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0C4D\u0CCD\u0D4D]/;
 // Two of these make the flag of a country.
 const letter = /^[\u{1F1E6}-\u{1F1FF}]/u;
 
 function between(text: string, from: number, at: number) {
   if (/^[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(text.slice(at - 1, at + 1)) || text[at - 1] === '\u200D') return false;
   const next = text.slice(at, at + 2);
-  if (joined.test(next)) return false;
+  if (joined.test(next) || virama.test(text[at - 1]!)) return false;
   if (!letter.test(next)) return true;
   let first = at;
   while (first - 2 >= from && letter.test(text.slice(first - 2, first))) first -= 2;

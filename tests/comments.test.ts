@@ -1,5 +1,6 @@
 import { compile, preview, source } from '../src/viewers/blocks';
 import { embedded } from '../src/reader/assets';
+import { parser } from '../src/viewers/links';
 import type { Entry } from '../src/server/catalog';
 
 const image: Entry = { kind: 'file', id: 'map', path: 'Map.png', name: 'Map.png' };
@@ -63,6 +64,13 @@ describe('comments in a note', () => {
     compile('%%\n'.repeat(60000), 'Note.md', []);
     preview('`%%'.repeat(60000));
     expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  test('a preview reads only the paragraphs that it shows', () => {
+    const inline = jest.spyOn(parser.inline, 'parse');
+    expect(preview('a %%b%% c\n\n' + 'word '.repeat(1000) + '\n\n' + '[%%d%%\n\n'.repeat(20_000)).slice(0, 8)).toBe('a c word');
+    expect(inline).toHaveBeenCalledTimes(2);
+    inline.mockRestore();
   });
 
   test('the name of an author keeps its link', () => {

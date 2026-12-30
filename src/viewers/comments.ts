@@ -47,8 +47,9 @@ export function signature(text: string) {
   return found?.[1]!.trim() ? found[0] : '';
 }
 
-// The text without its comments, for a preview. The parser finds them, so a preview and its note always agree.
-export function withoutComments(md: InstanceType<typeof MarkdownIt>, content: string) {
+// The start of the text without its comments, for a preview: at least `length` characters, or all of it. The parser
+// finds them, so a preview and its note always agree. It reads single paragraphs only as far as they are needed.
+export function withoutComments(md: InstanceType<typeof MarkdownIt>, content: string, length: number) {
   if (!content.includes('%%')) return content;
   const text = content.replace(/\r\n?/g, '\n'), starts = [0];
   for (const { index } of text.matchAll(/\n/g)) starts.push(index + 1);
@@ -60,7 +61,11 @@ export function withoutComments(md: InstanceType<typeof MarkdownIt>, content: st
   };
   // Where each % of the current block is. The parser drops what stands before a line, such as > or -, but never a %.
   let percents: number[] = [], passed = 0;
-  for (const token of md.parse(text, {})) {
+  const tokens: ReturnType<typeof md.parse> = [], env = {};
+  md.block.parse(text.replaceAll('\0', '\uFFFD'), md, env, tokens);
+  for (const token of tokens) {
+    const top = token.map ? at(token.map[0]) : 0;
+    if (shown.length + top - from >= length) return shown + text.slice(from, top);
     if (token.type === 'comment_block') leave(at(token.map![0]), at(token.map![1]));
     // The cells of a table say nothing of their place, but their row does.
     if (token.map && (token.type === 'inline' || token.type === 'tr_open')) {
@@ -71,7 +76,9 @@ export function withoutComments(md: InstanceType<typeof MarkdownIt>, content: st
     if (token.type !== 'inline') continue;
     const own = new Map(Array.from(token.content.matchAll(/%/g), (found, i) => [found.index, passed + i]));
     let open = 0;
-    for (const { type, meta } of token.children ?? []) {
+    const parts: typeof tokens = [];
+    md.inline.parse(token.content, md, env, parts);
+    for (const { type, meta } of parts) {
       if (type !== 'comment_open' && type !== 'comment_close') continue;
       const place = percents[own.get(meta!.at as number)!]!;
       if (type === 'comment_open') open = place;

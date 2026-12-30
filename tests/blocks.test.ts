@@ -18,14 +18,18 @@ describe('deep lists and quotes', () => {
   });
 });
 
-test.each(['👨‍👩‍👧', '🇰🇷', '👍🏽', '1️⃣', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'é', '한'])('a long text is not cut inside %s', character => {
-  for (let before = 1980; before <= 2000; before++) {
+// The accent and the Korean letters are separate characters here, and the last one joins two consonants of Hindi.
+test.each(['👨‍👩‍👧', '🇰🇷', '👍🏽', '1️⃣', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'e\u0301', '\u1112\u1161\u11AB', '\u0915\u094D\u0937'])('a long text is not cut inside %s', character => {
+  // One block takes two pieces of 2000.
+  for (let before = 3980; before <= 4000; before++) {
     const text = 'x'.repeat(before) + character.repeat(3) + 'y'.repeat(2500);
-    const parts = compile('```\n' + text + '\n' + text + '\n```', 'Note.md', []).blocks.map(block => block.text!);
     const cuts = source(text).blocks.map(block => block.text!);
-    expect(cuts.join('')).toBe(text);
-    expect(parts.join('\n')).toContain(character);
-    for (const part of cuts) expect(part.replaceAll(character, '').replace(/[xy]/g, '')).toBe('');
+    const parts = compile('%%\n' + text + '\n%%', 'Note.md', []).blocks.map(block => block.runs!.map(run => run.text).join(''));
+    for (const pieces of [cuts, parts]) {
+      expect(pieces.length).toBeGreaterThan(1);
+      expect(pieces.join('')).toBe(text);
+      for (const piece of pieces) expect(piece.replaceAll(character, '').replace(/[xy]/g, '')).toBe('');
+    }
   }
   for (let before = 220; before <= 240; before++) {
     expect(preview('x'.repeat(before) + character.repeat(9)).replaceAll(character, '')).toBe('x'.repeat(before));
