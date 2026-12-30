@@ -19,6 +19,8 @@ private fun pending(item: JSONObject) {
 // Only a list that is not there is an empty one. After any other failure, the next write would delete every copy.
 private fun stored(manifest: File) = try { JSONObject(String(java.nio.file.Files.readAllBytes(manifest.toPath()))) }
   catch (_: java.nio.file.NoSuchFileException) { JSONObject() }
+private val refusals = setOf("pendingAccount", "pending", "clearVault", "revokeAsset")
+private val removals = setOf("remove", "unpin", "clearVault", "revokeAsset")
 private fun fold(value: String) = Normalizer.normalize(
   Normalizer.normalize(value, Normalizer.Form.NFC).lowercase(), Normalizer.Form.NFC)
 
@@ -36,7 +38,10 @@ internal object OfflineStore {
     }
     // What the server refused is not known any more, so every copy of every account waits for it.
     if (op == "pendingAll") {
-      for (folder in File(context.noBackupFilesDir, "notes").listFiles { it: File -> it.isDirectory }.orEmpty()) {
+      val notes = File(context.noBackupFilesDir, "notes")
+      // A folder that cannot be listed is not an empty one.
+      val folders = notes.listFiles { it: File -> it.isDirectory } ?: if (notes.exists()) failure("STORAGE") else emptyArray()
+      for (folder in folders) {
         val list = File(folder, "index")
         // Nothing can be read through a damaged list either.
         val all = try { stored(list) } catch (_: org.json.JSONException) { continue }
@@ -58,9 +63,15 @@ internal object OfflineStore {
         live.add(item.optString("search"))
         item.assets().forEach { live.add(it.getString("digest")) }
       }
-      dir.listFiles()?.filter { it.name.length == 64 && it.name !in live }?.forEach { it.delete() }
+      dir.listFiles()?.filter { it.name.length == 64 && it.name !in live }?.forEach(MediaFiles::drop)
     }
-    val vaults = stored(manifest)
+    val vaults = try { stored(manifest) } catch (error: org.json.JSONException) {
+      // Nothing can be read through a damaged list, so what the server refuses is hidden already.
+      if (op in refusals) return "null"
+      // Signing out asks for the names first, and then deletes the list.
+      if (op == "vaultIds") return "[]"
+      throw error
+    }
     val id = c.optString("vault")
     val vault = vaults.optJSONObject(id) ?: JSONObject().put("id", id).put("name", id)
       .put("items", JSONObject()).put("approvals", JSONObject())
@@ -77,8 +88,14 @@ internal object OfflineStore {
     try {
       if (op == "remember" || op == "put") made.getOrThrow()
       // Without a place for what the server refuses later, no copy is saved. The name comes first at every check of a vault.
-      if (op == "put") OfflineOwed.prepare(context)
-      if (op == "remember") runCatching { OfflineOwed.prepare(context) }
+      if (op == "put") {
+        OfflineOwed.prepare(context)
+        OfflineRoom.prepare(context, manifest.length())
+      }
+      if (op == "remember") {
+        runCatching { OfflineOwed.prepare(context) }
+        runCatching { OfflineRoom.prepare(context, manifest.length()) }
+      }
       when (op) {
         "vaultIds" -> return JSONArray(vaults.keys().asSequence().toList()).toString()
         "vaults" -> return JSONArray(vaults.objects().filter { v -> v.getJSONObject("items").objects().any { it.visible() } }
@@ -227,13 +244,15 @@ internal object OfflineStore {
         else -> failure("STORAGE")
       }
       if (op == "put" || op == "unpin") pruneCache(vaults)
-      files.replace(manifest) { it.write(vaults.toString().toByteArray()) }
+      val write = { files.replace(manifest) { it.write(vaults.toString().toByteArray()) } }
+      if (op in removals) OfflineRoom.using(context, write) else write()
     } catch (error: Exception) {
       // A write that fails leaves every copy as it was. What it stored before belongs to none of them.
       if (op == "put") runCatching { sweep(stored(manifest)) }
       throw error
     }
     sweep(vaults)
+    if (op in removals) runCatching { OfflineRoom.prepare(context, manifest.length()) }
     return "null"
   }
 }

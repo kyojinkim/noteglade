@@ -36,18 +36,29 @@ internal fun File.digest(): String {
 }
 
 internal object MediaFiles {
-  // On a full disk a handle stands for the saved file itself instead of a copy. That file must never be deleted here.
-  private val saved = java.util.concurrent.ConcurrentHashMap<String, File>()
+  // On a full disk a handle stands for the saved file itself instead of a copy.
+  private val saved = mutableMapOf<String, File>()
+  // Those of them that no copy names any more. Each one goes with its last handle, because a viewer still reads it.
+  private val unnamed = mutableSetOf<File>()
   fun dir(context: Context) = File(context.cacheDir, "reader").apply { mkdirs() }
-  fun file(context: Context, id: String): File {
+  @Synchronized fun file(context: Context, id: String): File {
     if (UUID.fromString(id).toString() != id) failure("MISSING")
     return saved[id] ?: File(dir(context), id)
   }
   fun create(context: Context) = file(context, UUID.randomUUID().toString())
-  fun keep(id: String, file: File) { saved[id] = file }
-  fun discard(context: Context, id: String) { if (saved.remove(id) == null) file(context, id).delete() }
-  fun clear(context: Context) {
+  @Synchronized fun keep(id: String, file: File) { saved[id] = file }
+  // The storage deletes a saved file only through this, and says here that a copy names it again.
+  @Synchronized fun drop(file: File) {
+    unnamed.add(file)
+    release(file)
+  }
+  @Synchronized fun name(file: File) { unnamed.remove(file) }
+  private fun release(file: File) { if (file in unnamed && file !in saved.values && unnamed.remove(file)) file.delete() }
+  @Synchronized fun discard(context: Context, id: String) { saved.remove(id)?.let(::release) ?: file(context, id).delete() }
+  @Synchronized fun clear(context: Context) {
+    val shown = saved.values.toSet()
     saved.clear()
+    shown.forEach(::release)
     dir(context).listFiles()?.forEach { it.delete() }
   }
   fun read(context: Context, id: String): String {
@@ -83,6 +94,31 @@ internal object OfflineOwed {
   }
 }
 
+// Space for a removal on a full disk, because the new list of copies is written before anything is deleted.
+internal object OfflineRoom {
+  private const val SIZE = 4 shl 20
+  fun file(context: Context) = File(context.noBackupFilesDir, "notes/room")
+  // Enough for the list as it is, and for some more documents.
+  fun prepare(context: Context, list: Long) {
+    val file = file(context)
+    if (file.length() >= maxOf(SIZE.toLong(), list + (1 shl 20))) return
+    val part = ByteArray(1 shl 20) { 32 }
+    OfflineFiles(context, file.parentFile!!).replace(file) { repeat(maxOf(SIZE.toLong(), list * 2).div(part.size).toInt() + 1) { _ -> it.write(part) } }
+  }
+  // Runs the work again without that file, if the work finds no space.
+  fun using(context: Context, work: () -> Unit) {
+    try { return work() } catch (error: java.io.IOException) {
+      if (!outOfSpace(error) || !file(context).delete()) throw error
+    }
+    // The system can take a moment to give the space back.
+    repeat(50) {
+      try { return work() } catch (error: java.io.IOException) { if (!outOfSpace(error)) throw error }
+      Thread.sleep(20)
+    }
+    work()
+  }
+}
+
 internal class OfflineFiles(private val context: Context, private val dir: File) {
   fun blob(hash: String): File {
     if (!hash.matches(Regex("[a-f0-9]{64}"))) failure("INTEGRITY")
@@ -106,6 +142,7 @@ internal class OfflineFiles(private val context: Context, private val dir: File)
   }
   fun store(hash: String, write: (File) -> Unit) {
     val target = blob(hash)
+    MediaFiles.name(target)
     if (target.exists() && target.digest() == hash) return
     val temp = File.createTempFile("new", ".part", dir)
     try {
