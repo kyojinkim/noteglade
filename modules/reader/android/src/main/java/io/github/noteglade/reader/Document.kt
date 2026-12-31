@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.Role
@@ -19,7 +21,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -48,34 +52,57 @@ internal fun Document(page: JSONObject, blocks: org.json.JSONArray, send: Send) 
       entries.getOrNull(i)?.let { send("position",it.first.toString() + ":" + it.second,"") }
     }
   }
+  // Blocks of one callout follow each other, up to the title of the next.
+  fun joined(above: Int) = entries.getOrNull(above)?.third?.optString("callout").let { kind ->
+    val below = entries.getOrNull(above + 1)?.third
+    !kind.isNullOrEmpty() && kind == below?.optString("callout") && !below.optBoolean("title")
+  }
   val offsets = remember(blocks) { mutableMapOf<Int,ScrollState>() }
   SelectionContainer {
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(blockGap), contentPadding = PaddingValues(vertical = 16.dp)) {
       items(entries.size) { i ->
         val block = entries[i].third
-        val rows = block.optJSONArray("rows")
-        if (rows == null) BlockContent(block,page,images,send)
-        else {
-          val (index,r) = entries[i]
-          val row = rows.getJSONArray(r)
-          val scroll = offsets.getOrPut(index) { ScrollState(0) }
-          Row(Modifier.horizontalScroll(scroll)) {
-            for (c in 0 until row.length()) {
-              val cell = remember(row,c) { JSONObject().put("kind","cell").put("runs",row.getJSONArray(c)) }
-              Column(Modifier.width(164.dp).padding(horizontal = 6.dp)) {
-                BlockContent(cell,page,images,send,r == 0)
-              }
-            }
-          }
-          HorizontalDivider()
-        }
+        if (block.has("callout")) Callout(block.getString("callout"), joined(i - 1), joined(i)) { Entry(entries[i], page, images, offsets, send) }
+        else Entry(entries[i], page, images, offsets, send)
       }
     }
   }
 }
 
+// A color and a bar behind the blocks of one callout. They also fill the space before the next block.
 @Composable
-private fun InlineImage(index: Int, caption: String, link: Int, images: org.json.JSONArray?, send: Send) {
+private fun Callout(kind: String, joinedAbove: Boolean, joinedBelow: Boolean, content: @Composable ColumnScope.() -> Unit) {
+  val color = calloutStyle(kind).second
+  Column(Modifier.fillMaxWidth().drawBehind {
+    val height = size.height + if (joinedBelow) blockGap.roundToPx() else 0
+    drawRect(color.copy(alpha = 0.1f), size = Size(size.width, height))
+    drawRect(color, size = Size(3.dp.toPx(), height))
+  }.padding(start = 14.dp, end = 10.dp, top = if (joinedAbove) 0.dp else 12.dp, bottom = if (joinedBelow) 0.dp else 12.dp), content = content)
+}
+
+private val blockGap = 14.dp
+
+// One block, or one row of a table.
+@Composable
+private fun Entry(entry: Triple<Int, Int, JSONObject>, page: JSONObject, images: org.json.JSONArray?, offsets: MutableMap<Int, ScrollState>, send: Send) {
+  val (index, r, block) = entry
+  val rows = block.optJSONArray("rows")
+  if (rows == null) { BlockContent(block,page,images,send); return }
+  val row = rows.getJSONArray(r)
+  val scroll = offsets.getOrPut(index) { ScrollState(0) }
+  Row(Modifier.horizontalScroll(scroll)) {
+    for (c in 0 until row.length()) {
+      val cell = remember(row,c) { JSONObject().put("kind","cell").put("runs",row.getJSONArray(c)) }
+      Column(Modifier.width(164.dp).padding(horizontal = 6.dp)) {
+        BlockContent(cell,page,images,send,r == 0)
+      }
+    }
+  }
+  HorizontalDivider()
+}
+
+@Composable
+private fun InlineImage(index: Int, caption: String, link: Int, web: Int, images: org.json.JSONArray?, send: Send) {
   val file = images?.optJSONObject(index) ?: return
   val handle = file.optString("handle")
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -91,7 +118,8 @@ private fun InlineImage(index: Int, caption: String, link: Int, images: org.json
   }
   decoded?.getOrNull()?.let {
     Image(it.image.asImageBitmap(),caption,Modifier.fillMaxWidth().heightIn(max = 420.dp).clickable {
-      if (link >= 0) send("link",link.toString(),"") else send("image",index.toString() + "\n" + caption,"")
+      if (web >= 0) send("web",web.toString(),"")
+      else if (link >= 0) send("link",link.toString(),"") else send("image",index.toString() + "\n" + caption,"")
     })
   }
 }
@@ -129,22 +157,30 @@ private fun LinkRow(block: JSONObject, page: JSONObject, send: Send) {
 @Composable
 private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.JSONArray?, send: Send, header: Boolean = false) {
   val accent = MaterialTheme.colorScheme.primary
-  if (block.optString("kind") == "image") InlineImage(block.optInt("target"),block.optString("text"),block.optInt("link",-1),images,send)
+  if (block.optString("kind") == "image") InlineImage(block.optInt("target"),block.optString("text"),block.optInt("link",-1),block.optInt("web",-1),images,send)
   block.optJSONArray("runs")?.rows()?.filter { it.has("image") }?.forEach {
-    InlineImage(it.getInt("image"),it.optString("text"),it.optInt("link",-1),images,send)
+    InlineImage(it.getInt("image"),it.optString("text"),it.optInt("link",-1),it.optInt("web",-1),images,send)
   }
   val kind = block.getString("kind")
   if (kind == "rule") { HorizontalDivider(); return }
+  if (kind == "code") { CodeBlock(block,page.optInt("fontSize",17)); return }
   if (kind == "link" && !block.optBoolean("quote")) { LinkRow(block,page,send); return }
   val gray = MaterialTheme.colorScheme.onSurfaceVariant
   val away = offline(page)
   val note = commentColors()
+  val highlight = highlightColor()
   val closed = mutableListOf<String>()
   val text = buildAnnotatedString {
+    fun small(run: JSONObject) = run.optBoolean("note") || run.optBoolean("sup") || run.optBoolean("sub")
     fun part(run: JSONObject, link: Int) {
       val label = (if (run.has("image") || kind == "image") "[Image] " else "") + run.optString("text")
       val missing = run.optBoolean("missing")
-      if (away && (missing || linkState(page, link) == "unsaved")) {
+      val web = run.optInt("web", -1)
+      if (web >= 0) {
+        withLink(LinkAnnotation.Clickable("web$web", TextLinkStyles(
+          SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
+        )) { send("web", web.toString(), "") }) { append(label) }
+      } else if (away && (missing || linkState(page, link) == "unsaved")) {
         // Not on this phone, or not in the vault: offline they look the same. A tap says so.
         closed += label
         withLink(LinkAnnotation.Clickable("missing", TextLinkStyles(SpanStyle(color = gray))) {
@@ -164,7 +200,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
       if (state.isEmpty() || (away && state == "unsaved")) return
       append("\u00A0"); appendInlineContent(state, " ")
     }
-    if (block.optBoolean("quote")) append("│  ")
+    if (block.optBoolean("quote") && !block.has("callout")) append("│  ")
     if (block.has("checked")) append(if (block.getBoolean("checked")) "☑  " else "☐  ")
     else if (block.has("marker")) append(block.getString("marker") + "  ")
     val own = block.optInt(if (kind == "link") "target" else "link", -1)
@@ -177,11 +213,14 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
       val comment = run.optBoolean("comment")
       withStyle(SpanStyle(
         color = if (!comment) Color.Unspecified else if (bold) note.author else note.text,
-        background = if (comment) note.paper else Color.Unspecified,
+        background = if (comment) note.paper else if (run.optBoolean("mark")) highlight else Color.Unspecified,
+        fontSize = if (small(run)) 0.7.em else TextUnit.Unspecified,
+        baselineShift = if (!small(run)) null else if (run.optBoolean("sub")) BaselineShift.Subscript else BaselineShift.Superscript,
         fontWeight = if (bold) FontWeight.Bold else if (comment) FontWeight.Normal else null,
         fontStyle = if (run.optBoolean("italic")) FontStyle.Italic else null,
         fontFamily = if (run.optBoolean("code")) FontFamily.Monospace else null,
-        textDecoration = if (run.optBoolean("strike")) TextDecoration.LineThrough else null
+        textDecoration = TextDecoration.combine(listOfNotNull(TextDecoration.LineThrough.takeIf { run.optBoolean("strike") },
+          TextDecoration.Underline.takeIf { run.optBoolean("underline") })).takeIf { it != TextDecoration.None }
       )) { part(run, run.optInt("link", -1)) }
       // One link can have several styles. Its mark comes after the last one.
       val link = run.optInt("link", -1)
@@ -192,13 +231,21 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   val style = when {
     block.optInt("heading") == 1 -> type.headlineMedium.copy(fontWeight = FontWeight.Bold)
     block.has("heading") -> type.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-    kind == "code" || kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+    kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     else -> type.bodyLarge.copy(fontSize = page.optInt("fontSize",17).sp)
   }
+  val title = block.optBoolean("title")
   // TalkBack cannot see that a link is gray.
-  Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp)
+  val words = @Composable { Text(text, Modifier.padding(start = (block.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp)
     .semantics { if (closed.isNotEmpty()) stateDescription = "Not saved offline: " + closed.joinToString() },
-    inlineContent = linkMarks, style = if (header) style.copy(fontWeight = FontWeight.Bold) else style)
+    inlineContent = linkMarks, style = if (header || title) style.copy(fontWeight = FontWeight.Bold) else style) }
+  if (!title) { words(); return }
+  val callout = block.optString("callout")
+  val (symbol, color) = calloutStyle(callout)
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Glyph(symbol, color, modifier = Modifier.size(20.dp).semantics { contentDescription = callout.replaceFirstChar(Char::uppercase) })
+    words()
+  }
 }
 
 private val linkMarks = listOf("saved", "partial", "unsaved").associateWith { state ->

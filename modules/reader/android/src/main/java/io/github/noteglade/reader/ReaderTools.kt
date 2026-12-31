@@ -98,18 +98,7 @@ internal fun ReaderSheet(page: JSONObject,send: Send) {
         ListItem(onClick = {
           if (option?.has("copy") == true) {
             val text = option.getString("copy")
-            // Leave room for parcel metadata and concurrent Binder transactions.
-            if (text.length > 250_000) {
-              android.widget.Toast.makeText(context, "Note too large to copy", android.widget.Toast.LENGTH_SHORT).show()
-              return@ListItem
-            }
-            try {
-              context.getSystemService(android.content.ClipboardManager::class.java)
-                .setPrimaryClip(android.content.ClipData.newPlainText(label, text))
-            } catch (_: RuntimeException) {
-              android.widget.Toast.makeText(context, "Could not copy note", android.widget.Toast.LENGTH_SHORT).show()
-              return@ListItem
-            }
+            if (!copyText(context, label, text, "Note")) return@ListItem
           }
           if (pages) finish("page",(index + 1).toString()) else finish("choose",label)
         }, leadingContent = if (icon != null) ({ Glyph(icon) }) else null,

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert, Linking } from 'react-native';
 import { discard } from '../src/platform/io';
 import type { Catalog, Entry } from '../src/server/catalog';
 import { ReaderError, type Reply } from '../src/server/client';
@@ -756,6 +757,29 @@ test.each([['of another document', false, 'old'], ['of this document', true, 'ph
       expect(screen.queryByTestId('ReaderIO')?.props.handle).not.toBe('saved-image');
     }
   });
+
+test('a web link opens only after the reader has seen its address', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}), launch = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error());
+  mockOffline.mockImplementation(async input => JSON.parse(input).op === 'read'
+    ? JSON.stringify({ content: '[Site](https://example.com/a) x\n\n```js\nconst a\n```', path: entry.path, checkedAt: 1 }) : 'null');
+  const access = { client: {}, data, scope: { base, account: 'reader', vault: data.vault.id }, offline: true };
+  await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
+    <Reader client={{} as never} data={data} initial={entry} expired={jest.fn()} close={jest.fn()} /></CopyContext.Provider>);
+  const press = (value: string) => fireEvent(screen.getByTestId('ReaderNoteView'), 'onNoteAction', { nativeEvent: { action: 'web', value } });
+  await waitFor(() => expect(noteText()).toContain('Site'));
+  expect(blocks()).toContainEqual(expect.objectContaining({ kind: 'code', text: 'const a', runs: [{ text: 'const', color: 'keyword' }, { text: ' a' }] }));
+  await press('1');
+  await press('');
+  expect(alert).not.toHaveBeenCalled();
+  await press('0');
+  expect(alert).toHaveBeenLastCalledWith('Open external link?', 'https://example.com/a', expect.any(Array));
+  expect(launch).not.toHaveBeenCalled();
+  await act(async () => alert.mock.calls[0]![2]![1]!.onPress!());
+  expect(launch).toHaveBeenCalledWith('https://example.com/a');
+  expect(alert).toHaveBeenLastCalledWith('Couldn’t open link', expect.any(String));
+  alert.mockRestore();
+  launch.mockRestore();
+});
 
 test('a link to an image that is saved with its note opens the saved image', async () => {
   const path = 'Journée/Photo.png';

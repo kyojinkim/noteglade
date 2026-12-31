@@ -20,7 +20,7 @@ extension NoteBody {
               ForEach(parts.indices, id: \.self) { part in
                 if let run = parts[part].first, let image = run.image {
                   // The table scrolls sideways, so the image needs a width of its own.
-                  picture(image, caption: run.text, link: run.link, height: 180).frame(width: 200)
+                  picture(image, caption: run.text, link: run.link, web: run.web, height: 180).frame(width: 200)
                 } else {
                   words(parts[part], size: size * 0.9, weight: row == 0 ? .semibold : .regular)
                     .textSelection(.enabled)

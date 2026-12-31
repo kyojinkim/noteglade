@@ -86,7 +86,7 @@ test('offline mockups can use ready and state, never a live read, navigation or 
 test('only a confirmed external URL can open an app, never a credential or an unexpected scheme', async () => {
   const { bridge, host } = setup();
   const launch = (url: string) => bridge.request('app.openExternal', { url });
-  for (const url of ['file:///x', 'https://u:p@notes.test/', 'https://@notes.test/', 'https:\\broken', 'mailto:x@y.test%0abcc:z', 'javascript:alert(1)', 'http://test.org/']) {
+  for (const url of ['file:///x', 'https://u:p@notes.test/', 'https://@notes.test/', 'https://notes.test?x@y', 'https:\\broken', 'mailto:x@y.test%0abcc:z', 'javascript:alert(1)', 'http://test.org/']) {
     await expect(launch(url)).rejects.toThrow();
   }
   expect(host.prompt).not.toHaveBeenCalled();

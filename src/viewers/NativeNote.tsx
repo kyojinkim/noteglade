@@ -1,5 +1,5 @@
 import { layout } from '../screens/ui';
-import { Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import { requireNativeView } from 'expo';
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ViewProps } from 'react-native';
@@ -9,6 +9,7 @@ import type { Client } from '../server/client';
 import type { DocumentInfo } from '../screens/ReaderHeader';
 import { keyOf } from '../screens/library/model';
 import { AttachmentOwner, CopyContext } from '../storage/Copies';
+import { colored } from './code';
 import { bookmark, compile, resume, source } from './blocks';
 import { assetOf, documentAt, targetKey, type Kept, type Target } from './links';
 import { useFile } from './Media';
@@ -42,6 +43,15 @@ interface Props extends Access {
   back: () => void; expand: () => void; options: () => void;
   // The block at the top of the screen.
   start?: number; moved: (block: number) => void;
+}
+
+// The reader sees where a link leads before another app opens it.
+function leave(address: string) {
+  Alert.alert('Open external link?', address, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Open link', onPress: () => void Linking.openURL(address)
+      .catch(() => Alert.alert('Couldn’t open link', 'No app on this device can open it.')) },
+  ]);
 }
 
 // Own the verified file for one inline image while the note stays open.
@@ -84,7 +94,7 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
   }, [items, note, owner, ownerKey, data.entries, path, offline]);
   // An error takes the place of the text.
   const failed = !!props.error;
-  const blocks = useMemo(() => JSON.stringify(failed ? [] : note?.blocks ?? []), [note, failed]);
+  const blocks = useMemo(() => JSON.stringify(failed ? [] : colored(note?.blocks ?? [])), [note, failed]);
   const [wanted, setWanted] = useState<Record<string, number>>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
 
@@ -106,6 +116,11 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
         const target = note?.links[index];
         if (offline && (!target || states[index] === 'unsaved')) props.unsaved?.();
         else if (target) open(target);
+        break;
+      }
+      case 'web': {
+        const address = value ? note?.web?.[index] : undefined;
+        if (address) leave(address);
         break;
       }
       // Request a file only when its block comes near the screen.

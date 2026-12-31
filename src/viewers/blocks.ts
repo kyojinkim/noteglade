@@ -1,26 +1,37 @@
+import { hostAddress, linkAddress } from '../reader/external';
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
 import { signature, withoutComments } from './comments';
+import { withoutTags } from './html';
 import { cut } from './cut';
-import { embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
+import { calloutOf, footnoteOf, isTitle, type Callout } from './marks';
+import { documentAt, embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
 // In a table an image is part of its cell: `image` is its index and `text` its caption.
 // `comment`: not part of the text of the note. It is drawn on a color of its own.
-interface Run { text: string; bold?: true; italic?: true; strike?: true; code?: true; link?: number; missing?: true; image?: number; comment?: true }
+// `web`: an index into the addresses outside the vault. `note`: the number of a footnote.
+interface Run {
+  text: string; bold?: true; italic?: true; strike?: true; code?: true; mark?: true; note?: true; sup?: true; sub?: true; underline?: true;
+  link?: number; web?: number; missing?: true; image?: number; comment?: true;
+}
 interface Block {
   kind: 'text' | 'code' | 'rule' | 'link' | 'image' | 'caption' | 'table' | 'source';
   runs?: Run[]; text?: string; target?: number; pdf?: boolean;
   // On an image inside a link: a tap opens the link.
-  link?: number;
+  link?: number; web?: number;
   heading?: number; quote?: boolean; depth?: number; marker?: string;
   // Set on a task. The box replaces its bullet.
   checked?: boolean;
   rows?: Run[][][];
+  // The language of code, as the note has it.
+  lang?: string;
+  // On every block of a callout, which is a quote too. Its first block is the title.
+  callout?: Callout; title?: true;
 }
 // `outside` is set when the note has an image that is not a file of the vault.
-export interface Compiled { locations?: Locations; unresolvedImages?: string[]; blocks: Block[]; links: Target[]; images: Target[]; outside?: true; wiki?: ReadonlyMap<string, Target> }
+export interface Compiled { locations?: Locations; unresolvedImages?: string[]; blocks: Block[]; links: Target[]; web?: string[]; images: Target[]; outside?: true; wiki?: ReadonlyMap<string, Target> }
 
 // Properties at the top of a note are not part of its text. Without this,
 // Markdown reads their closing line as the underline of a heading.
@@ -43,7 +54,11 @@ export function preview(content: string) {
   // Where a comment ends, only the whole text says. A note that is too large shows its comments as they are written.
   let text = start;
   if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body, start.length); } catch { /* It is too deep. */ }
+  text = withoutTags(text);
   const words = text.slice(0, cut(text, 0, 800)).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
+    .replace(/^((?:\s*>)+\s*)\[![\w-]+\][+-]?/gm, '$1')
+    .replace(/\[\^[^\s[\]%]+\]:?/g, '')
+    .replace(/(?<!=)==(?=[^\s=])([^\n]*?[^\s=])==(?!=)/g, '$1')
     // Links and images of Markdown first, so ![[1]](image.png) is not read as ![[1]].
     .replace(/!?\[((?:\[[^\]]*\]|[^[\]])*)\]\(\s*(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, '$1')
     // Again, for an image inside a link.
@@ -52,7 +67,7 @@ export function preview(content: string) {
     // The number after | is a width, so the name of the file is the text.
     .replace(/!\[\[([^\]|\n]+)\|\s*\d+(?:x\d+)?\s*\]\]/g, '$1')
     .replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]+)\]\]/g, '$1')
-    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/^(?:[ \t]*>)+|[#*_~`]/gm, '').replace(/\s+/g, ' ').trim();
   // Half an emoji at the end is not valid text, and the whole list would not be shown.
   return words.slice(0, cut(words, 0, 240));
 }
@@ -158,10 +173,13 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   // The names of images that lead nowhere now.
   let unresolvedImages: string[] | undefined;
   let wiki: Map<string, Target> | undefined;
-  const links: Target[] = [], images: Target[] = [];
+  const links: Target[] = [], web: string[] = [], images: Target[] = [];
   const lists: (number | null)[] = [];
   const depth = () => Math.min(lists.length, DEEPEST) || undefined;
-  let heading: number | undefined, quote = 0, marker: string | undefined, checked: boolean | undefined;
+  // The callout of each open quote. A quote inside a callout is part of it.
+  const quotes: (Callout | undefined)[] = [];
+  let title: true | undefined;
+  let heading: number | undefined, marker: string | undefined, checked: boolean | undefined;
   // True until a list item gets its first content. Only that content can make the item a task.
   let fresh = false;
   let rows: Run[][][] | undefined;
@@ -196,7 +214,8 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   // Every block inside a quote is drawn as part of it.
   function put(block: Block) {
     locations.lines.push(line);
-    blocks.push(quote > 0 ? { ...block, quote: true } : block);
+    blocks.push(quotes.length ? { ...block, quote: true, callout: quotes[quotes.length - 1], title } : block);
+    title = undefined;
   }
   function add(runs: Run[]) {
     if (!runs.length && !marker) return;
@@ -208,13 +227,38 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     if (marker) add([]);
   }
 
+  // A footnote has the number of the first place that names it. Any that no place names come after those.
+  const notes = new Map<string, number>();
+  for (const { type, children, meta } of [...tokens.filter(token => token.type === 'inline'), ...tokens.filter(token => token.type === 'footnote_open')]) {
+    for (const found of type === 'inline' ? children ?? [] : [{ meta }]) {
+      const name = footnoteOf(found);
+      if (name !== undefined && !notes.has(name)) notes.set(name, notes.size + 1);
+    }
+  }
+  const numbered = (token: { meta: unknown }) => `[${notes.get(footnoteOf(token) ?? '')}]`;
+  const addresses = new Map<string, number>();
+  // Where a link leads out of the vault, as an index into `web`.
+  function outward(part: Parameters<typeof linkTarget>[0]) {
+    if (isWiki(part)) return;
+    const href = String(part.attrGet('href') ?? ''), file = plainPath(part, path);
+    // A document at that path comes before an address that is written without https: or mailto:.
+    if (file !== undefined && documentAt(entries, { path: file })) return;
+    const address = linkAddress(href) ?? hostAddress(href);
+    if (address === undefined) return;
+    const index = addresses.get(address) ?? web.push(address) - 1;
+    addresses.set(address, index);
+    return index;
+  }
+
   for (const token of tokens) {
     if (token.map) line = offset + token.map[0];
     switch (token.type) {
       case 'heading_open': heading = Number(token.tag.slice(1)); fresh = false; break;
       case 'heading_close': heading = undefined; break;
-      case 'blockquote_open': quote++; fresh = false; break;
-      case 'blockquote_close': quote--; break;
+      case 'blockquote_open': quotes.push(calloutOf(token) ?? quotes[quotes.length - 1]); fresh = false; break;
+      case 'blockquote_close': quotes.pop(); break;
+      case 'footnote_open': lead(); lists.push(null); marker = numbered(token); break;
+      case 'footnote_close': add([]); lists.pop(); break;
       case 'bullet_list_open': lead(); lists.push(null); break;
       case 'ordered_list_open': lead(); lists.push(Number(token.attrGet('start') ?? '1')); break;
       case 'ordered_list_close':
@@ -229,12 +273,14 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'list_item_close': add([]); fresh = false; break;
       case 'hr': lead(); put({ kind: 'rule' }); fresh = false; break;
       case 'code_block':
-      case 'fence':
+      case 'fence': {
         // Code is drawn beside the number of its list item, like text.
-        put({ kind: 'code', text: token.content.trimEnd(), depth: depth(), marker });
+        const text = token.content.trimEnd();
+        put({ kind: 'code', text, depth: depth(), marker, lang: /^[^\s{]+/.exec(token.info.trim())?.[0] });
         marker = undefined;
         fresh = false;
         break;
+      }
       case 'comment_block': {
         lead();
         fresh = false;
@@ -258,6 +304,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         break;
       case 'inline': {
         const parts = token.children ?? [];
+        title = isTitle(token) || undefined;
         const [first, middle, last] = parts;
         const box = fresh && first?.type === 'text' && /^\[([ xX])\](?:\s+|$)/.exec(first.content);
         fresh = false;
@@ -266,7 +313,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           first.content = first.content.slice(box[0].length);
         }
         if (!rows && parts.length === 3 && first?.type === 'link_open' && !isWiki(first) && middle?.type === 'text' && last?.type === 'link_close') {
-          const { target } = follow(first);
+          const target = outward(first) === undefined ? follow(first).target : undefined;
           if (target) {
             put({ kind: 'link', text: middle.content, target: reference(links, target),
               pdf: mediaKind(target.path) === 'pdf', marker, depth: depth() });
@@ -275,7 +322,8 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           }
         }
         let runs: Run[] = [];
-        let bold = false, italic = false, strike = false, link: number | undefined, missing: true | undefined;
+        let bold = false, italic = false, strike = false, mark = false, sup = false, sub = false, underline = false;
+        let link: number | undefined, web: number | undefined, missing: true | undefined;
         // Set inside ![[…]]. 'image': its text is not shown beside the image.
         // 'inner': it is inside a link, so its text is part of that link.
         let embedded: 'image' | 'inner' | undefined;
@@ -298,14 +346,14 @@ export function compile(content: string, path: string, entries: readonly Entry[]
         const picture = (target: Target | undefined, caption: string) => {
           const found = target && mediaKind(target.path) === 'image' ? reference(images, placed(target, entries)) : undefined;
           // An image that cannot be shown is text inside a table, and inside a link it is the text of that link.
-          if (found === undefined && (rows || link !== undefined)) { runs.push({ text: caption || 'Image', link }); return; }
-          if (rows) { trail(runs); runs.push({ text: caption, image: found, link }); return; }
+          if (found === undefined && (rows || link !== undefined || web !== undefined)) { runs.push({ text: caption || 'Image', link, web }); return; }
+          if (rows) { trail(runs); runs.push({ text: caption, image: found, link, web }); return; }
           trail(runs);
           if (runs.length) add(runs);
           else lead();
           runs = [];
           after = true;
-          if (found !== undefined) put({ kind: 'image', text: caption, target: found, link });
+          if (found !== undefined) put({ kind: 'image', text: caption, target: found, link, web });
           else put({ kind: 'caption', text: 'Image unavailable · ' + (caption || 'External source') });
         };
         for (const [at, part] of parts.entries()) {
@@ -313,10 +361,17 @@ export function compile(content: string, path: string, entries: readonly Entry[]
             case 'strong_open': case 'strong_close': bold = part.nesting === 1; break;
             case 'em_open': case 'em_close': italic = part.nesting === 1; break;
             case 's_open': case 's_close': strike = part.nesting === 1; break;
+            case 'mark_open': case 'mark_close': mark = part.nesting === 1; break;
+            case 'sup_open': case 'sup_close': sup = part.nesting === 1; break;
+            case 'sub_open': case 'sub_close': sub = part.nesting === 1; break;
+            case 'u_open': case 'u_close': underline = part.nesting === 1; break;
+            case 'footnote_ref': runs.push({ text: numbered(part), note: true, link, web, comment: comment && true }); after = false; break;
             case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n', comment: comment && true }); break;
             case 'comment_open': comment = 'open'; name = author(at + 1); break;
             case 'comment_close': comment = undefined; name = 0; if (runs[runs.length - 1]?.comment) runs.push(pad); break;
             case 'link_open': {
+              const address = outward(part);
+              if (address !== undefined) { web = address; break; }
               const { led, target, named } = follow(part);
               const caption = embedOf(part);
               if (caption !== undefined && !target && mediaKind(String(part.meta?.wiki ?? '').split(/[|#]/)[0]!.trim()) === 'image') (unresolvedImages ??= []).push(named ?? '');
@@ -325,13 +380,13 @@ export function compile(content: string, path: string, entries: readonly Entry[]
                 embedded = 'image';
                 break;
               }
-              if (caption !== undefined && (link !== undefined || missing)) { embedded = 'inner'; break; }
+              if (caption !== undefined && (link !== undefined || web !== undefined || missing)) { embedded = 'inner'; break; }
               link = target ? reference(links, target) : undefined;
               missing = !target && isWiki(part) || undefined;
               break;
             }
             // The end of ![[image.png]] does not end a link around it.
-            case 'link_close': if (embedded) embedded = undefined; else link = missing = undefined; break;
+            case 'link_close': if (embedded) embedded = undefined; else link = web = missing = undefined; break;
             case 'image': {
               const src = String(part.attrGet('src') ?? '').trim();
               const target = relative(src);
@@ -350,18 +405,19 @@ export function compile(content: string, path: string, entries: readonly Entry[]
               const named = text.slice(0, name);
               name -= named.length;
               if (comment === 'open') runs.push(pad);
-              if (named) runs.push({ text: named, bold: true, link, missing, comment: true });
+              if (named) runs.push({ text: named, bold: true, link, web, missing, comment: true });
               comment &&= 'more';
               if (named.length < text.length) runs.push({ text: text.slice(named.length), bold: bold || undefined, italic: italic || undefined,
-                strike: strike || undefined, code: part.type === 'code_inline' || undefined, link, missing, comment: comment && true });
+                strike: strike || undefined, mark: mark || undefined, sup: sup || undefined, sub: sub || undefined, underline: underline || undefined, code: part.type === 'code_inline' || undefined, link, web, missing, comment: comment && true });
               after = false;
           }
         }
         if (rows) rows[rows.length - 1]?.push(runs);
         // A task without text still takes its box here, so a later block cannot get it.
         else if (box || runs.some(run => run.text.trim())) add(runs);
+        title = undefined;
       }
     }
   }
-  return { blocks, links, images, outside, locations, unresolvedImages, wiki };
+  return { blocks, links, web, images, outside, locations, unresolvedImages, wiki };
 }

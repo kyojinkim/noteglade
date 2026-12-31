@@ -102,6 +102,7 @@ private struct NoteScreen: SwiftUI.View {
     .environment(\.openURL, OpenURLAction { url in
       // Only links built below use this scheme. The index is resolved again in TypeScript.
       if url.scheme == "reader-link" { send("link", url.host() ?? "") }
+      if url.scheme == "reader-web" { send("web", url.host() ?? "") }
       return .handled
     })
   }

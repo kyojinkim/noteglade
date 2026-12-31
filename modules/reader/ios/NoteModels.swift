@@ -28,14 +28,18 @@ enum LinkMark: String {
 struct NoteBlock: Decodable {
   struct Run: Decodable {
     let text: String
-    let bold, italic, strike, code, missing, comment: Bool?
-    let link, image: Int?
+    let bold, italic, strike, code, mark, note, sup, sub, underline, missing, comment: Bool?
+    // The color of a part of a code block.
+    let color: String?
+    let link, web, image: Int?
   }
   let kind: String
   let runs: [Run]?
-  let text, marker: String?
-  let target, heading, depth, link: Int?
-  let quote, pdf, checked: Bool?
+  // The language of code, as the note has it.
+  let text, marker, lang: String?
+  let target, heading, depth, link, web: Int?
+  let quote, pdf, checked, title: Bool?
+  let callout: Callout?
   let rows: Table?
 
   // Measure once when the block arrives. Image updates and scrolling reuse these widths.
