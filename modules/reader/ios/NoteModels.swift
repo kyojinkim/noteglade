@@ -28,7 +28,7 @@ enum LinkMark: String {
 struct NoteBlock: Decodable {
   struct Run: Decodable {
     let text: String
-    let bold, italic, strike, code, mark, note, missing, comment: Bool?
+    let bold, italic, strike, code, mark, note, sup, sub, underline, missing, comment: Bool?
     // The color of a part of a code block.
     let color: String?
     let link, web, image: Int?

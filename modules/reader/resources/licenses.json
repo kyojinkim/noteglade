@@ -50,7 +50,7 @@
    "tests/reader.test.ts uses the two fixed hexadecimal samples from app/apps/desktop/src/lib/sync/__tests__/bootstrapCodec.test.ts to check a valid record and reject unexpected additional records.",
    "modules/dashboard-view/resources/sdk.js adapts app/apps/desktop/src/lib/dashboard/sdk.js. NoteGlade extends the reply timeout for calls that can display the note consent sheet. The iOS and Android wrappers, permission prompts and storage integration are independent implementations.",
    "src/viewers/marks.ts uses the kinds of callouts of app/apps/desktop/src/lib/editor/ofm/callout.ts, and src/reader/external.ts follows the link rules of app/apps/desktop/src/lib/editor/linkTarget.ts.",
-   "src/viewers/code.ts uses the language names of app/apps/desktop/src/lib/editor/codeLanguages.ts.",
+   "src/viewers/html.ts leaves out the elements listed in app/apps/desktop/src/lib/editor/sanitizeHtml.ts, and src/viewers/code.ts uses the language names of app/apps/desktop/src/lib/editor/codeLanguages.ts.",
    "The license texts of the npm packages and native libraries in the app are in modules/reader/resources/licenses.json. The app shows them in Settings > Open-source licenses."
   ]
  },

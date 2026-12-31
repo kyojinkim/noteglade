@@ -75,7 +75,7 @@ describe('addresses without marks', () => {
     ['http://localhost:3000/x', '<http://localhost:3000/x http://localhost:3000/x>'],
     ['go to www.example.com now', 'go to <www.example.com https://www.example.com/> now'],
     ['a_b+c@example.com으로', '<a_b+c@example.com mailto:a_b+c@example.com>으로'],
-    ['- [ ] https://example.com/a', site], ['<a href="https://example.com/a">', `<a href="${site}">`],
+    ['- [ ] https://example.com/a', site], ['<own href="https://example.com/a">', `<own href="${site}">`],
   ])('%s', (text, expected) => expect(shown(text)).toEqual([expected]));
 
   test.each(['README.md and main.rs', 'a@b', '@name', 'x://y', 'https://', 'www.', '`https://example.com`', 'https://u:p@example.com/a', 'https://…',

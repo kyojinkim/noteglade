@@ -171,6 +171,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   val highlight = highlightColor()
   val closed = mutableListOf<String>()
   val text = buildAnnotatedString {
+    fun small(run: JSONObject) = run.optBoolean("note") || run.optBoolean("sup") || run.optBoolean("sub")
     fun part(run: JSONObject, link: Int) {
       val label = (if (run.has("image") || kind == "image") "[Image] " else "") + run.optString("text")
       val missing = run.optBoolean("missing")
@@ -213,12 +214,13 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
       withStyle(SpanStyle(
         color = if (!comment) Color.Unspecified else if (bold) note.author else note.text,
         background = if (comment) note.paper else if (run.optBoolean("mark")) highlight else Color.Unspecified,
-        fontSize = if (run.optBoolean("note")) 0.7.em else TextUnit.Unspecified,
-        baselineShift = if (run.optBoolean("note")) BaselineShift.Superscript else null,
+        fontSize = if (small(run)) 0.7.em else TextUnit.Unspecified,
+        baselineShift = if (!small(run)) null else if (run.optBoolean("sub")) BaselineShift.Subscript else BaselineShift.Superscript,
         fontWeight = if (bold) FontWeight.Bold else if (comment) FontWeight.Normal else null,
         fontStyle = if (run.optBoolean("italic")) FontStyle.Italic else null,
         fontFamily = if (run.optBoolean("code")) FontFamily.Monospace else null,
-        textDecoration = if (run.optBoolean("strike")) TextDecoration.LineThrough else null
+        textDecoration = TextDecoration.combine(listOfNotNull(TextDecoration.LineThrough.takeIf { run.optBoolean("strike") },
+          TextDecoration.Underline.takeIf { run.optBoolean("underline") })).takeIf { it != TextDecoration.None }
       )) { part(run, run.optInt("link", -1)) }
       // One link can have several styles. Its mark comes after the last one.
       val link = run.optInt("link", -1)

@@ -193,8 +193,10 @@ struct NoteBody: SwiftUI.View {
       if run.italic == true { font = font.italic() }
       part.font = font
       if run.mark == true { part.backgroundColor = highlight }
-      // The number of a footnote sits above the line.
-      if run.note == true { part.font = .system(size: size * 0.7); part.baselineOffset = size * 0.35 }
+      // The number of a footnote sits above the line, like x².
+      if run.note == true || run.sup == true { part.font = .system(size: size * 0.7); part.baselineOffset = size * 0.35 }
+      if run.sub == true { part.font = .system(size: size * 0.7); part.baselineOffset = -size * 0.15 }
+      if run.underline == true { part.underlineStyle = .single }
       if run.code == true { part.backgroundColor = Color(uiColor: .tertiarySystemFill) }
       if run.comment == true {
         part.backgroundColor = CommentColor.paper

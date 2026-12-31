@@ -2,6 +2,7 @@ import { hostAddress, linkAddress } from '../reader/external';
 import { mediaKind, relativePath } from '../reader/files';
 import type { Entry } from '../server/catalog';
 import { signature, withoutComments } from './comments';
+import { withoutTags } from './html';
 import { cut } from './cut';
 import { calloutOf, footnoteOf, isTitle, type Callout } from './marks';
 import { documentAt, embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
@@ -12,7 +13,7 @@ import { documentAt, embedOf, isWiki, linkTarget, parser, placed, plainKey, plai
 // `comment`: not part of the text of the note. It is drawn on a color of its own.
 // `web`: an index into the addresses outside the vault. `note`: the number of a footnote.
 interface Run {
-  text: string; bold?: true; italic?: true; strike?: true; code?: true; mark?: true; note?: true;
+  text: string; bold?: true; italic?: true; strike?: true; code?: true; mark?: true; note?: true; sup?: true; sub?: true; underline?: true;
   link?: number; web?: number; missing?: true; image?: number; comment?: true;
 }
 interface Block {
@@ -53,6 +54,7 @@ export function preview(content: string) {
   // Where a comment ends, only the whole text says. A note that is too large shows its comments as they are written.
   let text = start;
   if (start.includes('%%') && content.length <= LARGEST) try { text = withoutComments(parser, body, start.length); } catch { /* It is too deep. */ }
+  text = withoutTags(text);
   const words = text.slice(0, cut(text, 0, 800)).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s/gm, '$1')
     .replace(/^((?:\s*>)+\s*)\[![\w-]+\][+-]?/gm, '$1')
     .replace(/\[\^[^\s[\]%]+\]:?/g, '')
@@ -65,7 +67,7 @@ export function preview(content: string) {
     // The number after | is a width, so the name of the file is the text.
     .replace(/!\[\[([^\]|\n]+)\|\s*\d+(?:x\d+)?\s*\]\]/g, '$1')
     .replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]+)\]\]/g, '$1')
-    .replace(/<[^>]+>|[#*_~`>]/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/^(?:[ \t]*>)+|[#*_~`]/gm, '').replace(/\s+/g, ' ').trim();
   // Half an emoji at the end is not valid text, and the whole list would not be shown.
   return words.slice(0, cut(words, 0, 240));
 }
@@ -320,7 +322,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
           }
         }
         let runs: Run[] = [];
-        let bold = false, italic = false, strike = false, mark = false;
+        let bold = false, italic = false, strike = false, mark = false, sup = false, sub = false, underline = false;
         let link: number | undefined, web: number | undefined, missing: true | undefined;
         // Set inside ![[…]]. 'image': its text is not shown beside the image.
         // 'inner': it is inside a link, so its text is part of that link.
@@ -360,6 +362,9 @@ export function compile(content: string, path: string, entries: readonly Entry[]
             case 'em_open': case 'em_close': italic = part.nesting === 1; break;
             case 's_open': case 's_close': strike = part.nesting === 1; break;
             case 'mark_open': case 'mark_close': mark = part.nesting === 1; break;
+            case 'sup_open': case 'sup_close': sup = part.nesting === 1; break;
+            case 'sub_open': case 'sub_close': sub = part.nesting === 1; break;
+            case 'u_open': case 'u_close': underline = part.nesting === 1; break;
             case 'footnote_ref': runs.push({ text: numbered(part), note: true, link, web, comment: comment && true }); after = false; break;
             case 'softbreak': case 'hardbreak': if (!after) runs.push({ text: '\n', comment: comment && true }); break;
             case 'comment_open': comment = 'open'; name = author(at + 1); break;
@@ -403,7 +408,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
               if (named) runs.push({ text: named, bold: true, link, web, missing, comment: true });
               comment &&= 'more';
               if (named.length < text.length) runs.push({ text: text.slice(named.length), bold: bold || undefined, italic: italic || undefined,
-                strike: strike || undefined, mark: mark || undefined, code: part.type === 'code_inline' || undefined, link, web, missing, comment: comment && true });
+                strike: strike || undefined, mark: mark || undefined, sup: sup || undefined, sub: sub || undefined, underline: underline || undefined, code: part.type === 'code_inline' || undefined, link, web, missing, comment: comment && true });
               after = false;
           }
         }

@@ -54,6 +54,8 @@ app/apps/desktop/src/lib/editor/ofm/callout.ts, and
 src/reader/external.ts follows the link rules of
 app/apps/desktop/src/lib/editor/linkTarget.ts.
 
+src/viewers/html.ts leaves out the elements listed in
+app/apps/desktop/src/lib/editor/sanitizeHtml.ts, and
 src/viewers/code.ts uses the language names of
 app/apps/desktop/src/lib/editor/codeLanguages.ts.
 
