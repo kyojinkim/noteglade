@@ -2,10 +2,11 @@
 const file = /\.(?:md|html?|pdf|png|jpe?g|gif|webp|heic|heif)$/i;
 
 // The other types that Baalda keeps in a vault. A site can have such a file too: example.com/robots.txt
-const kept = /\.(?:7z|aac|avif|bmp|canvas|csv|docx|flac|go|gz|ico|jfif|json|m4[av]|markdown|mdx|mov|mp[34]|ogg|pptx|py|rs|sh|sql|svg|tar|tgz|tiff?|toml|tsv|txt|url|wav|webloc|webm|xls[mx]|xml|ya?ml|zip)$/i;
-// The ends of a host that Baalda takes for a site, besides those of two letters. Smith in John.Smith/a.docx is none.
+const kept = /[^/]\.(?:7z|aac|avif|bmp|canvas|csv|docx|flac|go|gz|ico|jfif|json|m4[av]|markdown|mdx|mov|mp[34]|ogg|pptx|py|rs|sh|sql|svg|tar|tgz|tiff?|toml|tsv|txt|url|wav|webloc|webm|xls[mx]|xml|ya?ml|zip)$/i;
+// The ends of a host that Baalda takes for a site, besides those of two letters. Smith in John.Smith/a.docx is none,
+// and neither is a type of a file, as in Team.sh/a.docx.
 const sites = new Set(('com net org edu gov mil int info biz io ai app dev xyz tech site online cloud page blog shop store so me tv fm gg ' +
-  'sh news wiki pro art design live world today space website link email systems tools software').split(' '));
+  'news wiki pro art design live world today space website link email systems tools software').split(' '));
 
 // An address outside the vault that may open in another app, in the form in which it opens. The reader sees it
 // before that. Nothing else gets an address: no other scheme, no name or password, and no text that hides the host.
@@ -27,8 +28,11 @@ export function linkAddress(href: string) {
 }
 
 // example.com/page reads as a path too. The caller looks for such a document first.
-export function hostAddress(href: string) {
-  const [, end, path] = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+([a-z]{2,24})(?::\d{1,5})?(\/[^?#]*)/i.exec(href) ?? [];
+// `inFolder`: whether the vault has the folder of that path. Without it, or with a port, the link is no path of a vault.
+export function hostAddress(href: string, inFolder?: () => boolean) {
+  const [, end, port, path] = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+([a-z]{2,24})(:\d{1,5})?(\/[^?#]*)/i.exec(href) ?? [];
   if (!end || !path || file.test(path)) return;
-  return end.length === 2 || sites.has(end.toLowerCase()) || !kept.test(path) ? webAddress('https://' + href) : undefined;
+  const site = sites.has(end.toLowerCase()) || (end.length === 2 && !file.test('a.' + end) && !kept.test('a.' + end));
+  if (inFolder && !port && kept.test(path) && (!site || inFolder())) return;
+  return webAddress('https://' + href);
 }

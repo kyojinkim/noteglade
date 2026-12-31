@@ -66,15 +66,22 @@ describe('web links', () => {
     // No site ends in .smith, so this is a folder. Without a type at its end it can still be a site, as in Baalda.
     for (const type of ['docx', 'csv', 'txt', 'json', 'zip', 'mp4', 'canvas', 'DOCX']) expect(note(`[a](John.Smith/report.${type}) x`).web).toEqual([]);
     expect(note('[a](John.Smith/page) x').web).toEqual(['https://john.smith/page']);
+    // Nor does one end in a type of a file. Only the name before a type makes a file.
+    for (const folder of ['Team.sh', 'Tools.py', 'Deploy.go', 'Notes.md']) expect(note(`[a](${folder}/report.docx) x`).web).toEqual([]);
+    expect(note('[a](tools.py/page) [b](john.smith/.json)').web).toEqual(['https://tools.py/page', 'https://john.smith/.json']);
     // The end can be one of a site. The folders of the vault decide.
-    for (const link of ['Acme.co/report.docx', 'Acme.co/a/report.epub#part']) {
+    for (const link of ['Acme.co/report.docx', 'Acme.co/a/report.csv#part']) {
       expect(from(`[a](${link}) x`, [])).toEqual(['https://acme.co/' + link.slice(8)]);
-      expect(from(`[a](${link}) x`, [folder])).toEqual([]);
-      expect(from(`[a](${link}) x`, [entry('Work/Acme.co/b/Other.md')])).toEqual([]);
+      expect(from(`[a](${link}) x`, [folder, entry('Work/Acme.co/a/b/Other.md')])).toEqual([]);
       expect(from(`[a](${link}) x`, [entry('Acme.co/Other.md')])).toHaveLength(1);
     }
     expect(from('[a](Acme.co/pricing) [b](https://acme.co/report.docx)', [folder])).toEqual(['https://acme.co/pricing', 'https://acme.co/report.docx']);
     expect(note('[a](example.com/robots.txt) x').web).toEqual(['https://example.com/robots.txt']);
+    // The end of a page is no type of a file, no path of a vault has a port or an empty name, and the vault has no folder org.
+    for (const link of ['acme.co/v2.0', 'acme.co/next.js', 'acme.co:8080/a.zip', 'acme.co/org/data.json']) {
+      expect(from(`[a](${link}) x`, [{ ...folder, path: 'Work/acme.co' }])).toEqual(['https://' + link]);
+    }
+    for (const link of ['nas.local:8080/backup.zip', '3d.agency:8080/a.zip', 'acme.agency/f//a.zip']) expect(note(`[a](${link}) x`).web).toEqual(['https://' + link]);
   });
 
   test('a saved note keeps a link to a document whose path looks like an address', () => {
@@ -87,6 +94,13 @@ describe('web links', () => {
       expect(blocks[0]!.runs!.map(run => [run.text, run.web])).toEqual([['Plan', undefined], [' ', undefined], ['Site', 0]]);
       expect(links.map(link => link.id)).toEqual([id]);
     }
+  });
+
+  test('a saved note keeps a link to a file of a folder that the saved list lacks', () => {
+    const text = '[Old](Acme.co/Old.docx) [Site](acme.com/a.zip)', { wiki, web } = note(text, [entry('Acme.co/New.md')]);
+    expect(web).toEqual(['https://acme.com/a.zip']);
+    const saved = compile(text, 'Note.md', [], { assets: [], wiki, offline: true });
+    expect([saved.web, saved.links]).toEqual([web, [{ path: 'Acme.co/Old.docx' }]]);
   });
 });
 
