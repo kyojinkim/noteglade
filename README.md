@@ -24,8 +24,6 @@ NoteGlade opens the notes, dashboards, images and PDFs in a Baalda vault on your
 
 This is an early version (MVP). There is no App Store release, so you build it from source.
 
-Builds using `io.github.noteglade.app` install separately from builds using the previous app ID. Sign in again and download any notes you want to keep offline in the new installation.
-
 If you already generated `ios/` or `android/`, use a fresh checkout or back up any local native edits before regenerating the projects with `npx expo prebuild --clean`.
 
 | | |
