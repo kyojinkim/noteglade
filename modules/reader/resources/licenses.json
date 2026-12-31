@@ -50,6 +50,7 @@
    "tests/reader.test.ts uses the two fixed hexadecimal samples from app/apps/desktop/src/lib/sync/__tests__/bootstrapCodec.test.ts to check a valid record and reject unexpected additional records.",
    "modules/dashboard-view/resources/sdk.js adapts app/apps/desktop/src/lib/dashboard/sdk.js. NoteGlade extends the reply timeout for calls that can display the note consent sheet. The iOS and Android wrappers, permission prompts and storage integration are independent implementations.",
    "src/viewers/marks.ts uses the kinds of callouts of app/apps/desktop/src/lib/editor/ofm/callout.ts, and src/reader/external.ts follows the link rules of app/apps/desktop/src/lib/editor/linkTarget.ts.",
+   "src/viewers/code.ts uses the language names of app/apps/desktop/src/lib/editor/codeLanguages.ts.",
    "The license texts of the npm packages and native libraries in the app are in modules/reader/resources/licenses.json. The app shows them in Settings > Open-source licenses."
   ]
  },
@@ -58,728 +59,728 @@
    "name": "androidx.activity:activity",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.activity:activity-compose",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.activity:activity-ktx",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation",
    "version": "1.9.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation-experimental",
    "version": "1.4.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation-jvm",
    "version": "1.9.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.appcompat:appcompat",
    "version": "1.7.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.appcompat:appcompat-resources",
    "version": "1.7.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.arch.core:core-common",
    "version": "2.2.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.arch.core:core-runtime",
    "version": "2.2.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.autofill:autofill",
    "version": "1.3.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.biometric:biometric",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection-jvm",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection-ktx",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-core",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-core-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-layout",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-layout-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material:material-ripple",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material:material-ripple-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-android",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-ripple",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-ripple-android",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-annotation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-annotation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-retain",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-retain-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-saveable",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-saveable-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-geometry",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-geometry-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-graphics",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-graphics-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-text",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-text-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-unit",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-unit-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-util",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-util-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.concurrent:concurrent-futures",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.core:core",
    "version": "1.17.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-ktx",
    "version": "1.17.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-splashscreen",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-viewtree",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.cursoradapter:cursoradapter",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.customview:customview",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.customview:customview-poolingcontainer",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.documentfile:documentfile",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.drawerlayout:drawerlayout",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.emoji2:emoji2",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.emoji2:emoji2-views-helper",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.fragment:fragment",
    "version": "1.5.4",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-path",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-shapes",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-shapes-android",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.interpolator:interpolator",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common-java8",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common-jvm",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata-core",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-process",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-compose",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.loader:loader",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.profileinstaller:profileinstaller",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.resourceinspection:resourceinspection-annotation",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-android",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-compose",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-compose-android",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-ktx",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.startup:startup-runtime",
    "version": "1.1.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.swiperefreshlayout:swiperefreshlayout",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.tracing:tracing",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.tracing:tracing-ktx",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.vectordrawable:vectordrawable",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.vectordrawable:vectordrawable-animated",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.versionedparcelable:versionedparcelable",
    "version": "1.1.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.viewpager:viewpager",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.webkit:webkit",
    "version": "1.14.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.window:window",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.window:window-core",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "androidx.window:window-core-android",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
@@ -792,21 +793,21 @@
    "name": "boost",
    "version": "1.83.0",
    "license": "BSL-1.0",
-   "text": 25,
+   "text": 26,
    "platform": "android"
   },
   {
    "name": "boost",
    "version": "1.84.0",
    "license": "BSL-1.0",
-   "text": 25,
+   "text": 26,
    "platform": "ios"
   },
   {
    "name": "com.facebook.fbjni:fbjni",
    "version": "0.7.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
@@ -1037,21 +1038,21 @@
    "name": "com.facebook.soloader:annotation",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.facebook.soloader:nativeloader",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.facebook.soloader:soloader",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
@@ -1065,117 +1066,117 @@
    "name": "com.google.code.findbugs:jsr305",
    "version": "3.0.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.google.code.gson:gson",
    "version": "2.8.6",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.google.guava:listenablefuture",
    "version": "1.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.parse.bolts:bolts-tasks",
    "version": "1.4.0",
    "license": "BSD-3-Clause",
-   "text": 34,
+   "text": 35,
    "platform": "android"
   },
   {
    "name": "com.squareup.okhttp3:okhttp",
    "version": "4.12.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.okhttp3:okhttp-urlconnection",
    "version": "4.9.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.okio:okio",
    "version": "3.16.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.okio:okio-jvm",
    "version": "3.16.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-android",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-okio",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-okio-android",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "commons-codec:commons-codec",
    "version": "1.10",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "commons-io:commons-io",
    "version": "1.4",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "double-conversion",
    "version": "1.1.6",
    "license": "BSD-3-Clause",
-   "text": 27
+   "text": 28
   },
   {
    "name": "dragonbox (in hermes)",
    "version": "260318099.0.5",
    "license": "BSL-1.0",
-   "text": 25
+   "text": 26
   },
   {
    "name": "dtoa (in hermes)",
    "version": "260318099.0.5",
    "license": "dtoa",
-   "text": 26
+   "text": 27
   },
   {
    "name": "entities",
@@ -1289,7 +1290,7 @@
    "name": "fast_float",
    "version": "8.0.0",
    "license": "MIT",
-   "text": 28
+   "text": 29
   },
   {
    "name": "fflate",
@@ -1307,32 +1308,38 @@
    "name": "fmt",
    "version": "12.1.0",
    "license": "MIT",
-   "text": 29
+   "text": 30
   },
   {
    "name": "folly",
    "version": "2024.11.18.00",
    "license": "Apache-2.0",
-   "text": 30
+   "text": 31
   },
   {
    "name": "giflib (in fresco)",
    "version": "5.2.1",
    "license": "MIT",
-   "text": 39,
+   "text": 40,
    "platform": "android"
   },
   {
    "name": "glog",
    "version": "0.3.5",
    "license": "BSD-3-Clause",
-   "text": 31
+   "text": 32
   },
   {
    "name": "hermes",
    "version": "260318099.0.5",
    "license": "MIT",
    "text": 1
+  },
+  {
+   "name": "highlight.js",
+   "version": "11.13.0",
+   "license": "BSD-3-Clause",
+   "text": 24
   },
   {
    "name": "invariant",
@@ -1344,7 +1351,7 @@
    "name": "io.github.expo:expo-modules-v2-react",
    "version": "0.3.0",
    "license": "MIT",
-   "text": 36,
+   "text": 37,
    "platform": "android"
   },
   {
@@ -1365,14 +1372,14 @@
    "name": "io.github.expo.pika:pika-api",
    "version": "1.1.0",
    "license": "MIT",
-   "text": 35,
+   "text": 36,
    "platform": "android"
   },
   {
    "name": "javax.inject:javax.inject",
    "version": "1",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
@@ -1385,28 +1392,28 @@
    "name": "libc++ (in Android NDK)",
    "version": "27.1.12297006",
    "license": "Apache-2.0 WITH LLVM-exception",
-   "text": 38,
+   "text": 39,
    "platform": "android"
   },
   {
    "name": "libjpeg-turbo (in fresco)",
    "version": "2.1.5.1",
    "license": "IJG AND BSD-3-Clause AND Zlib",
-   "text": 40,
+   "text": 41,
    "platform": "android"
   },
   {
    "name": "libpng (in fresco)",
    "version": "1.6.37",
    "license": "libpng-2.0",
-   "text": 41,
+   "text": 42,
    "platform": "android"
   },
   {
    "name": "libwebp (in fresco)",
    "version": "1.3.2",
    "license": "BSD-3-Clause",
-   "text": 42,
+   "text": 43,
    "platform": "android"
   },
   {
@@ -1419,7 +1426,7 @@
    "name": "LLVM (in hermes)",
    "version": "260318099.0.5",
    "license": "Apache-2.0 WITH LLVM-exception",
-   "text": 24
+   "text": 25
   },
   {
    "name": "markdown-it",
@@ -1449,77 +1456,77 @@
    "name": "org.brotli:dec",
    "version": "0.1.2",
    "license": "MIT",
-   "text": 37,
+   "text": 38,
    "platform": "android"
   },
   {
    "name": "org.jetbrains:annotations",
    "version": "23.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-annotations-jvm",
    "version": "1.3.72",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-reflect",
    "version": "2.2.10",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib",
    "version": "2.2.20",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
    "version": "2.2.10",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
    "version": "1.8.21",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
    "version": "1.10.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
    "version": "1.10.2",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
    "version": "1.7.3",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
    "name": "org.jspecify:jspecify",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 33,
+   "text": 34,
    "platform": "android"
   },
   {
@@ -1598,7 +1605,7 @@
    "name": "SocketRocket",
    "version": "0.7.1",
    "license": "BSD-3-Clause",
-   "text": 32,
+   "text": 33,
    "platform": "ios"
   },
   {
@@ -1647,7 +1654,7 @@
    "name": "zstd (in zstd-kmp)",
    "version": "1dbc2e0",
    "license": "BSD-3-Clause",
-   "text": 43,
+   "text": 44,
    "platform": "android"
   }
  ],
@@ -1812,6 +1819,15 @@
    "Copyright Eemeli Aro <eemeli@gmail.com>",
    "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
    "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
+  ],
+  [
+   "BSD 3-Clause License",
+   "Copyright (c) 2006, Ivan Sagalaev.\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
   ],
   [
    "The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:",

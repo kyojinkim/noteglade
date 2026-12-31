@@ -29,11 +29,14 @@ struct NoteBlock: Decodable {
   struct Run: Decodable {
     let text: String
     let bold, italic, strike, code, mark, note, missing, comment: Bool?
+    // The color of a part of a code block.
+    let color: String?
     let link, web, image: Int?
   }
   let kind: String
   let runs: [Run]?
-  let text, marker: String?
+  // The language of code, as the note has it.
+  let text, marker, lang: String?
   let target, heading, depth, link, web: Int?
   let quote, pdf, checked, title: Bool?
   let callout: Callout?

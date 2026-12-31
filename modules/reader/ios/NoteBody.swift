@@ -64,13 +64,7 @@ struct NoteBody: SwiftUI.View {
         } else if item.depth != nil {
           Color.clear.frame(width: size * 0.9, height: 1)
         }
-        ScrollView(.horizontal, showsIndicators: false) {
-          Text(item.text ?? "")
-            .font(.system(size: size * 0.84, design: .monospaced))
-            .textSelection(.enabled)
-            .padding(14)
-        }
-        .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+        NoteCode(text: item.text ?? "", lang: item.lang, runs: item.runs, size: size)
       }
       .padding(.leading, indent)
     case "source":

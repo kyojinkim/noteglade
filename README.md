@@ -43,6 +43,7 @@ Kotlin and Jetpack Compose render Android screens in `modules/reader/android`. T
 - **Search** covers the whole vault, one folder, or the copies saved on your phone.
 - **Markdown** includes tables, code, images, footnotes, callouts, `==highlights==` and `[[note links]]`. You can also view the source.
 - **Web links** show their address and ask before they open outside the app.
+- **Code** shows its language, colors and a copy button.
 - **Interactive HTML** pages run in an isolated view. A page must ask before it reads other notes.
 - **Offline copies** are saved only when you choose a document, and they can be searched without a connection.
 - **Home** shows the vault's home page or a note or dashboard that you choose.

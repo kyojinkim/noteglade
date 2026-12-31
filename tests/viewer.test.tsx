@@ -761,12 +761,13 @@ test.each([['of another document', false, 'old'], ['of this document', true, 'ph
 test('a web link opens only after the reader has seen its address', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}), launch = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error());
   mockOffline.mockImplementation(async input => JSON.parse(input).op === 'read'
-    ? JSON.stringify({ content: '[Site](https://example.com/a) x', path: entry.path, checkedAt: 1 }) : 'null');
+    ? JSON.stringify({ content: '[Site](https://example.com/a) x\n\n```js\nconst a\n```', path: entry.path, checkedAt: 1 }) : 'null');
   const access = { client: {}, data, scope: { base, account: 'reader', vault: data.vault.id }, offline: true };
   await render(<CopyContext.Provider value={{ access, items: [], failed: jest.fn(), waiting: jest.fn() } as never}>
     <Reader client={{} as never} data={data} initial={entry} expired={jest.fn()} close={jest.fn()} /></CopyContext.Provider>);
   const press = (value: string) => fireEvent(screen.getByTestId('ReaderNoteView'), 'onNoteAction', { nativeEvent: { action: 'web', value } });
   await waitFor(() => expect(noteText()).toContain('Site'));
+  expect(blocks()).toContainEqual(expect.objectContaining({ kind: 'code', text: 'const a', runs: [{ text: 'const', color: 'keyword' }, { text: ' a' }] }));
   await press('1');
   await press('');
   expect(alert).not.toHaveBeenCalled();

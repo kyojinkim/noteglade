@@ -24,6 +24,8 @@ interface Block {
   // Set on a task. The box replaces its bullet.
   checked?: boolean;
   rows?: Run[][][];
+  // The language of code, as the note has it.
+  lang?: string;
   // On every block of a callout, which is a quote too. Its first block is the title.
   callout?: Callout; title?: true;
 }
@@ -272,7 +274,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'fence': {
         // Code is drawn beside the number of its list item, like text.
         const text = token.content.trimEnd();
-        put({ kind: 'code', text, depth: depth(), marker });
+        put({ kind: 'code', text, depth: depth(), marker, lang: /^[^\s{]+/.exec(token.info.trim())?.[0] });
         marker = undefined;
         fresh = false;
         break;

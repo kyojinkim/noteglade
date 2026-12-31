@@ -163,6 +163,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   }
   val kind = block.getString("kind")
   if (kind == "rule") { HorizontalDivider(); return }
+  if (kind == "code") { CodeBlock(block,page.optInt("fontSize",17)); return }
   if (kind == "link" && !block.optBoolean("quote")) { LinkRow(block,page,send); return }
   val gray = MaterialTheme.colorScheme.onSurfaceVariant
   val away = offline(page)
@@ -228,7 +229,7 @@ private fun BlockContent(block: JSONObject, page: JSONObject, images: org.json.J
   val style = when {
     block.optInt("heading") == 1 -> type.headlineMedium.copy(fontWeight = FontWeight.Bold)
     block.has("heading") -> type.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-    kind == "code" || kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+    kind == "source" -> type.bodyMedium.copy(fontFamily = FontFamily.Monospace)
     else -> type.bodyLarge.copy(fontSize = page.optInt("fontSize",17).sp)
   }
   val title = block.optBoolean("title")

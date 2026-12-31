@@ -9,6 +9,7 @@ import type { Client } from '../server/client';
 import type { DocumentInfo } from '../screens/ReaderHeader';
 import { keyOf } from '../screens/library/model';
 import { AttachmentOwner, CopyContext } from '../storage/Copies';
+import { colored } from './code';
 import { bookmark, compile, resume, source } from './blocks';
 import { assetOf, documentAt, targetKey, type Kept, type Target } from './links';
 import { useFile } from './Media';
@@ -93,7 +94,7 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
   }, [items, note, owner, ownerKey, data.entries, path, offline]);
   // An error takes the place of the text.
   const failed = !!props.error;
-  const blocks = useMemo(() => JSON.stringify(failed ? [] : note?.blocks ?? []), [note, failed]);
+  const blocks = useMemo(() => JSON.stringify(failed ? [] : colored(note?.blocks ?? [])), [note, failed]);
   const [wanted, setWanted] = useState<Record<string, number>>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
 
