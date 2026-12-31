@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,12 +99,12 @@ internal fun NoteDiagram(source: String, size: Int, code: @Composable () -> Unit
       code()
       Text("This diagram couldn’t be drawn.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
-    else -> DisableSelection { DiagramCard(current.diagram, size) }
+    else -> DisableSelection { DiagramCard(current.diagram, size, code) }
   }
 }
 
 @Composable
-private fun DiagramCard(diagram: Diagram, size: Int) {
+private fun DiagramCard(diagram: Diagram, size: Int, code: @Composable () -> Unit) {
   val label = if (diagram.title.isEmpty()) "Diagram" else "Diagram, " + diagram.title
   var enlarged by remember { mutableStateOf(false) }
   BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -131,22 +133,34 @@ private fun DiagramCard(diagram: Diagram, size: Int) {
       }
     }
   }
-  if (enlarged) DiagramViewer(diagram, label) { enlarged = false }
+  if (enlarged) DiagramViewer(diagram, label, code) { enlarged = false }
 }
 
 // Starts with the whole diagram on the screen.
 @Composable
-private fun DiagramViewer(diagram: Diagram, label: String, close: () -> Unit) {
+private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () -> Unit, close: () -> Unit) {
+  var coded by remember { mutableStateOf(false) }
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     DialogBars()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
       Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(close, Modifier.size(48.dp).semantics { contentDescription = "Close" }) { Glyph("close", MaterialTheme.colorScheme.onSurface) }
-          Text(diagram.title.ifEmpty { "Diagram" }, Modifier.padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+          IconButton(close, Modifier.align(Alignment.CenterStart).size(48.dp).semantics { contentDescription = "Close" }) { Glyph("close", MaterialTheme.colorScheme.onSurface) }
+          SingleChoiceSegmentedButtonRow(Modifier.align(Alignment.Center).padding(horizontal = 52.dp)) {
+            listOf("Diagram", "Code").forEachIndexed { i, name ->
+              SegmentedButton(selected = coded == (i == 1), onClick = { coded = i == 1 }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
+          }
         }
-        DiagramZoom(diagram, label)
+        Box(Modifier.fillMaxSize()) {
+          // Stays below the code, so it keeps its zoom and its place.
+          Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { DiagramZoom(diagram, label) }
+          if (coded) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { code() } }
+          }
+        }
       }
     }
   }

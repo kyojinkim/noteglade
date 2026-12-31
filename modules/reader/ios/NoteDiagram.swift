@@ -105,7 +105,7 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
       .buttonStyle(.plain).accessibilityLabel("Enlarge diagram")
     }
     // A full screen cover would take the note out of the window, and its host would drop it.
-    .sheet(isPresented: $enlarged) { DiagramViewer(diagram: diagram, label: label) }
+    .sheet(isPresented: $enlarged) { DiagramViewer(diagram: diagram, label: label, code: code) }
   }
 }
 
@@ -164,19 +164,35 @@ private final class DiagramTiles: UIView {
   }
 }
 
-private struct DiagramViewer: SwiftUI.View {
+private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
   let diagram: Diagram
   let label: String
+  @ViewBuilder let code: () -> Code
+  @State private var coded = false
   @Environment(\.dismiss) private var dismiss
 
   var body: some SwiftUI.View {
     NavigationStack {
-      DiagramZoom(diagram: diagram)
-        .ignoresSafeArea(edges: .bottom)
-        .accessibilityLabel(label)
-        .navigationTitle(diagram.title ?? "Diagram")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+      ZStack {
+        // Stays below the code, so it keeps its zoom and its place.
+        DiagramZoom(diagram: diagram)
+          .ignoresSafeArea(edges: .bottom)
+          .accessibilityLabel(label)
+          .opacity(coded ? 0 : 1).allowsHitTesting(!coded).accessibilityHidden(coded)
+        if coded { ScrollView { code().padding(16) } }
+      }
+      .navigationTitle(diagram.title ?? "Diagram")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
+        ToolbarItem(placement: .principal) {
+          Picker("View", selection: $coded) {
+            Text("Diagram").tag(false)
+            Text("Code").tag(true)
+          }
+          .pickerStyle(.segmented).frame(width: 200)
+        }
+      }
     }
   }
 }

@@ -163,6 +163,17 @@ class DiagramTest {
         tap("Enlarge diagram")
         Thread.sleep(1500)
         save(File(folder, "enlarged.png"))
+        // The code of the diagram, with its own copy button.
+        tap("Code")
+        save(File(folder, "enlarged-code.png"))
+        tap("Copy code")
+        instrumentation.runOnMainSync {
+          assertEquals("flowchart LR\n A[시작] --> B{Choice}\n B --> C[End]",
+            context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+        }
+        assertNull(find("Enlarge diagram"))
+        tap("Diagram")
+        assertNull(find("Copy code"))
         tap("Close")
         assertNull(find("Close"))
       }
