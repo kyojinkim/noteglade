@@ -60,6 +60,18 @@ describe('web links', () => {
     expect(linkAddress('Notes/plan@home.md/x')).toBeUndefined();
     expect(webAddress('https://example.com/' + 'x'.repeat(4096))).toBeUndefined();
   });
+
+  test('a saved note keeps a link to a document whose path looks like an address', () => {
+    const text = '[Plan](example.com/page) [Site](example.com/other)', plan = { ...entry('example.com/page'), id: 'plan' };
+    const { wiki } = note(text, [plan]);
+    // The document moved, or the list of saved documents does not hold it.
+    for (const [now, id] of [[[{ ...plan, path: 'Moved.md' }], 'note:plan'], [[], 'note:plan']] as const) {
+      const { blocks, links, web } = compile(text, 'Note.md', now, { assets: [], wiki });
+      expect(web).toEqual(['https://example.com/other']);
+      expect(blocks[0]!.runs!.map(run => [run.text, run.web])).toEqual([['Plan', undefined], [' ', undefined], ['Site', 0]]);
+      expect(links.map(link => link.id)).toEqual([id]);
+    }
+  });
 });
 
 describe('addresses without marks', () => {

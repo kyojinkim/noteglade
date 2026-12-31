@@ -252,7 +252,8 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     if (isWiki(part)) return;
     const href = String(part.attrGet('href') ?? ''), file = plainPath(part, path);
     // A document at that path comes before an address that is written without https: or mailto:.
-    if (file !== undefined && documentAt(entries, { path: file })) return;
+    // So does the one that was there when the note was saved, also when it has another path now.
+    if (file !== undefined && (kept?.wiki?.has(plainKey(file)) || documentAt(entries, { path: file }))) return;
     const address = linkAddress(href) ?? hostAddress(href);
     if (address === undefined) return;
     const index = addresses.get(address) ?? web.push(address) - 1;
