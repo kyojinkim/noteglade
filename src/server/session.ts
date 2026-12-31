@@ -20,7 +20,7 @@ export async function signIn(server: Server, email: string, password: string, se
   await remember(credentials);
   if (signal.aborted) await forget(credentials);
   active(signal);
-  return { server, credentials, client: new Client(server.base, send, login.token) };
+  return { server, credentials, client: new Client(server.base, send, login.token, server.features) };
 }
 
 export async function restore(credentials: Credentials, send: Transport, signal: AbortSignal): Promise<Session> {

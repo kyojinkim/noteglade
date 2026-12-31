@@ -1,7 +1,7 @@
 import { discard } from '../platform/io';
 import { embedded, presentationMime } from '../reader/assets';
 import { readNote, type Note } from '../reader/documents';
-import { resolveBlob } from '../reader/files';
+import { resolveBlob, versions } from '../reader/files';
 import { catalog, listing, vaults, type Catalog, type Entry, type Vault } from '../server/catalog';
 import { active, check, closing, limited, problem, ReaderError, refusing, unstored, unusable, type Client } from '../server/client';
 import { answers, PATIENCE, type Session } from '../server/session';
@@ -87,7 +87,7 @@ export async function authorizedAsset(access: Access, wanted: Target, signal: Ab
   const file = documentAt(data.entries, wanted), path = file?.path ?? wanted.path;
   if (presentation) presentationMime(path);
   const guard = beginEntryCheck(access.lease ?? signal, file);
-  const rows = await (manifest ?? listing(client, 'blobs', scope.vault, signal));
+  const rows = await (manifest ?? versions(client, scope.vault, signal));
   let target: ReturnType<typeof resolveBlob>;
   try {
     // Another file can have the path of one that is gone.
@@ -197,7 +197,7 @@ function pageManifest({ client, scope }: Access) {
     if (ready) return Promise.resolve(ready);
     if (!pending) {
       const controller = new AbortController();
-      const promise = listing(client, 'blobs', scope.vault, controller.signal).then(rows => {
+      const promise = versions(client, scope.vault, controller.signal).then(rows => {
         if (!controller.signal.aborted) ready = rows;
         return rows;
       }).finally(() => {
@@ -435,7 +435,7 @@ async function store(access: Access, entry: Entry, signal: AbortSignal, previous
       guard.require();
       try {
         if (full) throw full;
-        manifest ??= listing(client, 'blobs', scope.vault, signal);
+        manifest ??= versions(client, scope.vault, signal);
         await add(await authorizedAsset(access, { path }, signal, deps.html, manifest, remaining, unshown));
       } catch (error) {
         const reason = problem(error);
@@ -513,7 +513,7 @@ export function refreshQueue(items: SavedItem[], allowed: boolean, data: Catalog
 export async function behind({ client, data, scope }: Access, items: SavedItem[], signal: AbortSignal) {
   const kept = items.filter(item => item.assets.some(asset => !asset.pending));
   if (!kept.length) return [];
-  const rows = await listing(client, 'blobs', scope.vault, signal).catch(async error => {
+  const rows = await versions(client, scope.vault, signal).catch(async error => {
     // Only what closes the vault or the session counts here. The caller ends them as after its own lists.
     const reason = problem(error);
     if (signal.aborted || (reason.kind !== 'session' && !closing(reason))) return undefined;
@@ -585,7 +585,7 @@ export async function recheckSaved(access: Access, items: SavedItem[], signal: A
       }
       // This is the access check, so a document that the server gives again is no longer held.
       if (entry.kind === 'file') {
-        const manifest = listing(access.client, 'blobs', access.scope.vault, signal).then(rows => { file = true; return rows; });
+        const manifest = versions(access.client, access.scope.vault, signal).then(rows => { file = true; return rows; });
         const asset = await authorizedAsset(access, targetOf(entry), signal, false, manifest, Infinity, broken);
         try { await saveCopy(access, entry, signal, item, asset); }
         finally { await discard(asset.handle); }

@@ -1352,6 +1352,18 @@ test.each([
   const next = mockServer(response({ blobs: [{ ...image, id: 'b'.repeat(image.id.length) }] }));
   expect(await behind(access(next), [copy], server.signal)).toEqual([copy]);
 });
+
+test('a copy gets the picture that replaced the one saved with it', async () => {
+  const next = { ...image, id: 'next', sha256: 'b'.repeat(64) };
+  const copy = { ...first, assets: [{ path: image.relPath, blob: image.id, digest: image.sha256, kind: 'image' as const, size: 32 }] };
+  const probe = response({ ok: true, features: ['bootstrap-only', 'blob-batch'] }), list = response({ blobs: [image, next] });
+  const server = mockServer(probe, list, list, response({ direct: false }), { ...response(new Uint8Array()), handle: 'new' });
+  await server.client.probe(server.signal);
+  expect(await behind(access(server), [copy], server.signal)).toEqual([copy]);
+  expect(await saveCopy(access(server), entry, server.signal, copy, note)).toBe(false);
+  expect(jest.mocked(putItem).mock.calls.at(-1)![3]).toMatchObject([{ path: image.relPath, blob: next.id, digest: next.sha256 }]);
+});
+
 // What a copy lacks comes back at a return or a pull, whatever kept it away at the last check.
 describe('a copy that lacks a file is checked again',()=>{
  const photo={kind:'file' as const,id:'photo',name:'Photo.png',path:'Photo.png'};

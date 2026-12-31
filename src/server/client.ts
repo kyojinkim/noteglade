@@ -171,7 +171,8 @@ export class Client {
   // When Baalda last gave something to this account.
   heard = 0;
 
-  constructor(base: string, private send: Transport, private token?: string) {
+  // The features are what the server named at the last probe. At a sign-in another client asked for them.
+  constructor(base: string, private send: Transport, private token?: string, public features: readonly string[] = []) {
     this.base = normalizeServer(base);
   }
 
@@ -264,6 +265,7 @@ export class Client {
     check(body.ok === true);
     const features = Array.isArray(body.features) ? body.features.filter((v): v is string => typeof v === 'string') : [];
     check(features.includes('bootstrap-only'), 'incompatible');
+    this.features = features;
     return { base: this.base, features, version: typeof body.version === 'string' ? body.version : undefined };
   }
 

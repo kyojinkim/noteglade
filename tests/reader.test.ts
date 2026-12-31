@@ -2,13 +2,16 @@ import { gzipSync } from 'fflate';
 import * as Y from 'yjs';
 import { decodePage, NOTE_LIMIT } from '../src/reader/codec';
 import { extractText, readNote } from '../src/reader/documents';
-import { openMedia, relativePath, resolveBlob } from '../src/reader/files';
+import { openMedia, relativePath, resolveBlob, versions } from '../src/reader/files';
 import { searchBodies } from '../src/search/bodies';
 import { matchNames } from '../src/search/words';
 import { catalog, listing } from '../src/server/catalog';
 import { Client, normalizeServer, PAGE_LIMIT, passing, problem, ReaderError, refusing } from '../src/server/client';
+import { signIn } from '../src/server/session';
 import { base, content, data, entry, mockServer, page, response, snapshot, update } from './fixtures';
 import { expo } from '../app.json';
+
+jest.mock('../src/storage/secrets', () => ({ remember: jest.fn(), forget: jest.fn() }));
 
 const read = (server: ReturnType<typeof mockServer>) => readNote(server.client, data, entry, server.signal);
 
@@ -256,6 +259,37 @@ describe('attachment access', () => {
     for (const rows of [[image, image], [{ ...image, status: 'pending' }], [{ ...image, docId: 'revoked' }]]) {
       expect(() => resolveBlob(data, image.relPath, rows)).toThrow();
     }
+  });
+
+  describe('a picture that was replaced under the same name', () => {
+    const next = { ...image, id: 'next', sha256: 'b'.repeat(64) }, other = { ...image, id: 'other', relPath: 'attachments/other.png' };
+    const open = (features: string[], blobs: object[], path = image.relPath) => {
+      const s = mockServer(response({ ok: true, features: ['bootstrap-only', ...features] }), response({ blobs }),
+        response({ direct: false }), { ...response(new Uint8Array()), handle: 'temp' });
+      return s.client.probe(s.signal).then(() => openMedia(s.client, data, path, s.signal)).then(() => s.requests[3]);
+    };
+
+    test('opens in the version that was sent last', async () => {
+      expect(await open(['blob-batch'], [other, image, next])).toMatchObject({ url: expect.stringContaining('/api/blobs/next?'), digest: next.sha256 });
+      expect(await open(['blob-batch'], [other, image, next], other.relPath)).toMatchObject({ url: expect.stringContaining('/api/blobs/other?') });
+    });
+
+    test('stays closed on a server whose list has no known order', async () => {
+      await expect(open([], [image, next])).rejects.toMatchObject({ kind: 'unlisted' });
+    });
+
+    test('says nothing about a registered file, which has two versions only for a moment', async () => {
+      const path = 'Journée/Données.pdf', file = { ...image, docId: 'file-1', relPath: path };
+      await expect(open(['blob-batch'], [file, { ...file, id: 'next' }], path)).rejects.toMatchObject({ kind: 'unlisted' });
+      // Neither does a file that lost its document.
+      await expect(open(['blob-batch'], [{ ...image, docId: 'gone' }, { ...next, docId: 'gone' }])).rejects.toMatchObject({ kind: 'unlisted' });
+    });
+
+    test('is known right after a sign-in too', async () => {
+      const s = mockServer(response({ user: { id: 'reader', email: 'reader@example.org' }, token: 'new' }), response({ blobs: [image, next] }));
+      const { client } = await signIn({ base, features: ['bootstrap-only', 'blob-batch'] }, 'reader@example.org', 'fixture', s.send, s.signal);
+      expect(await versions(client, data.vault.id, s.signal)).toEqual([next]);
+    });
   });
 
   test('passes exact verification constraints and no token to a signed download', async () => {

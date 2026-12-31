@@ -23,6 +23,19 @@ export function mediaKind(path: string): MediaKind | undefined {
   if (/\.(png|jpe?g|gif|webp|heic|heif)$/i.test(path)) return 'image';
 }
 
+// Since 0.1.132 Baalda keeps every version of a picture in `attachments/`, and lists them from the first to the last
+// one sent. The last one counts, as on the pages that Baalda shares. The server does not say that its list has this
+// order, so a feature that came with the same release stands for it. Another list keeps all versions, and then
+// resolveBlob takes none of them. A registered file has two versions only while a new one arrives.
+export async function versions(client: Client, vault: string, signal: AbortSignal) {
+  const rows = await listing(client, 'blobs', vault, signal);
+  if (!client.features.includes('blob-batch')) return rows;
+  const place = ({ docId, relPath }: typeof rows[number]) =>
+    docId === null && typeof relPath === 'string' && relPath.startsWith('attachments/') ? relPath : undefined;
+  const last = new Map(rows.map(row => [place(row), row]));
+  return rows.filter(row => place(row) === undefined || last.get(place(row)) === row);
+}
+
 export function resolveBlob(data: Catalog, path: string, rows: Record<string, unknown>[], presentation = false) {
   vaultPath(path);
   const kind = presentation ? 'asset' : mediaKind(path);
@@ -43,7 +56,7 @@ export function resolveBlob(data: Catalog, path: string, rows: Record<string, un
 }
 
 export async function openMedia(client: Client, data: Catalog, path: string, signal: AbortSignal) {
-  const rows = await listing(client, 'blobs', data.vault.id, signal);
+  const rows = await versions(client, data.vault.id, signal);
   const { blob, verify } = resolveBlob(data, path, rows);
   return client.download(blob, verify, signal);
 }
