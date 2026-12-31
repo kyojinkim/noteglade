@@ -61,6 +61,22 @@ describe('web links', () => {
     expect(webAddress('https://example.com/' + 'x'.repeat(4096))).toBeUndefined();
   });
 
+  test('a file that has another name now does not become a website', () => {
+    const folder: Entry = { ...entry('Work/Acme.co'), kind: 'folder' }, from = (text: string, entries: Entry[]) => compile(text, 'Work/Note.md', entries).web;
+    // No site ends in .smith, so this is a folder. Without a type at its end it can still be a site, as in Baalda.
+    for (const type of ['docx', 'csv', 'txt', 'json', 'zip', 'mp4', 'canvas', 'DOCX']) expect(note(`[a](John.Smith/report.${type}) x`).web).toEqual([]);
+    expect(note('[a](John.Smith/page) x').web).toEqual(['https://john.smith/page']);
+    // The end can be one of a site. The folders of the vault decide.
+    for (const link of ['Acme.co/report.docx', 'Acme.co/a/report.epub#part']) {
+      expect(from(`[a](${link}) x`, [])).toEqual(['https://acme.co/' + link.slice(8)]);
+      expect(from(`[a](${link}) x`, [folder])).toEqual([]);
+      expect(from(`[a](${link}) x`, [entry('Work/Acme.co/b/Other.md')])).toEqual([]);
+      expect(from(`[a](${link}) x`, [entry('Acme.co/Other.md')])).toHaveLength(1);
+    }
+    expect(from('[a](Acme.co/pricing) [b](https://acme.co/report.docx)', [folder])).toEqual(['https://acme.co/pricing', 'https://acme.co/report.docx']);
+    expect(note('[a](example.com/robots.txt) x').web).toEqual(['https://example.com/robots.txt']);
+  });
+
   test('a saved note keeps a link to a document whose path looks like an address', () => {
     const text = '[Plan](example.com/page) [Site](example.com/other)', plan = { ...entry('example.com/page'), id: 'plan' };
     const { wiki } = note(text, [plan]);

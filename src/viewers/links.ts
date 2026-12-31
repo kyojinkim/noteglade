@@ -104,6 +104,18 @@ function documentsOf(entries: readonly Entry[]) {
   return known;
 }
 
+const folders = new WeakMap<readonly Entry[], Set<string>>();
+// A list of saved documents can lack their folders, so each path names its own.
+export function hasFolder(entries: readonly Entry[], path: string) {
+  let known = folders.get(entries);
+  if (!known) {
+    known = new Set(entries.flatMap(entry => entry.kind === 'folder' ? entry.path : []));
+    for (const entry of entries) for (let at = parent(entry.path); at && !known.has(at); at = parent(at)) known.add(at);
+    folders.set(entries, known);
+  }
+  return known.has(path);
+}
+
 // `from`: the document whose text names the target. Its own path names itself, also when another document has it too.
 export function documentAt(entries: readonly Entry[], { path, id }: Target, from?: Entry) {
   const { ids, paths } = documentsOf(entries);

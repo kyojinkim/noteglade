@@ -5,7 +5,7 @@ import { signature, withoutComments } from './comments';
 import { withoutTags } from './html';
 import { cut } from './cut';
 import { calloutOf, footnoteOf, isTitle, type Callout } from './marks';
-import { documentAt, embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
+import { documentAt, embedOf, hasFolder, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
@@ -247,6 +247,11 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   }
   const numbered = (token: { meta: unknown }) => `[${notes.get(footnoteOf(token) ?? '')}]`;
   const addresses = new Map<string, number>();
+  // A file in a folder of the vault, also when it has another name now. A document always has a type at its end.
+  function inFolder(href: string) {
+    const folder = /^[^/?#]+(?=\/[^?#]*\.[a-z\d]+(?:[?#]|$))/i.exec(href)?.[0], place = folder && relativePath(path, folder);
+    return !!place && hasFolder(entries, place);
+  }
   // Where a link leads out of the vault, as an index into `web`.
   function outward(part: Parameters<typeof linkTarget>[0]) {
     if (isWiki(part)) return;
@@ -254,7 +259,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     // A document at that path comes before an address that is written without https: or mailto:.
     // So does the one that was there when the note was saved, also when it has another path now.
     if (file !== undefined && (kept?.wiki?.has(plainKey(file)) || documentAt(entries, { path: file }))) return;
-    const address = linkAddress(href) ?? hostAddress(href);
+    const address = linkAddress(href) ?? (inFolder(href) ? undefined : hostAddress(href));
     if (address === undefined) return;
     const index = addresses.get(address) ?? web.push(address) - 1;
     addresses.set(address, index);
