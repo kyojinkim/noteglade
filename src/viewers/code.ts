@@ -80,11 +80,11 @@ export function codeRuns(text: string, language: string): CodeRun[] | undefined 
 // Longer code has one color, because the note waits for the colors.
 const LARGEST = 20_000, TOTAL = 60_000;
 
-export function colored<T extends { kind: string; text?: string; lang?: string }>(blocks: readonly T[]) {
+export function colored<T extends { kind: string; text?: string; lang?: string; diagram?: true }>(blocks: readonly T[]) {
   let left = TOTAL;
   return blocks.map(block => {
-    const { kind, text, lang } = block;
-    if (kind !== 'code' || !text || !lang || text.length > LARGEST || text.length > left) return block;
+    const { kind, text, lang, diagram } = block;
+    if (kind !== 'code' || !text || !lang || diagram || text.length > LARGEST || text.length > left) return block;
     const runs = codeRuns(text, lang);
     if (!runs) return block;
     left -= text.length;

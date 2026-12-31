@@ -1,3 +1,9 @@
+require 'fileutils'
+
+# A pod can only contain files of its own folder. The copy is not in Git, so its version is always the one in package.json.
+FileUtils.mkdir_p(File.join(__dir__, 'build'))
+FileUtils.cp(File.join(__dir__, '../../node_modules/mermaid/dist/mermaid.min.js'), File.join(__dir__, 'build'))
+
 Pod::Spec.new do |s|
   s.name = 'ReaderIO'
   s.version = '0.0.4'
@@ -11,7 +17,10 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.libraries = 'sqlite3'
-  s.frameworks = 'PDFKit', 'CryptoKit', 'ImageIO'
+  s.frameworks = 'PDFKit', 'CryptoKit', 'ImageIO', 'WebKit'
   s.source_files = 'ios/**/*.swift'
-  s.resource_bundles = { 'ReaderLicenses' => ['resources/licenses.json'] }
+  s.resource_bundles = {
+    'ReaderLicenses' => ['resources/licenses.json'],
+    'ReaderDiagrams' => ['build/mermaid.min.js']
+  }
 end

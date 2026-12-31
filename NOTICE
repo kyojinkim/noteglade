@@ -49,6 +49,11 @@ reply timeout for calls that can display the note consent sheet.
 The iOS and Android wrappers, permission prompts and storage
 integration are independent implementations.
 
+modules/reader/ios/DiagramRenderer.swift and
+modules/reader/android/src/main/java/io/github/noteglade/reader/DiagramRenderer.kt
+use the Mermaid settings of
+app/apps/desktop/src/lib/editor/mermaid/renderer.ts.
+
 src/viewers/marks.ts uses the kinds of callouts of
 app/apps/desktop/src/lib/editor/ofm/callout.ts, and
 src/reader/external.ts follows the link rules of

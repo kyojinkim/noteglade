@@ -64,7 +64,9 @@ struct NoteBody: SwiftUI.View {
         } else if item.depth != nil {
           Color.clear.frame(width: size * 0.9, height: 1)
         }
-        NoteCode(text: item.text ?? "", lang: item.lang, runs: item.runs, size: size)
+        let code = NoteCode(text: item.text ?? "", lang: item.lang, runs: item.runs, size: size)
+        if item.diagram == true { NoteDiagram(source: item.text ?? "", size: size) { code } }
+        else { code }
       }
       .padding(.leading, indent)
     case "source":

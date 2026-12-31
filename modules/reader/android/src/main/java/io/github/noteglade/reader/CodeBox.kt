@@ -72,7 +72,7 @@ internal fun codeParts(text: AnnotatedString, lines: Int = 200): List<AnnotatedS
   add(text.subSequence(from, text.length))
 }
 
-// Code beside the marker of its list item.
+// Code, or the diagram that it describes, beside the marker of its list item.
 @Composable
 internal fun CodeBlock(block: JSONObject, size: Int) {
   val text = block.optString("text")
@@ -85,7 +85,7 @@ internal fun CodeBlock(block: JSONObject, size: Int) {
     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (marker.isNotEmpty()) Text(marker, Modifier.padding(top = 12.dp), color = bar, style = MaterialTheme.typography.bodyLarge.copy(fontSize = size.sp))
     Box(Modifier.weight(1f)) {
-      CodeBox(block, text, size)
+      if (block.optBoolean("diagram")) NoteDiagram(text, size) { CodeBox(block, text, size) } else CodeBox(block, text, size)
     }
   }
 }

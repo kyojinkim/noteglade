@@ -38,7 +38,7 @@ struct NoteBlock: Decodable {
   // The language of code, as the note has it.
   let text, marker, lang: String?
   let target, heading, depth, link, web: Int?
-  let quote, pdf, checked, title: Bool?
+  let quote, pdf, checked, diagram, title: Bool?
   let callout: Callout?
   let rows: Table?
 

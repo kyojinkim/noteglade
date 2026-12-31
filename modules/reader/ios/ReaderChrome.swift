@@ -13,9 +13,10 @@ class ReaderHostView: ExpoView {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     guard window != nil else {
-      // A popover that outlives its screen leaves the window black.
+      // A popover that outlives its screen leaves the window black. An enlarged diagram would stay over the next screen.
       if let shown = controller?.presentedViewController, let view = controller?.view,
-         shown.popoverPresentationController?.sourceView?.isDescendant(of: view) == true {
+         shown.popoverPresentationController?.sourceView?.isDescendant(of: view) == true ||
+         DiagramScroll.shown?.isDescendant(of: shown.view) == true {
         shown.dismiss(animated: false)
       }
       controller?.willMove(toParent: nil)

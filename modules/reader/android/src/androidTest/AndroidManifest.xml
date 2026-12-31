@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- For the test server that must get no request. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application>
+    <!-- An empty screen to draw a note on. -->
+    <activity android:name="androidx.activity.ComponentActivity" android:exported="false"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+  </application>
+</manifest>
