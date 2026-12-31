@@ -43,17 +43,15 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
   let size: CGFloat
   @ViewBuilder let code: () -> Code
   @Environment(\.colorScheme) private var scheme
-  // A drawing that ends late belongs to the text that it was started for, so it never takes the place of another one.
-  @State private var outcomes: [Wanted: Diagrams.Outcome] = [:]
+  @State private var place = DiagramPlace<Diagrams.Outcome>()
   @State private var width: CGFloat = 0
   @State private var enlarged = false
 
-  private struct Wanted: Hashable { let source: String, dark: Bool }
-  private var wanted: Wanted { Wanted(source: source, dark: scheme == .dark) }
+  private var wanted: DiagramPlace<Diagrams.Outcome>.Wanted { .init(source: source, dark: scheme == .dark) }
 
   var body: some SwiftUI.View {
     Group {
-      switch outcomes[wanted] ?? Diagrams.known(source, dark: wanted.dark) {
+      switch place[wanted] ?? Diagrams.known(source, dark: wanted.dark) {
       case .drawn(let diagram): picture(diagram)
       case .failed:
         VStack(alignment: .leading, spacing: 8) {
@@ -67,11 +65,8 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    .task(id: wanted) { [wanted] in
-      if let outcome = await Diagrams.draw(wanted.source, dark: wanted.dark) { outcomes[wanted] = outcome }
-    }
     // The same row can get another text.
-    .onChange(of: source) { outcomes = outcomes.filter { $0.key.source == source } }
+    .task(id: wanted) { await place.fill(wanted) { await Diagrams.draw($0.source, dark: $0.dark) } }
   }
 
   private func picture(_ diagram: Diagram) -> some SwiftUI.View {

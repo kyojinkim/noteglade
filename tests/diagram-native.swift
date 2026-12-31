@@ -57,6 +57,8 @@ private struct DiagramCheck {
     let sizes = try await (first.size, second.size)
     precondition(sizes.0.width > sizes.0.height && sizes.1.height > sizes.1.width, "The diagrams were mixed up")
 
+    await aLateDrawingReplacesNoOther()
+
     // A script that never ends is stopped with its web view. The next diagram gets a new one.
     var stuck = true
     let hasty = DiagramRenderer(limit: .seconds(3)) {
@@ -93,6 +95,32 @@ private struct DiagramCheck {
 
     await fails("graph TD\n  A --> B", .unavailable, DiagramRenderer { nil })
     print("Mermaid passed with \(samples.count) kinds of diagrams")
+  }
+
+  // A diagram that changes while the old one is still being drawn.
+  static func aLateDrawingReplacesNoOther() async {
+    let place = DiagramPlace<String>()
+    let old = DiagramPlace<String>.Wanted(source: "old", dark: false), new = DiagramPlace<String>.Wanted(source: "new", dark: false)
+    let night = DiagramPlace<String>.Wanted(source: "new", dark: true)
+    // Starts the old drawing, which ends only when the test says so.
+    var late: Task<Void, Never>!, end: CheckedContinuation<Void, Never>!
+    await withCheckedContinuation { started in
+      late = Task {
+        await place.fill(old) { wanted in
+          await withCheckedContinuation { end = $0; started.resume() }
+          return wanted.source
+        }
+      }
+    }
+    late.cancel()
+    await place.fill(new) { $0.source }
+    end.resume()
+    await late.value
+    precondition(place[new] == "new" && place[old] == nil, "The old drawing took the place of the new one")
+    // The other appearance of the same text keeps its own drawing, and one that left the screen draws nothing.
+    await place.fill(night) { _ in "night" }
+    await place.fill(new) { _ in nil }
+    precondition(place[new] == "new" && place[night] == "night")
   }
 
   static func fails(_ source: String, _ expected: DiagramFailure, _ renderer: DiagramRenderer) async {
