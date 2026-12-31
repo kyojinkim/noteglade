@@ -67,3 +67,31 @@ describe('brackets', () => {
     label.mockRestore();
   });
 });
+
+describe('diagrams', () => {
+  const blocks = (note: string) => compile(note, 'Note.md', []).blocks;
+  const fence = (info: string, text = 'graph TD\n  A --> B') => '```' + info + '\n' + text + '\n```';
+
+  test.each(['mermaid', 'Mermaid', 'mmd', ' mermaid', 'mermaid {theme:dark}', 'mermaid title=Plan'])('```%s is a diagram', info => {
+    expect(blocks(fence(info))).toMatchObject([{ kind: 'code', text: 'graph TD\n  A --> B', diagram: true }]);
+  });
+
+  test.each(['', 'ts', 'mermaidjs', 'text mermaid'])('```%s stays code', info => {
+    expect(blocks(fence(info))).toMatchObject([{ kind: 'code', text: 'graph TD\n  A --> B', diagram: undefined }]);
+  });
+
+  test('code without a language, an empty diagram and a very large one stay code', () => {
+    for (const note of ['    mermaid\n    graph TD', fence('mermaid', ''), fence('mermaid', 'graph TD\n' + '%'.repeat(20_000))]) {
+      expect(blocks(note)[0]!.kind).toBe('code');
+      expect(blocks(note)[0]!.diagram).toBeUndefined();
+    }
+  });
+
+  test('a diagram in a list keeps the number and the level of its item', () => {
+    expect(blocks('3. ```mermaid\n   graph TD\n   ```')).toMatchObject([{ kind: 'code', text: 'graph TD', depth: 1, marker: '3.', diagram: true }]);
+  });
+
+  test('the source of the note shows its text', () => {
+    expect(source(fence('mermaid')).blocks).toEqual([{ kind: 'source', text: fence('mermaid') }]);
+  });
+});

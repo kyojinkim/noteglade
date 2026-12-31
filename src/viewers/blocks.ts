@@ -27,6 +27,8 @@ interface Block {
   rows?: Run[][][];
   // The language of code, as the note has it.
   lang?: string;
+  // On code that describes a Mermaid diagram. A view that cannot draw it shows the code.
+  diagram?: true;
   // On every block of a callout, which is a quote too. Its first block is the title.
   callout?: Callout; title?: true;
 }
@@ -46,6 +48,14 @@ const DEEPEST = 12;
 
 // A longer note is shown as it is written.
 const LARGEST = 512 * 1024;
+
+// The same limit as in Baalda. A larger diagram stays code.
+const LARGEST_DIAGRAM = 20_000;
+
+// More can follow the language: ```mermaid title=Plan
+function isDiagram(info: string, text: string) {
+  return /^\s*(?:mermaid|mmd)(?:\s|$)/i.test(info) && !!text && text.length <= LARGEST_DIAGRAM;
+}
 
 // The first words of a note as plain text, for a list row.
 export function preview(content: string) {
@@ -276,7 +286,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'fence': {
         // Code is drawn beside the number of its list item, like text.
         const text = token.content.trimEnd();
-        put({ kind: 'code', text, depth: depth(), marker, lang: /^[^\s{]+/.exec(token.info.trim())?.[0] });
+        put({ kind: 'code', text, depth: depth(), marker, lang: /^[^\s{]+/.exec(token.info.trim())?.[0], diagram: isDiagram(token.info, text) || undefined });
         marker = undefined;
         fresh = false;
         break;

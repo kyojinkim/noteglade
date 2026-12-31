@@ -1,6 +1,7 @@
 // Writes the notices shown in Settings. It reads what the app really contains: the
 // direct dependencies, packages in the release bundle, the linked pods, the C++ libraries inside
-// React Native's prebuilt frameworks, and the libraries in the Android release app. Run it after a dependency changes.
+// React Native's prebuilt frameworks, the packages inside Mermaid's file, and the libraries in the Android release app.
+// Run it after a dependency changes.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -69,6 +70,10 @@ function noticeIn(folder, { name }) {
   if (file) return readFileSync(join(folder, file), 'utf8');
   // These packages come from the React Native repository and share its license.
   if (name.startsWith('@react-native/')) return readFileSync(native + 'LICENSE', 'utf8');
+  // Some packages have their license only at the end of the README.
+  const readme = join(folder, 'README.md');
+  const text = existsSync(readme) && readFileSync(readme, 'utf8').split(/^#+ License\s*$/m)[1];
+  if (text && /Copyright/.test(text) && /Permission is hereby granted/.test(text)) return text;
   throw new Error('No license file in ' + folder);
 }
 
@@ -99,6 +104,23 @@ for (const name of direct) folders.add(join('node_modules', name));
 for (const folder of folders) {
   const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   add(info.name, info.version, info.license, noticeIn(folder, info));
+}
+// Mermaid is one file that already contains its packages. Its source map names them, with the versions that it was built with.
+// The installed one can be a little newer, but its major version must be the same: another one can have another license.
+const major = version => version.split('.')[0];
+const installed = Object.entries(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
+const inside = new Map();
+for (const source of JSON.parse(readFileSync('node_modules/mermaid/dist/mermaid.min.js.map', 'utf8')).sources) {
+  const [, version, name] = source.match(/\.pnpm\/@?[^@/]+@([^_/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)/) ?? [];
+  if (name) inside.set(name + '@' + version, { name, version });
+}
+if (!inside.size) throw new Error('The source map of Mermaid no longer names its packages.');
+for (const { name, version } of inside.values()) {
+  const folder = installed.find(([path, item]) => path.endsWith('node_modules/' + name) && major(item.version) === major(version))?.[0];
+  if (!folder) throw new Error(`No installed ${name} has the major version of ${version}, which is in Mermaid.`);
+  const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+  // The package.json of khroma has no license, but its license file is the one of MIT.
+  add(`${name} (in mermaid)`, version, name === 'khroma' ? 'MIT' : info.license, noticeIn(folder, info), 'ios');
 }
 const hermes = readFileSync(native + 'sdks/.hermesv1version', 'utf8').trim();
 const engine = 'facebook/hermes/' + hermes;

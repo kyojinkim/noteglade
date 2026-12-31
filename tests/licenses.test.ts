@@ -75,3 +75,16 @@ test('the app shows its current license and notice', () => {
   expect(own.license.join(' ').split(/\s+/).join(' ')).toBe(words(readFileSync('LICENSE', 'utf8')));
   expect(own.notice.join(' ').split(/\s+/).join(' ')).toBe(words(readFileSync('NOTICE', 'utf8')));
 });
+
+// The iOS app contains one file of Mermaid, and its source map names what is inside.
+test('the licenses list the packages inside the file of Mermaid', () => {
+  const { sources } = JSON.parse(readFileSync('node_modules/mermaid/dist/mermaid.min.js.map', 'utf8')) as { sources: string[] };
+  const inside = new Set(sources.map(source => source.match(/\.pnpm\/@?[^@/]+@([^_/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)/))
+    .filter(match => !!match).map(match => match[2] + ' (in mermaid)@' + match[1]));
+  expect(inside.size).toBeGreaterThan(50);
+  const listed = packages.filter(item => item.name.endsWith(' (in mermaid)'));
+  expect(new Set(listed.map(item => item.name + '@' + item.version))).toEqual(inside);
+  // d3 changed its license between these versions.
+  const license = (version: string) => listed.find(item => item.name === 'd3-array (in mermaid)' && item.version.startsWith(version))?.license;
+  expect([license('2.'), license('3.')]).toEqual(['BSD-3-Clause', 'ISC']);
+});
