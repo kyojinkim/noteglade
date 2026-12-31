@@ -1,3 +1,4 @@
+import { webAddress } from '../reader/external';
 import { active, check, closing, field, problem, ReaderError, record, type Client } from '../server/client';
 import type { Catalog, Entry } from '../server/catalog';
 import { AccessChanged, Queries, query, Unsupported } from './queries';
@@ -44,12 +45,11 @@ const offline = 'This dashboard needs a connection to read other notes, includin
 function external(params: unknown) {
   const input = record(params);
   const url = field(input.url);
-  check(Object.keys(input).length === 1 && url.length <= 4096 && !/[\s\\\u202a-\u202e\u2066-\u2069]|%0[ad]/i.test(url));
-  if (/^mailto:[^/?#]+@[^/?#]+(?:\?[^#]*)?$/i.test(url)) return url;
-  const parsed = new URL(url);
-  check(/^https:\/\/[^/]/i.test(url) && parsed.protocol === 'https:' && parsed.hostname &&
-    !parsed.username && !parsed.password && !url.split('/')[2]?.includes('@'));
-  return parsed.href;
+  check(Object.keys(input).length === 1 && /^(?:https|mailto):/i.test(url) && !/%0[ad]/i.test(url));
+  check(/^mailto:/i.test(url) || !url.split('/')[2]?.includes('@'));
+  const address = webAddress(url);
+  check(address);
+  return address;
 }
 
 export class Bridge {

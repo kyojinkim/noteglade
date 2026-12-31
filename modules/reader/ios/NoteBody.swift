@@ -11,6 +11,9 @@ private enum CommentColor {
   }
 }
 
+// The color of ==text== in Baalda.
+private let highlight = Color(uiColor: UIColor { UIColor(red: 1, green: 0.816, blue: 0, alpha: $0.userInterfaceStyle == .dark ? 0.3 : 0.4) })
+
 struct NoteBody: SwiftUI.View {
   let blocks: [NoteBlock]
   let page: NotePage
@@ -24,11 +27,8 @@ struct NoteBody: SwiftUI.View {
       ForEach(blocks.indices, id: \.self) { index in
         block(blocks[index], index: index)
           // A quote has a bar on its left, whatever it holds.
-          .padding(.leading, blocks[index].quote == true ? 16 : 0)
-          .overlay(alignment: .leading) {
-            if blocks[index].quote == true { Capsule().fill(.tint).frame(width: 3) }
-          }
-          .padding(.bottom, spacing(index))
+          .modifier(QuoteFrame(block: blocks[index], previous: index > 0 ? blocks[index - 1] : nil,
+                               next: index + 1 < blocks.count ? blocks[index + 1] : nil, spacing: spacing(index)))
       }
     }
     .scrollTargetLayout()
@@ -43,6 +43,7 @@ struct NoteBody: SwiftUI.View {
     // Parts of one source text continue on the next line.
     if blocks[index].kind == "source" { return size * 0.25 }
     if blocks[index].heading != nil { return size * 0.5 }
+    if blocks[index].title == true, next?.callout == blocks[index].callout, next?.title != true { return size * 0.5 }
     if blocks[index].depth != nil, next?.depth != nil { return size * 0.42 }
     return next?.heading != nil ? size * 1.5 : size * 0.95
   }
@@ -101,7 +102,7 @@ struct NoteBody: SwiftUI.View {
       }
       .buttonStyle(.plain).accessibilityAddTraits(.isLink).padding(.leading, indent)
     case "image":
-      picture(item.target ?? -1, caption: item.text ?? "", link: item.link, height: 520)
+      picture(item.target ?? -1, caption: item.text ?? "", link: item.link, web: item.web, height: 520)
     case "table": if let data = item.rows { table(data, index: index) }
     default:
       let level = item.heading
@@ -121,10 +122,14 @@ struct NoteBody: SwiftUI.View {
         } else if item.marker == nil, item.depth != nil {
           Color.clear.frame(width: size * 0.9, height: 1)
         }
-        words(item.runs ?? [], size: fontSize, weight: level != nil ? .bold : .regular)
+        if item.title == true, let callout = item.callout {
+          Image(systemName: callout.symbol).font(.system(size: fontSize)).foregroundStyle(callout.color)
+            .accessibilityLabel(callout.label)
+        }
+        words(item.runs ?? [], size: fontSize, weight: level != nil ? .bold : item.title == true ? .semibold : .regular)
           .lineSpacing(fontSize * (level != nil ? 0.12 : 0.36))
           .textSelection(.enabled)
-          .foregroundStyle(item.quote == true ? .secondary : .primary)
+          .foregroundStyle(item.quote == true && item.callout == nil ? .secondary : .primary)
           .accessibilityAddTraits(level != nil ? .isHeader : [])
           .accessibilityValue([item.checked.map { $0 ? "Completed" : "Not completed" }, closed(item.runs ?? [])]
             .compactMap { $0 }.joined(separator: ". "))
@@ -134,11 +139,15 @@ struct NoteBody: SwiftUI.View {
   }
 
   // An image inside a link opens the link. Any other image opens larger.
-  func picture(_ index: Int, caption: String, link: Int?, height: CGFloat) -> some SwiftUI.View {
+  func picture(_ index: Int, caption: String, link: Int?, web: Int?, height: CGFloat) -> some SwiftUI.View {
     NoteImage(file: page.images.indices.contains(index) ? page.images[index] : nil, caption: caption,
-              linked: link != nil, mark: page.link(link), offline: page.info.offline, height: height,
+              linked: link != nil || web != nil, mark: page.link(link), offline: page.info.offline, height: height,
               load: { send("load", String(index)) }, retry: { send("reload", String(index)) },
-              open: { if let link { send("link", String(link)) } else { send("image", "\(index)\n\(caption)") } })
+              open: {
+                if let web { send("web", String(web)) }
+                else if let link { send("link", String(link)) }
+                else { send("image", "\(index)\n\(caption)") }
+              })
   }
 
   // The text of a paragraph, with a mark after each link that has one.
@@ -189,6 +198,9 @@ struct NoteBody: SwiftUI.View {
                              design: run.code == true ? .monospaced : .default)
       if run.italic == true { font = font.italic() }
       part.font = font
+      if run.mark == true { part.backgroundColor = highlight }
+      // The number of a footnote sits above the line.
+      if run.note == true { part.font = .system(size: size * 0.7); part.baselineOffset = size * 0.35 }
       if run.code == true { part.backgroundColor = Color(uiColor: .tertiarySystemFill) }
       if run.comment == true {
         part.backgroundColor = CommentColor.paper
@@ -197,7 +209,10 @@ struct NoteBody: SwiftUI.View {
       if run.strike == true { part.strikethroughStyle = .single }
       // A link to a note that is not in this vault.
       if run.missing == true { part.foregroundColor = .secondary }
-      if away(run) {
+      if let web = run.web {
+        part.link = URL(string: "reader-web://\(web)")
+        part.underlineStyle = .single
+      } else if away(run) {
         // Not on this phone, or not in the vault: offline they look the same. A tap says so.
         part.link = URL(string: "reader-link://\(run.link.map(String.init) ?? "missing")")
         part.foregroundColor = .secondary

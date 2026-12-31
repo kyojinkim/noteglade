@@ -1,5 +1,5 @@
 import { layout } from '../screens/ui';
-import { Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import { requireNativeView } from 'expo';
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ViewProps } from 'react-native';
@@ -42,6 +42,15 @@ interface Props extends Access {
   back: () => void; expand: () => void; options: () => void;
   // The block at the top of the screen.
   start?: number; moved: (block: number) => void;
+}
+
+// The reader sees where a link leads before another app opens it.
+function leave(address: string) {
+  Alert.alert('Open external link?', address, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Open link', onPress: () => void Linking.openURL(address)
+      .catch(() => Alert.alert('Couldn’t open link', 'No app on this device can open it.')) },
+  ]);
 }
 
 // Own the verified file for one inline image while the note stays open.
@@ -106,6 +115,11 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
         const target = note?.links[index];
         if (offline && (!target || states[index] === 'unsaved')) props.unsaved?.();
         else if (target) open(target);
+        break;
+      }
+      case 'web': {
+        const address = value ? note?.web?.[index] : undefined;
+        if (address) leave(address);
         break;
       }
       // Request a file only when its block comes near the screen.

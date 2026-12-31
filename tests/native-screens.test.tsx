@@ -159,7 +159,7 @@ test('the block compiler keeps list, quote, table and code structure without los
     { kind: 'table', rows: [[[{ text: 'A' }], [{ text: 'B' }]], [[{ text: '1' }], [{ text: 'x', code: true }]]] },
     { kind: 'code', text: 'code' },
     { kind: 'rule' },
-    { kind: 'text', runs: [{ text: 'bad' }, { text: ' end' }] },
+    { kind: 'text', runs: [{ text: 'bad', web: 0 }, { text: ' end' }] },
   ]);
   expect(paths(links)).toEqual(['Réunion.md']);
   const long = Array.from({ length: 30000 }, (_, i) => 'Line ' + i + ' with some filler').join('\n') + '\n' + 'x'.repeat(9000);

@@ -44,6 +44,23 @@ internal class CommentColors(val paper: Color, val text: Color, val author: Colo
 internal fun commentColors() = if (isSystemInDarkTheme()) CommentColors(Color(0x2ef0b429), Color(0xfff3dc9c), Color(0xfff2c45c))
   else CommentColors(Color(0xfffff1c7), Color(0xff5a470c), Color(0xff8a5a00))
 
+// The color of ==text== in Baalda.
+@Composable
+internal fun highlightColor() = Color(if (isSystemInDarkTheme()) 0x4dffd000 else 0x66ffd000)
+
+// The symbol and the color of each kind of callout. An unknown kind is a note.
+@Composable
+internal fun calloutStyle(kind: String): Pair<String, Color> {
+  val dark = isSystemInDarkTheme()
+  return when (kind) {
+    "tip" -> "savedCircle" to Color(if (dark) 0xff3cb883 else 0xff1f7a4f)
+    "warning" -> "partial" to Color(if (dark) 0xfff0b429 else 0xff9a5b00)
+    "danger" -> "close" to MaterialTheme.colorScheme.error
+    "quote" -> "quote" to MaterialTheme.colorScheme.onSurfaceVariant
+    else -> "info" to MaterialTheme.colorScheme.primary
+  }
+}
+
 @Composable
 internal fun BrandMark() {
   val context = LocalContext.current
