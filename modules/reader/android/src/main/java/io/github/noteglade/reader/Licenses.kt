@@ -45,6 +45,21 @@ private fun loadLicenses(context: android.content.Context): List<LicenseEntry> {
   }
 }
 
+// Makes the system icons readable on a dialog that fills the screen.
+@Composable
+internal fun DialogBars() {
+  val view = LocalView.current
+  val light = !isSystemInDarkTheme()
+  SideEffect {
+    (view.parent as? DialogWindowProvider)?.window?.let { window ->
+      WindowCompat.getInsetsController(window, view).apply {
+        isAppearanceLightStatusBars = light
+        isAppearanceLightNavigationBars = light
+      }
+    }
+  }
+}
+
 @Composable
 internal fun LicenseDialog(close: () -> Unit) {
   val context = LocalContext.current
@@ -56,16 +71,7 @@ internal fun LicenseDialog(close: () -> Unit) {
   val entry = selection
   val back = { if (entry == null) close() else selection = null }
   Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    val view = LocalView.current
-    val light = !isSystemInDarkTheme()
-    SideEffect {
-      (view.parent as? DialogWindowProvider)?.window?.let { window ->
-        WindowCompat.getInsetsController(window, view).apply {
-          isAppearanceLightStatusBars = light
-          isAppearanceLightNavigationBars = light
-        }
-      }
-    }
+    DialogBars()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
       Column(Modifier.safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),

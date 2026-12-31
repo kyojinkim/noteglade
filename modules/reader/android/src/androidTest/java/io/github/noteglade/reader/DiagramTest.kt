@@ -1,0 +1,193 @@
+package io.github.noteglade.reader
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.content.ClipboardManager
+import android.graphics.BitmapFactory
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+// From android/, with an emulator or a phone connected: ./gradlew :reader:connectedDebugAndroidTest
+// Draws diagrams with the real Mermaid file in a real WebView, and a note with every kind of block.
+@RunWith(AndroidJUnit4::class)
+class DiagramTest {
+  private val instrumentation = InstrumentationRegistry.getInstrumentation()
+  private val context = instrumentation.targetContext
+  private fun library() = context.assets.open("mermaid.min.js").use { it.readBytes() }
+
+  private suspend fun problem(renderer: DiagramRenderer, source: String) =
+    try { renderer.draw(source, false); null } catch (e: DiagramFailure) { e.problem }
+
+  @Test fun everyKindOfDiagramIsAPictureInBothAppearances() = runBlocking {
+    val renderer = DiagramRenderer(context) { library() }
+    val sources = listOf(
+      "flowchart LR\n A[시작] --> B{Choice}\n B --> C[End]", "sequenceDiagram\n A->>B: Hello\n B-->>A: Hi",
+      "classDiagram\n Animal <|-- Duck", "stateDiagram-v2\n [*] --> Still\n Still --> [*]", "erDiagram\n A ||--o{ B : has",
+      "gantt\n title Plan\n section A\n One :a1, 2026-01-01, 3d", "pie title Pets\n \"Dogs\" : 3\n \"Cats\" : 2",
+      "mindmap\n root((Idea))\n  One\n  Two", "gitGraph\n commit\n branch b\n commit", "timeline\n title T\n 2026 : A : B")
+    for (dark in listOf(false, true)) for (source in sources) {
+      val diagram = renderer.draw(source, dark)
+      val image = BitmapFactory.decodeByteArray(diagram.png, 0, diagram.png.size)
+      assertTrue(source, image.width >= diagram.width && image.height >= diagram.height)
+      assertTrue(source, image.width <= 4096 && image.height <= 4096)
+      val colors = (0 until 4000).map { image.getPixel((it * 37) % image.width, (it * 101) % image.height) }.toSet()
+      assertTrue("$source is empty", colors.size > 1)
+    }
+    // Several at once share one page and wait for each other.
+    val sizes = List(3) { async { renderer.draw(sources[it], false).width } }.awaitAll()
+    assertEquals(3, sizes.toSet().size)
+  }
+
+  @Test fun wrongTextIsNoDiagramAndTheNextOneStillDraws() = runBlocking {
+    val renderer = DiagramRenderer(context) { library() }
+    assertEquals(DiagramProblem.INVALID, problem(renderer, "flowchart LR\n A --> "))
+    assertEquals(DiagramProblem.INVALID, problem(renderer, "plain words"))
+    assertNull(problem(renderer, "flowchart LR\n A --> B"))
+  }
+
+  @Test fun aDiagramThatNeverEndsStopsAndDisturbsNoOtherPage() = runBlocking {
+    // Like a dashboard: a web view that does not handle the end of its process.
+    lateinit var other: WebView
+    instrumentation.runOnMainSync {
+      other = WebView(context).apply { settings.javaScriptEnabled = true; loadData("<p>other</p>", "text/html", "utf-8") }
+    }
+    var stuck = true
+    val renderer = DiagramRenderer(context, limit = 3000) {
+      if (stuck) "var mermaid={initialize(){},render(){for(;;);}}".toByteArray() else library()
+    }
+    val start = System.currentTimeMillis()
+    assertEquals(DiagramProblem.SLOW, problem(renderer, "a"))
+    assertTrue(System.currentTimeMillis() - start < 6000)
+    assertFalse(renderer.open)
+    stuck = false
+    assertNull(problem(renderer, "flowchart LR\n A --> B"))
+    val answer = CompletableDeferred<String>()
+    instrumentation.runOnMainSync { other.evaluateJavascript("document.body.innerText") { answer.complete(it) } }
+    assertEquals("\"other\"", withTimeout(3000) { answer.await() })
+    instrumentation.runOnMainSync { other.destroy() }
+  }
+
+  @Test fun theViewClosesWhenItRestsAndAMissingFileIsNoCrash() = runBlocking {
+    val renderer = DiagramRenderer(context, rest = 300) { library() }
+    assertNull(problem(renderer, "flowchart LR\n A --> B"))
+    delay(1000)
+    assertFalse(renderer.open)
+    assertNull(problem(renderer, "flowchart LR\n A --> B"))
+    assertEquals(DiagramProblem.UNAVAILABLE, problem(DiagramRenderer(context) { throw java.io.IOException() }, "a"))
+  }
+
+  @Test fun aDiagramRunsNoScriptAndLoadsNothing() = runBlocking {
+    val asked = AtomicInteger()
+    ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { server ->
+      thread { runCatching { while (true) server.accept().use { asked.incrementAndGet() } } }
+      val at = "https://127.0.0.1:${server.localPort}"
+      val renderer = DiagramRenderer(context) { library() }
+      for (source in listOf(
+        "%%{init: {\"securityLevel\":\"loose\",\"themeCSS\":\"@import url($at/a.css); * { background: url($at/b.png) }\",\"flowchart\":{\"htmlLabels\":true}}}%%\n" +
+          "flowchart LR\n A[\"<img src='$at/c.png' onerror='new Image().src=&quot;$at/d.png&quot;'>\"] --> B[\"<iframe src='$at/e'></iframe>\"]\n" +
+          " click A \"$at/f\" _self\n style B fill:url($at/g.png)",
+        "flowchart LR\n A@{ img: \"$at/h.png\", label: \"x\", w: 60, h: 60 } --> B",
+        "sequenceDiagram\n A->>B: </script><script>location='$at/i'</script>",
+      )) problem(renderer, source)
+      delay(1500)
+      assertNull(problem(renderer, "flowchart LR\n A --> B"))
+      assertEquals(0, asked.get())
+    }
+  }
+
+  @After fun light() { shell("cmd uimode night no") }
+  private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command)
+    .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { stream -> stream.readBytes().decodeToString() } }
+
+  // For a look at the screen: the pictures are in the files folder of the test app.
+  @Test fun aNoteDrawsItsBlocks() {
+    fun run(text: String, vararg more: Pair<String, Any>) = JSONObject(mapOf("text" to text, *more))
+    fun text(vararg runs: JSONObject) = JSONObject().put("kind", "text").put("runs", JSONArray(runs.toList()))
+    fun code(text: String, vararg runs: JSONObject) = JSONObject().put("kind", "code").put("text", text)
+      .apply { if (runs.isNotEmpty()) put("runs", JSONArray(runs.toList())) }
+    fun JSONObject.within(callout: String?) = apply { put("quote", true); if (callout != null) put("callout", callout) }
+    val sql = arrayOf(run("SELECT", "color" to "keyword"), run(" id, "), run("name", "color" to "attr"), run(" FROM notes "), run("-- all of them, on one long line\n", "color" to "comment"),
+      run("WHERE", "color" to "keyword"), run(" n = "), run("42", "color" to "number"), run(" AND t = "), run("'메모'", "color" to "string"), run(";"))
+    val diff = arrayOf(run("- old line", "color" to "removed"), run("\n"), run("+ new line", "color" to "added"), run("\n  same"), run("\nfn", "color" to "name"))
+    fun joined(runs: Array<JSONObject>) = runs.joinToString("") { it.getString("text") }
+    val blocks = JSONArray(listOf(
+      text(run("Links: "), run("Site", "web" to 0), run(" and a "), run("highlight", "mark" to true), run(", a note"), run("[1]", "note" to true),
+        run(", H"), run("2", "sub" to true), run("O, x"), run("2", "sup" to true), run(", "), run("under", "underline" to true), run("both", "underline" to true, "strike" to true)),
+      code(joined(sql), *sql).put("lang", "sql"), code("npm install"),
+      code(joined(diff), *diff).put("lang", "diff").put("marker", "1.").put("depth", 1),
+      code("quoted").within(null),
+      text(run("A tip")).within("tip").put("title", true), text(run("Its text")).within("tip"), code("inside").within("tip"),
+      code("flowchart LR\n A[시작] --> B{Choice}\n B --> C[End]").put("lang", "mermaid").put("diagram", true),
+      code("flowchart LR\n A -->").put("diagram", true),
+      text(run("The note")).put("marker", "[1]").put("depth", 1)))
+    val page = JSONObject("""{"kind":"reader","preview":true,"fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T"}""")
+    val folder = context.getExternalFilesDir(null)!!
+    for (mode in listOf("light", "dark")) {
+      shell("cmd uimode night " + if (mode == "dark") "yes" else "no")
+      val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+      instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { _, _, _ -> } } }
+      Thread.sleep(6000)
+      save(File(folder, "$mode.png"))
+      if (mode == "light") {
+        tap("Copy code")
+        assertNotNull(find("Copied"))
+        assertNotNull(find("sql"))
+        instrumentation.runOnMainSync {
+          assertEquals(joined(sql), context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+        }
+      }
+      // Below: the diagrams.
+      drag()
+      save(File(folder, "$mode-end.png"))
+      if (mode == "light") {
+        tap("Enlarge diagram")
+        Thread.sleep(1500)
+        save(File(folder, "enlarged.png"))
+        tap("Close")
+        assertNull(find("Close"))
+      }
+      instrumentation.runOnMainSync { screen.finish() }
+    }
+  }
+
+  private fun drag() {
+    val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
+    shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 300")
+    Thread.sleep(3500)
+  }
+  private fun find(label: String): android.view.accessibility.AccessibilityNodeInfo? {
+    fun search(node: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+      if (node == null || node.contentDescription?.toString() == label || node.text?.toString() == label) return node
+      return (0 until node.childCount).firstNotNullOfOrNull { search(node.getChild(it)) }
+    }
+    instrumentation.waitForIdleSync()
+    return search(instrumentation.uiAutomation.rootInActiveWindow)
+  }
+  private fun tap(label: String) {
+    // The first answer can still have the place from before a scroll.
+    val area = android.graphics.Rect().also { checkNotNull(find(label)) { "No $label" }.apply { refresh() }.getBoundsInScreen(it) }
+    shell("input tap ${area.centerX()} ${area.centerY()}")
+    Thread.sleep(500)
+  }
+  private fun save(file: File) = file.outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 90, it) }
+}
