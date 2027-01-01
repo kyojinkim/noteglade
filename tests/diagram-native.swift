@@ -51,6 +51,10 @@ private struct DiagramCheck {
     await fails("Not a diagram", .invalid, shared)
     _ = try await shared.draw("graph TD\n  A --> B", dark: false)
 
+    // The line stops at its label. The dots are low, so only the label itself is in the middle.
+    let labeled = try await shared.draw("graph LR\n  A -->|..........| B", dark: false)
+    precondition(middle(labeled) == [0xe8, 0xe8, 0xe8], "The line shows through its label")
+
     // Several at the same time, as in a note that opens.
     async let first = shared.draw("graph LR\n  A --> B", dark: false)
     async let second = shared.draw("graph TD\n  A --> B --> C --> D", dark: false)
@@ -128,6 +132,15 @@ private struct DiagramCheck {
       _ = try await renderer.draw(source, dark: false)
       fatalError("Drew an invalid diagram")
     } catch { precondition(error as? DiagramFailure == expected, "\(error) instead of \(expected)") }
+  }
+
+  static func middle(_ diagram: Diagram) -> [UInt8] {
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.translateBy(x: -diagram.size.width / 2, y: -diagram.size.height / 2)
+    context.drawPDFPage(diagram.page)
+    return Array(pixel.prefix(3))
   }
 
   // The number of different colors in the picture.
