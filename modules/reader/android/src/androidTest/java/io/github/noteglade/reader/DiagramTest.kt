@@ -230,6 +230,28 @@ class DiagramTest {
     instrumentation.runOnMainSync { screen.finish() }
   }
 
+  // For a look at the screen: only hint-first.png has the hint.
+  @Test fun theHintToZoomComesOnce() {
+    val seen = context.getSharedPreferences("reader", android.content.Context.MODE_PRIVATE)
+    seen.edit().clear().commit()
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync {
+      screen.setContent { Box(Modifier.safeDrawingPadding()) { NoteDiagram("flowchart LR\n Hint --> Once", 17) { Text("The code") } } }
+    }
+    val folder = context.getExternalFilesDir(null)!!
+    await("Enlarge diagram")
+    for (time in listOf("first", "second")) {
+      tap("Enlarge diagram")
+      Thread.sleep(800)
+      save(File(folder, "hint-$time.png"))
+      assertTrue(seen.getBoolean("diagramZoomHintSeen", false))
+      Thread.sleep(2000)
+      save(File(folder, "hint-$time-end.png"))
+      tap("Close")
+    }
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
   private fun drag() {
     val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
     shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 300")

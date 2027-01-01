@@ -174,18 +174,35 @@ private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
   let label: String
   @ViewBuilder let code: () -> Code
   @State private var coded = false
+  @State private var hint = false
+  @State private var zoomed = false
+  @AppStorage("diagramZoomHintSeen") private var hintSeen = false
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.accessibilityVoiceOverEnabled) private var spoken
 
   var body: some SwiftUI.View {
     NavigationStack {
       ZStack {
         // Stays below the code, so it keeps its zoom and its place. Another text starts again, another appearance does not.
-        DiagramZoom(diagram: diagram).id(source)
+        DiagramZoom(diagram: diagram) { zoomed = true; hint = false }.id(source)
           .ignoresSafeArea(edges: .bottom)
           .accessibilityLabel(label)
           .opacity(coded ? 0 : 1).allowsHitTesting(!coded).accessibilityHidden(coded)
         if coded { ScrollView { code().padding(16) } }
       }
+      .overlay(alignment: .bottom) {
+        if hint && !coded {
+          Text("Pinch to zoom").font(.subheadline.weight(.medium))
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .glassEffect(.regular, in: Capsule())
+            .padding(.bottom, 16)
+            .allowsHitTesting(false).accessibilityHidden(true)
+            .transition(.opacity)
+        }
+      }
+      .animation(still ? nil : .easeInOut(duration: 0.25), value: hint)
+      .task { await teach() }
       .navigationTitle(diagram.title ?? "Diagram")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -200,12 +217,30 @@ private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
       }
     }
   }
+
+  // Once, when the first diagram is enlarged. Who zooms before that needs no hint.
+  private func teach() async {
+    guard !hintSeen, !spoken else { return }
+    // The sheet is still coming up.
+    try? await Task.sleep(for: .milliseconds(500))
+    guard !Task.isCancelled else { return }
+    hintSeen = true
+    guard !zoomed else { return }
+    hint = true
+    try? await Task.sleep(for: .seconds(2))
+    hint = false
+  }
 }
 
 private struct DiagramZoom: UIViewRepresentable {
   let diagram: Diagram
+  let zoomed: () -> Void
 
-  func makeUIView(context: Context) -> DiagramScroll { DiagramScroll(diagram) }
+  func makeUIView(context: Context) -> DiagramScroll {
+    let view = DiagramScroll(diagram)
+    view.zoomed = zoomed
+    return view
+  }
   func updateUIView(_ view: DiagramScroll, context: Context) { view.show(diagram) }
 }
 
@@ -213,6 +248,8 @@ private struct DiagramZoom: UIViewRepresentable {
 final class DiagramScroll: UIScrollView, UIScrollViewDelegate {
   // The one on the screen, so the host of the note can close it.
   private(set) static weak var shown: DiagramScroll?
+  // The reader zooms, not the layout.
+  var zoomed: (() -> Void)?
   private let tiles = DiagramTiles(zooms: true)
   private var natural = CGSize.zero
   private var last = (bounds: CGSize.zero, natural: CGSize.zero)
@@ -263,6 +300,7 @@ final class DiagramScroll: UIScrollView, UIScrollViewDelegate {
 
   func viewForZooming(in scrollView: UIScrollView) -> UIView? { tiles }
   func scrollViewDidZoom(_ scrollView: UIScrollView) { center() }
+  func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { zoomed?() }
 
   // A diagram smaller than the screen stays in the middle of it.
   private func center() {
@@ -272,6 +310,7 @@ final class DiagramScroll: UIScrollView, UIScrollViewDelegate {
   }
 
   @objc private func toggle(_ tap: UITapGestureRecognizer) {
+    zoomed?()
     if zoomScale > minimumZoomScale * 1.01 { setZoomScale(minimumZoomScale, animated: true); return }
     let scale = min(maximumZoomScale, max(1, minimumZoomScale * 2)), point = tap.location(in: tiles)
     let area = CGSize(width: bounds.width / scale, height: bounds.height / scale)
