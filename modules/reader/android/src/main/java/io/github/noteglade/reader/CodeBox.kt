@@ -90,8 +90,9 @@ internal fun CodeBlock(block: JSONObject, size: Int) {
   }
 }
 
+// With `preview`, the code of an HTML box, which goes back to what is drawn from it.
 @Composable
-private fun CodeBox(block: JSONObject, text: String, size: Int) {
+internal fun CodeBox(block: JSONObject, text: String, size: Int, preview: (() -> Unit)? = null) {
   val dark = isSystemInDarkTheme()
   val parts = remember(block, dark) {
     codeParts(buildAnnotatedString {
@@ -115,14 +116,32 @@ private fun CodeBox(block: JSONObject, text: String, size: Int) {
     code(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 14.dp, top = 13.dp, bottom = 13.dp, end = 4.dp))
     CopyButton(text)
   } else Column(box) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      DisableSelection {
-        Text(lang, Modifier.weight(1f).padding(start = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-          overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium.copy(fontSize = (size * 0.76f).sp))
-      }
+    CodeHeader(lang, size) {
       CopyButton(text)
+      // Last, so the button that turns the code on and off stays in one place.
+      if (preview != null) CodeSwitch(true, preview)
     }
     code(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, bottom = 13.dp, end = 14.dp))
+  }
+}
+
+@Composable
+internal fun CodeHeader(lang: String, size: Int, buttons: @Composable () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    DisableSelection {
+      Text(lang, Modifier.weight(1f).padding(start = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium.copy(fontSize = (size * 0.76f).sp))
+    }
+    buttons()
+  }
+}
+
+// Changes an HTML box between its code and what is drawn from it.
+@Composable
+internal fun CodeSwitch(on: Boolean, click: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  IconButton(click, Modifier.size(48.dp).semantics { contentDescription = if (on) "Show preview" else "Show code" }) {
+    Glyph("code", if (on) colors.primary else colors.onSurfaceVariant, 18)
   }
 }
 

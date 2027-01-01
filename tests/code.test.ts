@@ -27,6 +27,10 @@ test('only code that is drawn as code, up to a limit', () => {
   expect(colored(blocks).map(block => block.kind === 'code' && !!block.runs)).toEqual([false, true, false, false]);
   const code = (length: number) => ({ kind: 'code', lang: 'js', text: 'let a;'.padEnd(length, ' ') } as { kind: string; lang: string; text: string; runs?: unknown });
   expect(colored([code(20_000), code(20_001), code(20_000), code(20_000), code(100)]).map(block => !!block.runs)).toEqual([true, false, true, true, false]);
+  // The hidden code of an HTML box takes no colors from the code that shows.
+  const html = { kind: 'html', lang: 'html', text: '<b>'.padEnd(20_000, ' ') } as ReturnType<typeof code>;
+  expect(colored([html, code(20_000), code(20_000)]).map(block => !!block.runs)).toEqual([true, true, true]);
+  expect(colored([html, code(20_000), code(20_000), code(20_000)]).map(block => !!block.runs)).toEqual([false, true, true, true]);
 });
 
 test.each(['js', 'ts', 'python', 'rust', 'json', 'yaml', 'sql', 'css', 'html', 'markdown', 'go', 'java', 'cpp', 'bash', 'console', 'diff', 'kotlin', 'swift'])(

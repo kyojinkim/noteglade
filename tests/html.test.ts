@@ -6,13 +6,14 @@ const entry = (path: string): Entry => ({ kind: 'note', id: path, path, name: pa
 const note = (text: string, entries: Entry[] = []) => compile(text, 'Note.md', entries);
 const flags = { bold: 'b', italic: 'i', strike: 's', mark: 'm', sup: 'sup', sub: 'sub', underline: 'u', code: 'c' } as const;
 // Each block in one line: its kind or marker, then its text with the styles.
+// The code of an HTML box has tests of its own, below.
 const shown = (text: string, entries?: Entry[]) => {
   const { blocks, web, links } = note(text, entries);
   const line = (runs: NonNullable<(typeof blocks)[number]['runs']>) => runs.map(run => {
     const styled = Object.entries(flags).reduce((text, [flag, name]) => run[flag as keyof typeof flags] ? `${name}(${text})` : text, run.text);
     return run.web !== undefined ? `<${styled} ${web![run.web]}>` : run.link !== undefined ? `<${styled} ${links[run.link]!.path}>` : styled;
   }).join('');
-  return blocks.map(block => {
+  return blocks.filter(block => block.kind !== 'html').map(block => {
     const head = [block.heading && 'h' + block.heading, block.quote && '>', block.marker, block.checked === undefined ? '' : block.checked ? '[x]' : '[ ]'].filter(Boolean).join(' ');
     const body = block.rows ? block.rows.map(row => row.map(line).join(' | ')).join(' / ') : block.runs ? line(block.runs) : `${block.kind}:${block.text ?? ''}`;
     return head ? head + ' ' + body : body;
@@ -78,14 +79,39 @@ test('code without anything to show stays code', () => {
     expect(note('```html\n' + html + '\n```').blocks).toMatchObject([{ kind: 'code', text: html, lang: 'html' }]);
     expect(note(html).blocks).toEqual([]);
   }
-  expect(note('```html title=a\n<b>x</b>\n```').blocks).toMatchObject([{ kind: 'text' }]);
+  expect(note('```html title=a\n<b>x</b>\n```').blocks).toMatchObject([{ kind: 'html', lang: 'html' }, { kind: 'text' }]);
   expect(note('```html5\n<b>x</b>\n```').blocks).toMatchObject([{ kind: 'code' }]);
+});
+
+test('a code block of HTML keeps its code beside what is drawn from it', () => {
+  const html = '<style>p{}</style>\n<h2>A</h2>\n<table><tr><td>1</td></tr></table>\n<pre><code class="language-html">&lt;b></code></pre>\n<img src="x.png">';
+  const { blocks } = note('a\n\n```HTML\n' + html + '\n```\n\nb');
+  expect(blocks.map(({ kind, box }) => [kind, box])).toEqual([['text', undefined], ['html', 1], ['text', 1], ['table', 1], ['code', 1], ['image', 1], ['text', undefined]]);
+  expect(blocks[1]).toMatchObject({ text: html, lang: 'HTML' });
+  // HTML between the text has no code to show, and the source view has the whole note.
+  for (const text of ['<h2>A</h2>\n\nb', 'a <b>b</b>']) expect(note(text).blocks.some(block => block.box !== undefined)).toBe(false);
+  // Two boxes do not run together.
+  expect(note('```html\na\n```\n```html\nb\n```').blocks.map(block => block.box)).toEqual([0, 0, 2, 2]);
+  // Nothing is drawn, so the code stays.
+  expect(note('```html\n<p>&nbsp;</p>\n```\n\nb').blocks).toMatchObject([{ kind: 'code', box: undefined, text: '<p>&nbsp;</p>' }, { kind: 'text' }]);
+});
+
+test('an HTML box in a list or a quote has the place, and its content counts from the box', () => {
+  const html = '```html\n<ul><li>x</li></ul><blockquote>y</blockquote>\n```';
+  const inside = (text: string) => note(text).blocks.map(({ kind, box, depth, quote, callout, marker }) => ({ kind, box, depth, quote, callout, marker }));
+  const drawn = (box: number) => [{ kind: 'text', box, depth: 1, marker: '•' }, { kind: 'text', box, quote: true }];
+  expect(inside('1. a\n   - ' + html.replaceAll('\n', '\n     ') + '\n2. c')).toEqual([{ kind: 'text', depth: 1, marker: '1.' }, { kind: 'text', depth: 2, marker: '•' },
+    { kind: 'html', box: 2, depth: 2 }, ...drawn(2), { kind: 'text', depth: 1, marker: '2.' }]);
+  expect(inside('> [!tip] T\n> ' + html.replaceAll('\n', '\n> ') + '\n> c')).toEqual([{ kind: 'text', quote: true, callout: 'tip' },
+    { kind: 'html', box: 1, quote: true, callout: 'tip' }, ...drawn(1), { kind: 'text', quote: true, callout: 'tip' }]);
+  // A task after the box is still a task.
+  expect(note('- ' + html.replaceAll('\n', '\n  ') + '\n- [x] c').blocks.at(-1)).toMatchObject({ checked: true });
 });
 
 test('a place in the note stays the same', () => {
   const text = '# T\n\n<div>\n<p>a</p>\n<p>b</p>\n<table>\n<tr><td>1</td></tr>\n<tr><td>2</td></tr>\n</table>\n</div>\n\nafter\n\n```html\n<p>c</p>\n<p>d</p>\n```\n\nend';
   const compiled = note(text), { lines, rows } = compiled.locations!;
-  expect(lines).toEqual([0, 3, 4, 5, 11, 14, 15, 18]);
+  expect(lines).toEqual([0, 3, 4, 5, 11, 13, 14, 15, 18]);
   expect(rows.get(3)).toEqual([6, 7]);
   lines.forEach((_, i) => expect(resume(compiled, text, bookmark(compiled, i)).start).toBe(i));
   expect(resume(compiled, text, bookmark(compiled, 3, 1))).toEqual({ start: 3, startRow: 1 });

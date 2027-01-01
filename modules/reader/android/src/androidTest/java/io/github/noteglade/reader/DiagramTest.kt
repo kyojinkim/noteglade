@@ -239,6 +239,46 @@ class DiagramTest {
     }
   }
 
+  @Test fun anHtmlBoxShowsItsCodeInPlace() {
+    val html = "<h2>Prices</h2>\n<table>\n  <tr><th>Plan</th><th>Price</th></tr>\n  <tr><td>One</td><td>0</td></tr>\n</table>\n<ul><li>First</li></ul>"
+    fun text(text: String) = JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", text))))
+    fun cell(text: String) = JSONArray(listOf(JSONObject().put("text", text)))
+    fun box(at: Int, code: String, change: JSONObject.() -> Unit, vararg drawn: JSONObject) =
+      listOf(JSONObject().put("kind", "html").put("lang", "html").put("text", code).apply(change), *drawn).onEach { it.put("box", at) }
+    val table = JSONObject().put("kind", "table").put("rows", JSONArray(listOf(JSONArray(listOf(cell("Plan"), cell("Price"))), JSONArray(listOf(cell("One"), cell("0"))))))
+    val blocks = JSONArray(listOf(text("Above")) +
+      box(1, html, {}, text("Prices").put("heading", 2), table, text("First").put("marker", "•").put("depth", 1)) + text("Below") +
+      text("A tip").put("quote", true).put("callout", "tip").put("title", true) +
+      box(7, "<p>In a tip</p>", { put("quote", true).put("callout", "tip") }, text("In a tip")) + text("Still the tip").put("quote", true).put("callout", "tip") +
+      box(10, "<p>In a list</p>", { put("depth", 2) }, text("In a list"), text("A quote").put("quote", true)) +
+      box(13, "<p>In a quote</p>", { put("quote", true) }, text("In a quote"), text("More")))
+    val page = JSONObject("""{"kind":"reader","preview":true,"fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T"}""")
+    val folder = context.getExternalFilesDir(null)!!
+    for (mode in listOf("light", "dark")) {
+      shell("cmd uimode night " + if (mode == "dark") "yes" else "no")
+      val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+      instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { _, _, _ -> } } }
+      await("Show code")
+      save(File(folder, "$mode-html.png"))
+      assertNull(find("Copy code"))
+      for (drawn in listOf("Prices", "•  First")) assertNotNull(drawn, find(drawn))
+      tap("Show code")
+      save(File(folder, "$mode-html-code.png"))
+      assertNotNull(find(html))
+      // What was drawn from the code makes room for it, and the rest of the note stays.
+      for (drawn in listOf("Prices", "•  First")) assertNull(drawn, find(drawn))
+      for (rest in listOf("Above", "Below", "In a tip")) assertNotNull(find(rest))
+      tap("Copy code")
+      instrumentation.runOnMainSync {
+        assertEquals(html, context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+      }
+      tap("Show preview")
+      assertNull(find("Copy code"))
+      assertNotNull(find(html.substringAfter("<h2>").substringBefore("<")))
+      instrumentation.runOnMainSync { screen.finish() }
+    }
+  }
+
   @Test fun aNoteEndsAboveWhatCoversIt() {
     val blocks = JSONArray((1..30).map { JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", "Line $it")))) })
     val page = JSONObject("""{"kind":"reader","fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T","full":true,"bottom":100}""")
@@ -256,6 +296,47 @@ class DiagramTest {
     }
     val space = context.resources.displayMetrics.run { (screen.window.decorView.height - checkNotNull(end)) / density }
     assertTrue("$space", space >= 115)
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
+  @Test fun theCodeOfAnHtmlBoxStaysOpenWhenTheRestOfTheNoteChanges() {
+    fun text(text: String) = JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", text))))
+    // One line this long also has to open.
+    val long = "<p>Long</p><!-- " + "x".repeat(80_000) + " -->"
+    fun note(first: String, code: String) = JSONArray(listOf(text(first), JSONObject().put("kind", "html").put("lang", "html").put("text", code).put("box", 1),
+      text("Drawn").put("box", 1), text("Drawn too").put("box", 1)) + (1..60).map { text("Line $it") })
+    var blocks by mutableStateOf(note("Above", long))
+    var position = ""
+    val page = JSONObject("""{"kind":"reader","preview":true,"fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T"}""")
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { action, value, _ -> if (action == "position") position = value } } }
+    await("Show code")
+    tap("Show code")
+    await("Show preview")
+    save(File(context.getExternalFilesDir(null)!!, "html-long.png"))
+    instrumentation.runOnMainSync { blocks = note("Changed", long) }
+    await("Changed")
+    assertNotNull(find("Show preview"))
+    assertNull(find("Drawn"))
+    // The place in the note is that of the block at the top of the screen. Only the space below that block can be left there.
+    drag()
+    // On a slow device the lines on the screen are known a little later than the place.
+    val end = System.currentTimeMillis() + 15_000
+    var top: Int
+    var lines: List<Int>
+    do {
+      top = position.substringBefore(":").toInt()
+      // An answer from before the scroll cannot refresh.
+      lines = (1..60).filter { find("Line $it")?.refresh() == true }
+    } while (lines.first() - (top - 3) !in 0..1 && System.currentTimeMillis() < end)
+    assertTrue("$top $lines", top > 3 && lines.first() - (top - 3) in 0..1)
+    // Another box in its place starts with what is drawn from it.
+    repeat(3) { drag(up = true) }
+    await("Show preview")
+    instrumentation.runOnMainSync { blocks = note("Changed again", "<p>Other</p>") }
+    await("Changed again")
+    assertNotNull(find("Show code"))
+    assertNotNull(find("Drawn"))
     instrumentation.runOnMainSync { screen.finish() }
   }
 
@@ -336,9 +417,10 @@ class DiagramTest {
     return (screen.height * 80 / 100 until screen.height * 95 / 100).map { screen.getPixel(x, it) }.distinct().size > 1
   }
 
-  private fun drag() {
+  private fun drag(up: Boolean = false) {
     val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
-    shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 300")
+    val (from, to) = if (up) height * 3 / 10 to height * 9 / 10 else height * 8 / 10 to height / 10
+    shell("input swipe ${width / 2} $from ${width / 2} $to 300")
     Thread.sleep(3500)
   }
   private fun find(label: String): android.view.accessibility.AccessibilityNodeInfo? {

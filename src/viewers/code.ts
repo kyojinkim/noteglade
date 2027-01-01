@@ -82,12 +82,15 @@ const LARGEST = 20_000, TOTAL = 60_000;
 
 export function colored<T extends { kind: string; text?: string; lang?: string; diagram?: true }>(blocks: readonly T[]) {
   let left = TOTAL;
-  return blocks.map(block => {
+  const colors = new Map<T, ReturnType<typeof codeRuns>>();
+  // The code of an HTML box is hidden at first, so the code that shows gets its colors before it.
+  for (const shown of ['code', 'html']) for (const block of blocks) {
     const { kind, text, lang, diagram } = block;
-    if (kind !== 'code' || !text || !lang || diagram || text.length > LARGEST || text.length > left) return block;
+    if (kind !== shown || !text || !lang || diagram || text.length > LARGEST || text.length > left) continue;
     const runs = codeRuns(text, lang);
-    if (!runs) return block;
+    if (!runs) continue;
     left -= text.length;
-    return { ...block, runs };
-  });
+    colors.set(block, runs);
+  }
+  return blocks.map(block => colors.has(block) ? { ...block, runs: colors.get(block) } : block);
 }

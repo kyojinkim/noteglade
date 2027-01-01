@@ -44,7 +44,7 @@ Kotlin and Jetpack Compose render Android screens in `modules/reader/android`. T
 - **Markdown** includes tables, code, images, footnotes, callouts, `==highlights==` and `[[note links]]`. You can also view the source.
 - **Web links** show their address and ask before they open outside the app.
 - **Mermaid diagrams** are drawn on the phone, with formulas and the hand-drawn look, also without a connection. The enlarged view also shows their code.
-- **HTML in a note** becomes ordinary text, tables, images and links. Its scripts and styles are left out.
+- **HTML in a note** becomes ordinary text, tables, images and links. Its scripts and styles are left out. A ```` ```html ```` block can also show its code, to read or copy.
 - **Code** shows its language, colors and a copy button.
 - **Interactive HTML** pages run in an isolated view. A page must ask before it reads other notes.
 - **Offline copies** are saved only when you choose a document, and they can be searched without a connection.
