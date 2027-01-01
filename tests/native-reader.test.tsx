@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Viewer } from '../src/dashboard/Viewer';
@@ -57,6 +58,37 @@ test('Home reserves the entire top bar for HTML and removes it in full screen wi
   expect(screen.getByTestId('dashboard')).toBe(surface);
   expect(viewport().props.headerInset).toBe(header().props.style.height);
   expect(server.requests).toHaveLength(2);
+});
+
+test('on Android the end of a note stays clear of the system buttons and of the exit button', async () => {
+  const original = Platform.OS;
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    const shown = async (home?: { fullScreen: () => void; bottomInset: number }) => {
+      const other = { ...entry, id: 'doc-2', path: 'Other.md', name: 'Other.md' };
+      const server = mockServer(response(snapshot), response(page(update('[[Other]]'))), response(snapshot), response(page(update('Linked text'))));
+      await render(<SafeAreaInsetsContext.Provider value={{ top: 30, bottom: 48, left: 0, right: 0 }}>
+        <Reader data={{ ...data, entries: [entry, other] }} initial={entry} client={server.client} expired={jest.fn()} close={jest.fn()} home={home} />
+      </SafeAreaInsetsContext.Provider>);
+    };
+    const bottom = () => JSON.parse(screen.getAllByTestId('ReaderScreenView')[0]!.props.page).bottom;
+    await shown();
+    expect(bottom()).toBe(48);
+    await fireEvent(screen.getAllByTestId('ReaderScreenView')[0]!, 'onScreenAction', { nativeEvent: { action: 'full', value: '' } });
+    expect(bottom()).toBe(50);
+    await screen.unmount();
+    // The tab bar is below Home, not over it.
+    await shown({ fullScreen: jest.fn(), bottomInset: 80 });
+    expect(bottom()).toBe(0);
+    // It stays there below a note that a link opened.
+    const note = () => screen.getByTestId('ReaderScreenView').props;
+    await waitFor(() => expect(JSON.parse(note().page).loading).toBe(false));
+    await fireEvent(screen.getByTestId('ReaderScreenView'), 'onScreenAction', { nativeEvent: { action: 'link', value: '0' } });
+    await waitFor(() => expect(JSON.parse(note().page)).toMatchObject({ title: 'Other', home: false }));
+    expect(bottom()).toBe(0);
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: original });
+  }
 });
 
 test('a pushed note uses the same top edge as Home and keeps Back', async () => {

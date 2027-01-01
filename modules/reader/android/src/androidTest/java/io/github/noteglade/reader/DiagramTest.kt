@@ -239,6 +239,26 @@ class DiagramTest {
     }
   }
 
+  @Test fun aNoteEndsAboveWhatCoversIt() {
+    val blocks = JSONArray((1..30).map { JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", "Line $it")))) })
+    val page = JSONObject("""{"kind":"reader","fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T","full":true,"bottom":100}""")
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { _, _, _ -> } } }
+    await("Line 1")
+    // The lines are short, so this also moves the empty space beside them.
+    // At the end of the note the last line stays where it is.
+    var end: Int? = null
+    for (swipe in 1..8) {
+      val before = end
+      drag()
+      end = find("Line 30")?.let { line -> android.graphics.Rect().also { line.refresh(); line.getBoundsInScreen(it) }.bottom }
+      if (end != null && end == before) break
+    }
+    val space = context.resources.displayMetrics.run { (screen.window.decorView.height - checkNotNull(end)) / density }
+    assertTrue("$space", space >= 115)
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
   @Test fun anEnlargedDiagramStaysOpenInAnotherAppearance() {
     var dark by mutableStateOf(false)
     val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity

@@ -59,7 +59,10 @@ internal fun Document(page: JSONObject, blocks: org.json.JSONArray, send: Send) 
   }
   val offsets = remember(blocks) { mutableMapOf<Int,ScrollState>() }
   SelectionContainer {
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(blockGap), contentPadding = PaddingValues(vertical = 16.dp)) {
+    // The whole width scrolls, also beside text of only short lines.
+    LazyColumn(Modifier.fillMaxSize(), state, verticalArrangement = Arrangement.spacedBy(blockGap),
+      // The text goes on below the system buttons, but its end stops above them.
+      contentPadding = PaddingValues(top = 16.dp, bottom = (16 + page.optDouble("bottom", 0.0)).dp)) {
       items(entries.size) { i ->
         val block = entries[i].third
         if (block.has("callout")) Callout(block.getString("callout"), joined(i - 1), joined(i)) { Entry(entries[i], page, images, offsets, send) }
