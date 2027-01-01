@@ -89,7 +89,10 @@ internal fun NoteDiagram(source: String, size: Int, code: @Composable () -> Unit
   val outcome by key(source, dark) {
     produceState(Diagrams.known(source, dark)) { if (value == null) value = Diagrams.draw(context, source, dark) }
   }
-  val current = outcome
+  // The diagram in the other appearance stays until the new one is drawn, so the enlarged one stays open.
+  val shown = remember(source) { mutableStateOf<Diagrams.Outcome?>(null) }
+  val current = outcome ?: shown.value
+  SideEffect { shown.value = current }
   when {
     current == null -> Box(Modifier.fillMaxWidth().height(200.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
       .semantics { contentDescription = "Drawing the diagram" }, contentAlignment = Alignment.Center) {
@@ -99,12 +102,12 @@ internal fun NoteDiagram(source: String, size: Int, code: @Composable () -> Unit
       code()
       Text("This diagram couldn’t be drawn.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
-    else -> DisableSelection { DiagramCard(current.diagram, size, code) }
+    else -> DisableSelection { DiagramCard(source, current.diagram, size, code) }
   }
 }
 
 @Composable
-private fun DiagramCard(diagram: Diagram, size: Int, code: @Composable () -> Unit) {
+private fun DiagramCard(source: String, diagram: Diagram, size: Int, code: @Composable () -> Unit) {
   val label = if (diagram.title.isEmpty()) "Diagram" else "Diagram, " + diagram.title
   var enlarged by remember { mutableStateOf(false) }
   BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -133,12 +136,12 @@ private fun DiagramCard(diagram: Diagram, size: Int, code: @Composable () -> Uni
       }
     }
   }
-  if (enlarged) DiagramViewer(diagram, label, code) { enlarged = false }
+  if (enlarged) DiagramViewer(source, diagram, label, code) { enlarged = false }
 }
 
 // Starts with the whole diagram on the screen.
 @Composable
-private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () -> Unit, close: () -> Unit) {
+private fun DiagramViewer(source: String, diagram: Diagram, label: String, code: @Composable () -> Unit, close: () -> Unit) {
   var coded by remember { mutableStateOf(false) }
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     DialogBars()
@@ -155,8 +158,8 @@ private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () 
           }
         }
         Box(Modifier.fillMaxSize()) {
-          // Stays below the code, so it keeps its zoom and its place.
-          Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { DiagramZoom(diagram, label) }
+          // Stays below the code, so it keeps its zoom and its place. Another text starts again, another appearance does not.
+          Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { key(source) { DiagramZoom(diagram, label) } }
           if (coded) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { code() } }
           }

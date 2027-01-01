@@ -12,7 +12,10 @@ struct Diagram {
 // What was drawn for one place in a note, which can get another text or appearance while a diagram is drawn.
 @MainActor @Observable
 final class DiagramPlace<Outcome> {
-  struct Wanted: Hashable { let source: String, dark: Bool }
+  struct Wanted: Hashable {
+    let source: String, dark: Bool
+    var other: Wanted { .init(source: source, dark: !dark) }
+  }
   private var outcomes: [Wanted: Outcome] = [:]
   @ObservationIgnored private var source: String?
 

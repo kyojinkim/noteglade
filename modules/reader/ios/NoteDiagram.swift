@@ -51,13 +51,16 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
 
   var body: some SwiftUI.View {
     Group {
-      switch place[wanted] ?? Diagrams.known(source, dark: wanted.dark) {
+      // The diagram in the other appearance stays until the new one is drawn, so the enlarged one stays open.
+      switch place[wanted] ?? Diagrams.known(source, dark: wanted.dark) ?? place[wanted.other] {
       case .drawn(let diagram): picture(diagram)
       case .failed:
         VStack(alignment: .leading, spacing: 8) {
           code()
           Text("This diagram couldn’t be drawn.").font(.footnote).foregroundStyle(.secondary)
         }
+        // The enlarged diagram went with it, and does not open again by itself.
+        .onAppear { enlarged = false }
       case nil:
         RoundedRectangle(cornerRadius: 12).fill(.fill.quaternary).frame(height: 200)
           .overlay { ProgressView().accessibilityLabel("Drawing the diagram") }
@@ -101,7 +104,7 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
       .buttonStyle(.plain).accessibilityLabel("Enlarge diagram")
     }
     // A full screen cover would take the note out of the window, and its host would drop it.
-    .sheet(isPresented: $enlarged) { DiagramViewer(diagram: diagram, label: label, code: code) }
+    .sheet(isPresented: $enlarged) { DiagramViewer(source: source, diagram: diagram, label: label, code: code) }
   }
 }
 
@@ -109,58 +112,64 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
 private struct DiagramDrawing: UIViewRepresentable {
   let page: CGPDFPage
 
-  func makeUIView(context: Context) -> DiagramTiles { DiagramTiles() }
+  func makeUIView(context: Context) -> DiagramTiles { DiagramTiles(zooms: false) }
   func updateUIView(_ view: DiagramTiles, context: Context) { view.show(page) }
 }
 
 private final class DiagramTiles: UIView {
-  private final class Layer: CATiledLayer {
+  // Draws one page at one size, on other threads. A tiled layer forgets a change that comes while it draws,
+  // so another page or size gets another layer.
+  private final class Tiles: CATiledLayer {
+    nonisolated(unsafe) var page: CGPDFPage?
     override class func fadeDuration() -> CFTimeInterval { 0 }
-  }
-  override class var layerClass: AnyClass { Layer.self }
-  // Tiles are drawn on other threads.
-  private nonisolated(unsafe) var page: CGPDFPage?
-  private nonisolated(unsafe) var area = CGSize.zero
 
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    backgroundColor = .clear
-    isOpaque = false
+    override func draw(in context: CGContext) {
+      guard let page else { return }
+      let box = page.getBoxRect(.mediaBox)
+      context.translateBy(x: 0, y: bounds.height)
+      context.scaleBy(x: bounds.width / box.width, y: -bounds.height / box.height)
+      context.drawPDFPage(page)
+    }
+  }
+  private var page: CGPDFPage?
+  private var tiles: Tiles?
+  // For a diagram that is smaller or larger than its own size.
+  private let zooms: Bool
+
+  init(zooms: Bool) {
+    self.zooms = zooms
+    super.init(frame: .zero)
     isUserInteractionEnabled = false
-    (layer as? CATiledLayer)?.tileSize = CGSize(width: 1024, height: 1024)
   }
 
   required init?(coder: NSCoder) { fatalError() }
 
-  // Tiles for a diagram that is smaller or larger than its own size.
-  func zooms() {
-    (layer as? CATiledLayer)?.levelsOfDetail = 8
-    (layer as? CATiledLayer)?.levelsOfDetailBias = 3
-  }
-
   func show(_ page: CGPDFPage) {
-    guard self.page !== page else { return }
     self.page = page
-    layer.setNeedsDisplay()
+    setNeedsLayout()
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard area != bounds.size else { return }
-    area = bounds.size
-    layer.setNeedsDisplay()
-  }
-
-  nonisolated override func draw(_ layer: CALayer, in context: CGContext) {
-    guard let page, area.width > 0, area.height > 0 else { return }
-    let box = page.getBoxRect(.mediaBox)
-    context.translateBy(x: 0, y: area.height)
-    context.scaleBy(x: area.width / box.width, y: -area.height / box.height)
-    context.drawPDFPage(page)
+    guard let page, !bounds.isEmpty, tiles?.page !== page || tiles?.bounds.size != bounds.size else { return }
+    let next = Tiles()
+    next.page = page
+    next.tileSize = CGSize(width: 1024, height: 1024)
+    if zooms { (next.levelsOfDetail, next.levelsOfDetailBias) = (8, 3) }
+    next.contentsScale = traitCollection.displayScale
+    next.frame = bounds
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    tiles?.removeFromSuperlayer()
+    layer.addSublayer(next)
+    CATransaction.commit()
+    next.setNeedsDisplay()
+    tiles = next
   }
 }
 
 private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
+  let source: String
   let diagram: Diagram
   let label: String
   @ViewBuilder let code: () -> Code
@@ -170,8 +179,8 @@ private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
   var body: some SwiftUI.View {
     NavigationStack {
       ZStack {
-        // Stays below the code, so it keeps its zoom and its place.
-        DiagramZoom(diagram: diagram)
+        // Stays below the code, so it keeps its zoom and its place. Another text starts again, another appearance does not.
+        DiagramZoom(diagram: diagram).id(source)
           .ignoresSafeArea(edges: .bottom)
           .accessibilityLabel(label)
           .opacity(coded ? 0 : 1).allowsHitTesting(!coded).accessibilityHidden(coded)
@@ -197,34 +206,42 @@ private struct DiagramZoom: UIViewRepresentable {
   let diagram: Diagram
 
   func makeUIView(context: Context) -> DiagramScroll { DiagramScroll(diagram) }
-  func updateUIView(_ view: DiagramScroll, context: Context) {}
+  func updateUIView(_ view: DiagramScroll, context: Context) { view.show(diagram) }
 }
 
 // Starts with the whole diagram on the screen. The tiles are drawn again at each zoom, so lines stay sharp.
 final class DiagramScroll: UIScrollView, UIScrollViewDelegate {
   // The one on the screen, so the host of the note can close it.
   private(set) static weak var shown: DiagramScroll?
-  private let tiles = DiagramTiles()
-  private let natural: CGSize
-  private var last = CGSize.zero
+  private let tiles = DiagramTiles(zooms: true)
+  private var natural = CGSize.zero
+  private var last = (bounds: CGSize.zero, natural: CGSize.zero)
 
   init(_ diagram: Diagram) {
-    natural = diagram.size
     super.init(frame: .zero)
     delegate = self
     showsHorizontalScrollIndicator = false
     showsVerticalScrollIndicator = false
     contentInsetAdjustmentBehavior = .never
-    tiles.frame = CGRect(origin: .zero, size: natural)
-    tiles.zooms()
-    tiles.show(diagram.page)
     addSubview(tiles)
+    show(diagram)
     let tap = UITapGestureRecognizer(target: self, action: #selector(toggle(_:)))
     tap.numberOfTapsRequired = 2
     addGestureRecognizer(tap)
   }
 
   required init?(coder: NSCoder) { fatalError() }
+
+  // The same text can have another size each time that it is drawn. Its zoom and its place stay.
+  func show(_ diagram: Diagram) {
+    tiles.show(diagram.page)
+    guard natural != diagram.size else { return }
+    natural = diagram.size
+    tiles.bounds.size = natural
+    tiles.frame.origin = .zero
+    contentSize = tiles.frame.size
+    setNeedsLayout()
+  }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -233,9 +250,9 @@ final class DiagramScroll: UIScrollView, UIScrollViewDelegate {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if bounds.size != last, !bounds.isEmpty {
-      let whole = zoomScale <= minimumZoomScale || last == .zero
-      last = bounds.size
+    if last != (bounds.size, natural), !bounds.isEmpty {
+      let whole = zoomScale <= minimumZoomScale || last.bounds == .zero
+      last = (bounds.size, natural)
       let fit = min((bounds.width - 32) / natural.width, (bounds.height - 32) / natural.height)
       minimumZoomScale = min(fit, 2)
       maximumZoomScale = max(4, minimumZoomScale * 2)
