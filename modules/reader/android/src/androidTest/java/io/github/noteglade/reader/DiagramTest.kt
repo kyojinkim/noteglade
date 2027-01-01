@@ -230,26 +230,39 @@ class DiagramTest {
     instrumentation.runOnMainSync { screen.finish() }
   }
 
-  // For a look at the screen: only hint-first.png has the hint.
+  // TalkBack does not read the hint, so the test looks at the place where it is.
   @Test fun theHintToZoomComesOnce() {
     val seen = context.getSharedPreferences("reader", android.content.Context.MODE_PRIVATE)
-    seen.edit().clear().commit()
     val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
     instrumentation.runOnMainSync {
       screen.setContent { Box(Modifier.safeDrawingPadding()) { NoteDiagram("flowchart LR\n Hint --> Once", 17) { Text("The code") } } }
     }
-    val folder = context.getExternalFilesDir(null)!!
     await("Enlarge diagram")
-    for (time in listOf("first", "second")) {
-      tap("Enlarge diagram")
-      Thread.sleep(800)
-      save(File(folder, "hint-$time.png"))
-      assertTrue(seen.getBoolean("diagramZoomHintSeen", false))
-      Thread.sleep(2000)
-      save(File(folder, "hint-$time-end.png"))
-      tap("Close")
-    }
+    fun enlarge() { tap("Enlarge diagram"); Thread.sleep(600) }
+    seen.edit().clear().commit()
+    enlarge()
+    assertTrue("No hint", hinted())
+    Thread.sleep(2500)
+    assertFalse("The hint stays", hinted())
+    tap("Close")
+    enlarge()
+    assertFalse("The hint came again", hinted())
+    tap("Close")
+    // The code ends it too.
+    seen.edit().clear().commit()
+    enlarge()
+    tap("Code")
+    tap("Diagram")
+    assertFalse("The hint came back after the code", hinted())
+    tap("Close")
     instrumentation.runOnMainSync { screen.finish() }
+  }
+
+  // Whether the lower part of the screen has anything on it. The bar of the system is below that.
+  private fun hinted(): Boolean {
+    val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+    val x = screen.width / 2
+    return (screen.height * 80 / 100 until screen.height * 95 / 100).map { screen.getPixel(x, it) }.distinct().size > 1
   }
 
   private fun drag() {

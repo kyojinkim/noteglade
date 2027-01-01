@@ -166,7 +166,7 @@ private fun DiagramViewer(source: String, diagram: Diagram, label: String, code:
         Box(Modifier.fillMaxSize()) {
           // Stays below the code, so it keeps its zoom and its place. Another text starts again, another appearance does not.
           Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { key(source) { DiagramZoom(diagram, label) { zoomed = true } } }
-          ZoomHint(zoomed || coded, Modifier.align(Alignment.BottomCenter))
+          ZoomHint(zoomed, coded, Modifier.align(Alignment.BottomCenter))
           if (coded) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { code() } }
           }
@@ -178,10 +178,13 @@ private fun DiagramViewer(source: String, diagram: Diagram, label: String, code:
 
 // Once, when the first diagram is enlarged. Who zooms before that needs no hint.
 @Composable
-private fun ZoomHint(done: Boolean, modifier: Modifier) {
+private fun ZoomHint(zoomed: Boolean, coded: Boolean, modifier: Modifier) {
   val context = LocalContext.current
   var hint by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
+  // The code ends the hint. Before the hint comes, it only waits for the diagram again.
+  LaunchedEffect(coded) {
+    hint = false
+    if (coded) return@LaunchedEffect
     val seen = context.getSharedPreferences("reader", Context.MODE_PRIVATE)
     val spoken = context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
     if (spoken || seen.getBoolean("diagramZoomHintSeen", false)) return@LaunchedEffect
@@ -192,7 +195,7 @@ private fun ZoomHint(done: Boolean, modifier: Modifier) {
     delay(2000)
     hint = false
   }
-  AnimatedVisibility(hint && !done, modifier.padding(bottom = 16.dp).clearAndSetSemantics {}, enter = fadeIn(), exit = fadeOut()) {
+  AnimatedVisibility(hint && !zoomed, modifier.padding(bottom = 16.dp).clearAndSetSemantics {}, enter = fadeIn(), exit = fadeOut()) {
     Text("Pinch to zoom", Modifier.background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.9f), CircleShape).padding(horizontal = 16.dp, vertical = 10.dp),
       color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
   }

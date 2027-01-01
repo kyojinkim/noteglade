@@ -192,7 +192,7 @@ private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
         if coded { ScrollView { code().padding(16) } }
       }
       .overlay(alignment: .bottom) {
-        if hint && !coded {
+        if hint {
           Text("Pinch to zoom").font(.subheadline.weight(.medium))
             .padding(.horizontal, 16).padding(.vertical, 10)
             .glassEffect(.regular, in: Capsule())
@@ -202,7 +202,8 @@ private struct DiagramViewer<Code: SwiftUI.View>: SwiftUI.View {
         }
       }
       .animation(still ? nil : .easeInOut(duration: 0.25), value: hint)
-      .task { await teach() }
+      // The code ends the hint. Before the hint comes, it only waits for the diagram again.
+      .task(id: coded) { if !coded { await teach() } }
       .navigationTitle(diagram.title ?? "Diagram")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
