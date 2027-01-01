@@ -52,8 +52,10 @@ private struct DiagramCheck {
     _ = try await shared.draw("graph TD\n  A --> B", dark: false)
 
     // The line stops at its label. The dots are low, so only the label itself is in the middle.
-    let labeled = try await shared.draw("graph LR\n  A -->|..........| B", dark: false)
-    precondition(middle(labeled) == [0xe8, 0xe8, 0xe8], "The line shows through its label")
+    for (dark, color) in [(false, 0xe8), (true, 0x58)] as [(Bool, UInt8)] {
+      let labeled = try await shared.draw("graph LR\n  A -->|..........| B", dark: dark)
+      precondition(middle(labeled) == [color, color, color], "The line shows through its label: \(middle(labeled))")
+    }
 
     // Several at the same time, as in a note that opens.
     async let first = shared.draw("graph LR\n  A --> B", dark: false)
