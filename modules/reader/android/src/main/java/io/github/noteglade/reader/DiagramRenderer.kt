@@ -183,7 +183,9 @@ private class Browser(context: Context, private val library: ByteArray, private 
         mermaid.initialize({
           startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
           flowchart: { htmlLabels: false }, theme: dark ? 'dark' : 'default',
-          themeVariables: { fontFamily: 'sans-serif' },
+          // In Mermaid the line shows through its label, so the text looks struck out. The light color is see-through too.
+          themeVariables: { fontFamily: 'sans-serif', ...(dark ? {} : { edgeLabelBackground: '#e8e8e8' }) },
+          themeCSS: '.edgeLabel rect { opacity: 1 !important; }',
           secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering',
             'themeCSS', 'themeVariables', 'theme', 'htmlLabels', 'fontFamily'],
         });

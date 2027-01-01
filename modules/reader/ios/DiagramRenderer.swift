@@ -1,4 +1,5 @@
 import CoreGraphics
+import Observation
 import WebKit
 
 struct Diagram {
@@ -6,6 +7,27 @@ struct Diagram {
   let size: CGSize
   // What the author calls the diagram, for VoiceOver.
   let title: String?
+}
+
+// What was drawn for one place in a note, which can get another text or appearance while a diagram is drawn.
+@MainActor @Observable
+final class DiagramPlace<Outcome> {
+  struct Wanted: Hashable {
+    let source: String, dark: Bool
+    var other: Wanted { .init(source: source, dark: !dark) }
+  }
+  private var outcomes: [Wanted: Outcome] = [:]
+  @ObservationIgnored private var source: String?
+
+  subscript(wanted: Wanted) -> Outcome? { outcomes[wanted] }
+
+  // A drawing that ends late belongs to the text that it was started for, so it never takes the place of another one.
+  func fill(_ wanted: Wanted, draw: (Wanted) async -> Outcome?) async {
+    if source != wanted.source { outcomes = [:] }
+    source = wanted.source
+    guard let outcome = await draw(wanted), source == wanted.source else { return }
+    outcomes[wanted] = outcome
+  }
 }
 
 enum DiagramFailure: Error { case unavailable, invalid, slow }
@@ -33,7 +55,9 @@ final class DiagramRenderer: NSObject, WKNavigationDelegate {
     mermaid.initialize({
       startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
       flowchart: { htmlLabels: false }, theme: dark ? 'dark' : 'default',
-      themeVariables: { fontFamily: '-apple-system, sans-serif' },
+      // In Mermaid the line shows through its label, so the text looks struck out. The light color is see-through too.
+      themeVariables: { fontFamily: '-apple-system, sans-serif', ...(dark ? {} : { edgeLabelBackground: '#e8e8e8' }) },
+      themeCSS: '.edgeLabel rect { opacity: 1 !important; }',
       secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering',
         'themeCSS', 'themeVariables', 'theme', 'htmlLabels', 'fontFamily'],
     });

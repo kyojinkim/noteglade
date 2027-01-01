@@ -3,10 +3,22 @@ package io.github.noteglade.reader
 import android.content.Intent
 import android.graphics.Bitmap
 import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CompletableDeferred
@@ -181,6 +193,78 @@ class DiagramTest {
     }
   }
 
+  @Test fun anEnlargedDiagramStaysOpenInAnotherAppearance() {
+    var dark by mutableStateOf(false)
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync {
+      screen.setContent {
+        val appearance = Configuration(LocalConfiguration.current).apply { uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO }
+        CompositionLocalProvider(LocalConfiguration provides appearance) {
+          Box(Modifier.safeDrawingPadding()) { NoteDiagram("gitGraph\n commit\n branch b\n commit", 17) { Text("The code") } }
+        }
+      }
+    }
+    await("Enlarge diagram")
+    tap("Enlarge diagram")
+    await("Code")
+    val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
+    // A double tap. Two commands of the shell are too slow for one.
+    repeat(2) {
+      for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        val now = SystemClock.uptimeMillis()
+        instrumentation.sendPointerSync(MotionEvent.obtain(now, now, action, width / 2f, height / 2f, 0))
+      }
+      Thread.sleep(80)
+    }
+    Thread.sleep(500)
+    val folder = context.getExternalFilesDir(null)!!
+    save(File(folder, "zoomed-light.png"))
+    tap("Code")
+    // Nothing has drawn it in dark before.
+    instrumentation.runOnMainSync { dark = true }
+    Thread.sleep(4000)
+    assertNotNull(find("Close"))
+    assertNotNull(find("The code"))
+    tap("Diagram")
+    save(File(folder, "zoomed-dark.png"))
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
+  // TalkBack does not read the hint, so the test looks at the place where it is.
+  @Test fun theHintToZoomComesOnce() {
+    val seen = context.getSharedPreferences("reader", android.content.Context.MODE_PRIVATE)
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync {
+      screen.setContent { Box(Modifier.safeDrawingPadding()) { NoteDiagram("flowchart LR\n Hint --> Once", 17) { Text("The code") } } }
+    }
+    await("Enlarge diagram")
+    fun enlarge() { tap("Enlarge diagram"); Thread.sleep(600) }
+    seen.edit().clear().commit()
+    enlarge()
+    assertTrue("No hint", hinted())
+    Thread.sleep(2500)
+    assertFalse("The hint stays", hinted())
+    tap("Close")
+    enlarge()
+    assertFalse("The hint came again", hinted())
+    tap("Close")
+    // The code ends it too.
+    seen.edit().clear().commit()
+    enlarge()
+    tap("Code")
+    tap("Diagram")
+    assertFalse("The hint came back after the code", hinted())
+    tap("Close")
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
+  // Whether the lower part of the screen has anything on it. The bar of the system is below that.
+  private fun hinted(): Boolean {
+    val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+    val x = screen.width / 2
+    return (screen.height * 80 / 100 until screen.height * 95 / 100).map { screen.getPixel(x, it) }.distinct().size > 1
+  }
+
   private fun drag() {
     val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
     shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 300")
@@ -193,6 +277,12 @@ class DiagramTest {
     }
     instrumentation.waitForIdleSync()
     return search(instrumentation.uiAutomation.rootInActiveWindow)
+  }
+  private fun await(label: String) {
+    val end = System.currentTimeMillis() + 15_000
+    while (find(label) == null && System.currentTimeMillis() < end) Thread.sleep(200)
+    // The screen can still move.
+    Thread.sleep(500)
   }
   private fun tap(label: String) {
     // The first answer can still have the place from before a scroll.

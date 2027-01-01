@@ -1,11 +1,11 @@
 import { hostAddress, linkAddress } from '../reader/external';
 import { mediaKind, relativePath } from '../reader/files';
-import type { Entry } from '../server/catalog';
+import { parent, type Entry } from '../server/catalog';
 import { signature, withoutComments } from './comments';
 import { withoutTags } from './html';
 import { cut } from './cut';
 import { calloutOf, footnoteOf, isTitle, type Callout } from './marks';
-import { documentAt, embedOf, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
+import { documentAt, embedOf, hasFolder, isWiki, linkTarget, parser, placed, plainKey, plainPath, settle, targetKey, wikiName, withKept, type Kept, type Target } from './links';
 
 // Text with its style. A link or image is an index into the resolved targets,
 // so the native view never receives or returns a vault path.
@@ -252,8 +252,14 @@ export function compile(content: string, path: string, entries: readonly Entry[]
     if (isWiki(part)) return;
     const href = String(part.attrGet('href') ?? ''), file = plainPath(part, path);
     // A document at that path comes before an address that is written without https: or mailto:.
-    if (file !== undefined && documentAt(entries, { path: file })) return;
-    const address = linkAddress(href) ?? hostAddress(href);
+    // So does the one that was there when the note was saved, also when it has another path now.
+    if (file !== undefined && (kept?.wiki?.has(plainKey(file)) || documentAt(entries, { path: file }))) return;
+    const address = linkAddress(href) ?? hostAddress(href, file === undefined ? undefined : () => {
+      if (!hasFolder(entries, parent(file))) return false;
+      // The file has another name now. The saved list can lack the folder, so the copy of the note keeps the path.
+      (wiki ??= new Map()).set(plainKey(file), { path: file });
+      return true;
+    });
     if (address === undefined) return;
     const index = addresses.get(address) ?? web.push(address) - 1;
     addresses.set(address, index);

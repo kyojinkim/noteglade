@@ -51,11 +51,19 @@ private struct DiagramCheck {
     await fails("Not a diagram", .invalid, shared)
     _ = try await shared.draw("graph TD\n  A --> B", dark: false)
 
+    // The line stops at its label. The dots are low, so only the label itself is in the middle.
+    for (dark, color) in [(false, 0xe8), (true, 0x58)] as [(Bool, UInt8)] {
+      let labeled = try await shared.draw("graph LR\n  A -->|..........| B", dark: dark)
+      precondition(middle(labeled) == [color, color, color], "The line shows through its label: \(middle(labeled))")
+    }
+
     // Several at the same time, as in a note that opens.
     async let first = shared.draw("graph LR\n  A --> B", dark: false)
     async let second = shared.draw("graph TD\n  A --> B --> C --> D", dark: false)
     let sizes = try await (first.size, second.size)
     precondition(sizes.0.width > sizes.0.height && sizes.1.height > sizes.1.width, "The diagrams were mixed up")
+
+    await aLateDrawingReplacesNoOther()
 
     // A script that never ends is stopped with its web view. The next diagram gets a new one.
     var stuck = true
@@ -95,11 +103,46 @@ private struct DiagramCheck {
     print("Mermaid passed with \(samples.count) kinds of diagrams")
   }
 
+  // A diagram that changes while the old one is still being drawn.
+  static func aLateDrawingReplacesNoOther() async {
+    let place = DiagramPlace<String>()
+    let old = DiagramPlace<String>.Wanted(source: "old", dark: false), new = DiagramPlace<String>.Wanted(source: "new", dark: false)
+    let night = DiagramPlace<String>.Wanted(source: "new", dark: true)
+    // Starts the old drawing, which ends only when the test says so.
+    var late: Task<Void, Never>!, end: CheckedContinuation<Void, Never>!
+    await withCheckedContinuation { started in
+      late = Task {
+        await place.fill(old) { wanted in
+          await withCheckedContinuation { end = $0; started.resume() }
+          return wanted.source
+        }
+      }
+    }
+    late.cancel()
+    await place.fill(new) { $0.source }
+    end.resume()
+    await late.value
+    precondition(place[new] == "new" && place[old] == nil, "The old drawing took the place of the new one")
+    // The other appearance of the same text keeps its own drawing, and one that left the screen draws nothing.
+    await place.fill(night) { _ in "night" }
+    await place.fill(new) { _ in nil }
+    precondition(place[new] == "new" && place[night] == "night")
+  }
+
   static func fails(_ source: String, _ expected: DiagramFailure, _ renderer: DiagramRenderer) async {
     do {
       _ = try await renderer.draw(source, dark: false)
       fatalError("Drew an invalid diagram")
     } catch { precondition(error as? DiagramFailure == expected, "\(error) instead of \(expected)") }
+  }
+
+  static func middle(_ diagram: Diagram) -> [UInt8] {
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.translateBy(x: -diagram.size.width / 2, y: -diagram.size.height / 2)
+    context.drawPDFPage(diagram.page)
+    return Array(pixel.prefix(3))
   }
 
   // The number of different colors in the picture.

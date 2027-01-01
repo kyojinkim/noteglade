@@ -4,6 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.util.LruCache
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -37,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import kotlin.math.ceil
@@ -89,7 +94,10 @@ internal fun NoteDiagram(source: String, size: Int, code: @Composable () -> Unit
   val outcome by key(source, dark) {
     produceState(Diagrams.known(source, dark)) { if (value == null) value = Diagrams.draw(context, source, dark) }
   }
-  val current = outcome
+  // The diagram in the other appearance stays until the new one is drawn, so the enlarged one stays open.
+  val shown = remember(source) { mutableStateOf<Diagrams.Outcome?>(null) }
+  val current = outcome ?: shown.value
+  SideEffect { shown.value = current }
   when {
     current == null -> Box(Modifier.fillMaxWidth().height(200.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
       .semantics { contentDescription = "Drawing the diagram" }, contentAlignment = Alignment.Center) {
@@ -99,12 +107,12 @@ internal fun NoteDiagram(source: String, size: Int, code: @Composable () -> Unit
       code()
       Text("This diagram couldn’t be drawn.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
-    else -> DisableSelection { DiagramCard(current.diagram, size, code) }
+    else -> DisableSelection { DiagramCard(source, current.diagram, size, code) }
   }
 }
 
 @Composable
-private fun DiagramCard(diagram: Diagram, size: Int, code: @Composable () -> Unit) {
+private fun DiagramCard(source: String, diagram: Diagram, size: Int, code: @Composable () -> Unit) {
   val label = if (diagram.title.isEmpty()) "Diagram" else "Diagram, " + diagram.title
   var enlarged by remember { mutableStateOf(false) }
   BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -133,13 +141,14 @@ private fun DiagramCard(diagram: Diagram, size: Int, code: @Composable () -> Uni
       }
     }
   }
-  if (enlarged) DiagramViewer(diagram, label, code) { enlarged = false }
+  if (enlarged) DiagramViewer(source, diagram, label, code) { enlarged = false }
 }
 
 // Starts with the whole diagram on the screen.
 @Composable
-private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () -> Unit, close: () -> Unit) {
+private fun DiagramViewer(source: String, diagram: Diagram, label: String, code: @Composable () -> Unit, close: () -> Unit) {
   var coded by remember { mutableStateOf(false) }
+  var zoomed by remember { mutableStateOf(false) }
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     DialogBars()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -155,8 +164,9 @@ private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () 
           }
         }
         Box(Modifier.fillMaxSize()) {
-          // Stays below the code, so it keeps its zoom and its place.
-          Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { DiagramZoom(diagram, label) }
+          // Stays below the code, so it keeps its zoom and its place. Another text starts again, another appearance does not.
+          Box(if (coded) Modifier.clearAndSetSemantics {} else Modifier) { key(source) { DiagramZoom(diagram, label) { zoomed = true } } }
+          ZoomHint(zoomed, coded, Modifier.align(Alignment.BottomCenter))
           if (coded) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { code() } }
           }
@@ -166,8 +176,33 @@ private fun DiagramViewer(diagram: Diagram, label: String, code: @Composable () 
   }
 }
 
+// Once, when the first diagram is enlarged. Who zooms before that needs no hint.
 @Composable
-private fun DiagramZoom(diagram: Diagram, label: String) {
+private fun ZoomHint(zoomed: Boolean, coded: Boolean, modifier: Modifier) {
+  val context = LocalContext.current
+  var hint by remember { mutableStateOf(false) }
+  // The code ends the hint. Before the hint comes, it only waits for the diagram again.
+  LaunchedEffect(coded) {
+    hint = false
+    if (coded) return@LaunchedEffect
+    val seen = context.getSharedPreferences("reader", Context.MODE_PRIVATE)
+    val spoken = context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+    if (spoken || seen.getBoolean("diagramZoomHintSeen", false)) return@LaunchedEffect
+    // The view is still coming up.
+    delay(500)
+    seen.edit().putBoolean("diagramZoomHintSeen", true).apply()
+    hint = true
+    delay(2000)
+    hint = false
+  }
+  AnimatedVisibility(hint && !zoomed, modifier.padding(bottom = 16.dp).clearAndSetSemantics {}, enter = fadeIn(), exit = fadeOut()) {
+    Text("Pinch to zoom", Modifier.background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.9f), CircleShape).padding(horizontal = 16.dp, vertical = 10.dp),
+      color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
+  }
+}
+
+@Composable
+private fun DiagramZoom(diagram: Diagram, label: String, zoomed: () -> Unit) {
   val image by picture(diagram, 4096)
   var viewport by remember { mutableStateOf(IntSize.Zero) }
   var zoom by remember { mutableFloatStateOf(1f) }
@@ -187,8 +222,8 @@ private fun DiagramZoom(diagram: Diagram, label: String) {
   }
   LaunchedEffect(viewport) { if (viewport != IntSize.Zero) move(1f, Offset.Zero, Offset.Zero) }
   Box(Modifier.fillMaxSize().padding(12.dp).clipToBounds().onSizeChanged { viewport = it }
-    .pointerInput(diagram, largest) { detectTransformGestures { center, pan, factor, _ -> move(factor, center, pan) } }
-    .pointerInput(diagram, largest) { detectTapGestures(onDoubleTap = { move(if (zoom > 1.01f) 1f / zoom else min(largest, max(2f, 1f / fit)), it, Offset.Zero) }) },
+    .pointerInput(diagram, largest) { detectTransformGestures { center, pan, factor, _ -> if (factor != 1f) zoomed(); move(factor, center, pan) } }
+    .pointerInput(diagram, largest) { detectTapGestures(onDoubleTap = { zoomed(); move(if (zoom > 1.01f) 1f / zoom else min(largest, max(2f, 1f / fit)), it, Offset.Zero) }) },
     contentAlignment = Alignment.Center) {
     image?.let {
       Image(it.asImageBitmap(), label, Modifier.fillMaxSize().graphicsLayer {

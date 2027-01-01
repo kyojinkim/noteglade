@@ -105,7 +105,7 @@ for (const folder of folders) {
   const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   add(info.name, info.version, info.license, noticeIn(folder, info));
 }
-// Mermaid is one file that already contains its packages. Its source map names them, with the versions that it was built with.
+// Mermaid is one file that already contains its packages, and both apps carry it. Its source map names them, with the versions that it was built with.
 // The installed one can be a little newer, but its major version must be the same: another one can have another license.
 const major = version => version.split('.')[0];
 const installed = Object.entries(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
@@ -120,7 +120,7 @@ for (const { name, version } of inside.values()) {
   if (!folder) throw new Error(`No installed ${name} has the major version of ${version}, which is in Mermaid.`);
   const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   // The package.json of khroma has no license, but its license file is the one of MIT.
-  add(`${name} (in mermaid)`, version, name === 'khroma' ? 'MIT' : info.license, noticeIn(folder, info), 'ios');
+  add(`${name} (in mermaid)`, version, name === 'khroma' ? 'MIT' : info.license, noticeIn(folder, info));
 }
 const hermes = readFileSync(native + 'sdks/.hermesv1version', 'utf8').trim();
 const engine = 'facebook/hermes/' + hermes;

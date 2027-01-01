@@ -808,8 +808,7 @@
    "name": "@braintree/sanitize-url (in mermaid)",
    "version": "7.1.2",
    "license": "MIT",
-   "text": 32,
-   "platform": "ios"
+   "text": 32
   },
   {
    "name": "com.facebook.fbjni:fbjni",
@@ -1172,302 +1171,259 @@
    "name": "cose-base (in mermaid)",
    "version": "1.0.3",
    "license": "MIT",
-   "text": 52,
-   "platform": "ios"
+   "text": 52
   },
   {
    "name": "cose-base (in mermaid)",
    "version": "2.2.0",
    "license": "MIT",
-   "text": 52,
-   "platform": "ios"
+   "text": 52
   },
   {
    "name": "cytoscape (in mermaid)",
    "version": "3.34.0",
    "license": "MIT",
-   "text": 50,
-   "platform": "ios"
+   "text": 50
   },
   {
    "name": "cytoscape-cose-bilkent (in mermaid)",
    "version": "4.1.0",
    "license": "MIT",
-   "text": 53,
-   "platform": "ios"
+   "text": 53
   },
   {
    "name": "cytoscape-fcose (in mermaid)",
    "version": "2.2.0",
    "license": "MIT",
-   "text": 59,
-   "platform": "ios"
+   "text": 59
   },
   {
    "name": "d3 (in mermaid)",
    "version": "7.9.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-array (in mermaid)",
    "version": "2.12.1",
    "license": "BSD-3-Clause",
-   "text": 55,
-   "platform": "ios"
+   "text": 55
   },
   {
    "name": "d3-array (in mermaid)",
    "version": "3.2.4",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-axis (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-brush (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-chord (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-color (in mermaid)",
    "version": "3.1.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-contour (in mermaid)",
    "version": "4.0.2",
    "license": "ISC",
-   "text": 37,
-   "platform": "ios"
+   "text": 37
   },
   {
    "name": "d3-delaunay (in mermaid)",
    "version": "6.0.4",
    "license": "ISC",
-   "text": 38,
-   "platform": "ios"
+   "text": 38
   },
   {
    "name": "d3-dispatch (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-drag (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-dsv (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 39,
-   "platform": "ios"
+   "text": 39
   },
   {
    "name": "d3-ease (in mermaid)",
    "version": "3.0.1",
    "license": "BSD-3-Clause",
-   "text": 35,
-   "platform": "ios"
+   "text": 35
   },
   {
    "name": "d3-fetch (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 40,
-   "platform": "ios"
+   "text": 40
   },
   {
    "name": "d3-force (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-format (in mermaid)",
    "version": "3.1.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-geo (in mermaid)",
    "version": "3.1.1",
    "license": "ISC",
-   "text": 41,
-   "platform": "ios"
+   "text": 41
   },
   {
    "name": "d3-hierarchy (in mermaid)",
    "version": "3.1.2",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-interpolate (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-path (in mermaid)",
    "version": "1.0.9",
    "license": "BSD-3-Clause",
-   "text": 57,
-   "platform": "ios"
+   "text": 57
   },
   {
    "name": "d3-path (in mermaid)",
    "version": "3.1.0",
    "license": "ISC",
-   "text": 36,
-   "platform": "ios"
+   "text": 36
   },
   {
    "name": "d3-polygon (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-quadtree (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-random (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-sankey (in mermaid)",
    "version": "0.12.3",
    "license": "BSD-3-Clause",
-   "text": 56,
-   "platform": "ios"
+   "text": 56
   },
   {
    "name": "d3-scale (in mermaid)",
    "version": "4.0.2",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-scale-chromatic (in mermaid)",
    "version": "3.1.0",
    "license": "ISC",
-   "text": 42,
-   "platform": "ios"
+   "text": 42
   },
   {
    "name": "d3-selection (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-shape (in mermaid)",
    "version": "1.3.7",
    "license": "BSD-3-Clause",
-   "text": 58,
-   "platform": "ios"
+   "text": 58
   },
   {
    "name": "d3-shape (in mermaid)",
    "version": "3.2.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-time (in mermaid)",
    "version": "3.1.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-time-format (in mermaid)",
    "version": "4.1.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-timer (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-transition (in mermaid)",
    "version": "3.0.1",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "d3-zoom (in mermaid)",
    "version": "3.0.0",
    "license": "ISC",
-   "text": 33,
-   "platform": "ios"
+   "text": 33
   },
   {
    "name": "dagre-d3-es (in mermaid)",
    "version": "7.0.14",
    "license": "MIT",
-   "text": 49,
-   "platform": "ios"
+   "text": 49
   },
   {
    "name": "dayjs (in mermaid)",
    "version": "1.11.21",
    "license": "MIT",
-   "text": 27,
-   "platform": "ios"
+   "text": 27
   },
   {
    "name": "dompurify (in mermaid)",
    "version": "3.4.12",
    "license": "(MPL-2.0 OR Apache-2.0)",
-   "text": 29,
-   "platform": "ios"
+   "text": 29
   },
   {
    "name": "double-conversion",
@@ -1503,8 +1459,7 @@
    "name": "es-toolkit (in mermaid)",
    "version": "1.45.1",
    "license": "MIT",
-   "text": 43,
-   "platform": "ios"
+   "text": 43
   },
   {
    "name": "expo",
@@ -1612,8 +1567,7 @@
    "name": "fastdom (in mermaid)",
    "version": "1.0.12",
    "license": "MIT",
-   "text": 45,
-   "platform": "ios"
+   "text": 45
   },
   {
    "name": "fflate",
@@ -1668,15 +1622,13 @@
    "name": "@iconify/utils (in mermaid)",
    "version": "3.0.2",
    "license": "MIT",
-   "text": 26,
-   "platform": "ios"
+   "text": 26
   },
   {
    "name": "internmap (in mermaid)",
    "version": "2.0.3",
    "license": "ISC",
-   "text": 34,
-   "platform": "ios"
+   "text": 34
   },
   {
    "name": "invariant",
@@ -1723,36 +1675,31 @@
    "name": "js-yaml (in mermaid)",
    "version": "4.3.0",
    "license": "MIT",
-   "text": 47,
-   "platform": "ios"
+   "text": 47
   },
   {
    "name": "katex (in mermaid)",
    "version": "0.16.47",
    "license": "MIT",
-   "text": 30,
-   "platform": "ios"
+   "text": 30
   },
   {
    "name": "khroma (in mermaid)",
    "version": "2.1.0",
    "license": "MIT",
-   "text": 28,
-   "platform": "ios"
+   "text": 28
   },
   {
    "name": "layout-base (in mermaid)",
    "version": "1.0.2",
    "license": "MIT",
-   "text": 51,
-   "platform": "ios"
+   "text": 51
   },
   {
    "name": "layout-base (in mermaid)",
    "version": "2.0.1",
    "license": "MIT",
-   "text": 51,
-   "platform": "ios"
+   "text": 51
   },
   {
    "name": "lib0",
@@ -1804,8 +1751,7 @@
    "name": "lodash-es (in mermaid)",
    "version": "4.18.1",
    "license": "MIT",
-   "text": 48,
-   "platform": "ios"
+   "text": 48
   },
   {
    "name": "markdown-it",
@@ -1817,8 +1763,7 @@
    "name": "marked (in mermaid)",
    "version": "16.3.0",
    "license": "MIT",
-   "text": 44,
-   "platform": "ios"
+   "text": 44
   },
   {
    "name": "mdurl",
@@ -1991,8 +1936,7 @@
    "name": "roughjs (in mermaid)",
    "version": "4.6.6",
    "license": "MIT",
-   "text": 46,
-   "platform": "ios"
+   "text": 46
   },
   {
    "name": "scheduler",
@@ -2017,15 +1961,13 @@
    "name": "stylis (in mermaid)",
    "version": "4.3.6",
    "license": "MIT",
-   "text": 61,
-   "platform": "ios"
+   "text": 61
   },
   {
    "name": "ts-dedent (in mermaid)",
    "version": "2.2.0",
    "license": "MIT",
-   "text": 31,
-   "platform": "ios"
+   "text": 31
   },
   {
    "name": "uc.micro",
@@ -2043,15 +1985,13 @@
    "name": "@upsetjs/venn.js (in mermaid)",
    "version": "2.0.0",
    "license": "MIT",
-   "text": 60,
-   "platform": "ios"
+   "text": 60
   },
   {
    "name": "uuid (in mermaid)",
    "version": "14.0.0",
    "license": "MIT",
-   "text": 54,
-   "platform": "ios"
+   "text": 54
   },
   {
    "name": "whatwg-fetch",
