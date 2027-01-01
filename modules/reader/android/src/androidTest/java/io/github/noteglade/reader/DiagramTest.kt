@@ -47,6 +47,8 @@ class DiagramTest {
   private val context = instrumentation.targetContext
   private fun library() = context.assets.open("mermaid.min.js").use { it.readBytes() }
 
+  private fun plugins() = context.assets.open("plugins.js").use { it.readBytes() }
+
   private suspend fun problem(renderer: DiagramRenderer, source: String) =
     try { renderer.draw(source, false); null } catch (e: DiagramFailure) { e.problem }
 
@@ -77,6 +79,48 @@ class DiagramTest {
     assertNull(problem(renderer, "flowchart LR\n A --> B"))
   }
 
+  @Test fun aLabelIsDrawnWithoutTheMarkupThatMermaidDoesNotDraw() = runBlocking {
+    val renderer = DiagramRenderer(context) { library() }
+    for ((source, clean) in listOf(
+      "flowchart LR\n A[\"Name<br/><small>detail</small>\"] -->|<span class='a'>on</span>| B[fa:fa-car Car]" to "flowchart LR\n A[\"Name<br/>detail\"] -->|on| B[Car]",
+      "flowchart LR\n A[\"<h3>One</h3><div>two</div>\"] --> B[\"<ul><li>a</li><li>b</li></ul>\"]" to "flowchart LR\n A[\"One<br>two\"] --> B[\"a<br>b\"]",
+      "flowchart LR\n A[\"<div><b>One</b></div><div>two</div>\"] --> B[\"fa:fa-user<br/>User\"]" to "flowchart LR\n A[\"<b>One</b><br>two\"] --> B[User]",
+      "flowchart LR\n A[\"<img src='https://example.com/a.png'/>Server<hr/>Main<!-- old -->\"] --> B[\"<table><tr><td>a</td><td>b</td></tr></table>\"]" to "flowchart LR\n A[\"Server<br>Main\"] --> B[\"a b\"]",
+      // Before a label, a slash is a shape.
+      "flowchart LR\n A[<code>/api/</code>] --> B[\"<h3>Steps:</h3><p>one</p>\"]" to "flowchart LR\n A[\"/api/\"] --> B[\"Steps:<br>one\"]",
+      // A tag or an icon that is all a label has stays, and so does one without an end.
+      "flowchart LR\n A[\"<div>\"] --> B[\"code=<code>\"]" to "flowchart LR\n A[\"#lt;div#gt;\"] --> B[\"code=#lt;code#gt;\"]",
+      "flowchart LR\n A[\"One<p>two\"]" to "flowchart LR\n A[\"One<br>two\"]",
+      // A block after bold text has its own line. One inside bold text stays on the line, because bold ends with its line.
+      "flowchart LR\n A[\"2**3<p>two</p>4**5\"] --> B[\"`**One**<p>two</p>`\"] --> C[\"`**<div>a</div>b** c`\"] --> D[\"`2 ** 3<p>**End**</p>`\"]" to "flowchart LR\n A[\"2**3<br>two<br>4**5\"] --> B[\"`**One**<br>two`\"] --> C[\"`**a b** c`\"] --> D[\"`2 ** 3<br>**End**`\"]",
+      // The text of a sequence diagram stays as it is written.
+      "sequenceDiagram\n A->>B: 200 <p>Hello</p>" to "sequenceDiagram\n A->>B: 200 #lt;p#gt;Hello#lt;/p#gt;",
+      "mindmap\n root((<code>Idea</code>))\n  One\n  ::icon(fa fa-book)" to "mindmap\n root((Idea))\n  One")) {
+      val marked = renderer.draw(source, false)
+      val plain = renderer.draw(clean, false)
+      assertArrayEquals(source, plain.png, marked.png)
+    }
+    assertNull(problem(renderer, "flowchart LR\n A[fa:fa-car] -- fa:fa-ban --> B[fa:fa-car fa:fa-bus]"))
+    // A type is no markup.
+    assertTrue(renderer.draw("flowchart LR\n A[\"List<String>\"]", false).width > renderer.draw("flowchart LR\n A[\"List\"]", false).width)
+  }
+
+  @Test fun aFormulaIsDrawnAndAWrongOneShowsAsItIsWritten() = runBlocking {
+    val renderer = DiagramRenderer(context, plugins = { plugins() }) { library() }
+    val (drawn, wrong) = listOf("\\frac{a}{b}", "\\frac{a").map { renderer.draw("flowchart LR\n A[\"$$" + it + "$$\"]", true) }
+    val written = renderer.draw("flowchart LR\n A[\"#36;#36;\\frac{a}{b}#36;#36;\"]", true)
+    assertTrue("${drawn.width} and ${written.width}", drawn.width < written.width / 1.5)
+    assertTrue("${wrong.width}", wrong.width > drawn.width * 1.5)
+    // A formula that goes with its tag leaves the next one in its place.
+    assertArrayEquals(drawn.png, renderer.draw("flowchart LR\n A[\"<!-- $$" + "x$$ -->$$" + "\\frac{a}{b}$$\"]", true).png)
+  }
+
+  @Test fun aHandDrawnDiagramLooksSo() = runBlocking {
+    val renderer = DiagramRenderer(context, plugins = { plugins() }) { library() }
+    val (sketch, sheet) = listOf("handDrawn", "classic").map { renderer.draw("---\nconfig:\n  look: $it\n---\nflowchart LR\n A[Box]", false).png.size }
+    assertTrue("$sketch and $sheet", sketch > sheet * 1.5)
+  }
+
   @Test fun aDiagramThatNeverEndsStopsAndDisturbsNoOtherPage() = runBlocking {
     // Like a dashboard: a web view that does not handle the end of its process.
     lateinit var other: WebView
@@ -85,7 +129,7 @@ class DiagramTest {
     }
     var stuck = true
     val renderer = DiagramRenderer(context, limit = 3000) {
-      if (stuck) "var mermaid={initialize(){},render(){for(;;);}}".toByteArray() else library()
+      if (stuck) "var mermaid={initialize(){},registerPlugins(){},render(){for(;;);}}".toByteArray() else library()
     }
     val start = System.currentTimeMillis()
     assertEquals(DiagramProblem.SLOW, problem(renderer, "a"))
@@ -117,10 +161,12 @@ class DiagramTest {
       for (source in listOf(
         "%%{init: {\"securityLevel\":\"loose\",\"themeCSS\":\"@import url($at/a.css); * { background: url($at/b.png) }\",\"flowchart\":{\"htmlLabels\":true}}}%%\n" +
           "flowchart LR\n A[\"<img src='$at/c.png' onerror='new Image().src=&quot;$at/d.png&quot;'>\"] --> B[\"<iframe src='$at/e'></iframe>\"]\n" +
-          " click A \"$at/f\" _self\n style B fill:url($at/g.png)",
+          " click A \"$at/f\" _self",
         "flowchart LR\n A@{ img: \"$at/h.png\", label: \"x\", w: 60, h: 60 } --> B",
         "sequenceDiagram\n A->>B: </script><script>location='$at/i'</script>",
-      )) problem(renderer, source)
+      )) assertNull(source, problem(renderer, source))
+      // Mermaid does not accept an address in a style.
+      assertEquals(DiagramProblem.INVALID, problem(renderer, "flowchart LR\n A --> B\n style B fill:url($at/g.png)"))
       delay(1500)
       assertNull(problem(renderer, "flowchart LR\n A --> B"))
       assertEquals(0, asked.get())
@@ -240,8 +286,13 @@ class DiagramTest {
     await("Enlarge diagram")
     fun enlarge() { tap("Enlarge diagram"); Thread.sleep(600) }
     seen.edit().clear().commit()
-    enlarge()
-    assertTrue("No hint", hinted())
+    tap("Enlarge diagram")
+    await("Close")
+    // A phone that has just started can take longer to open the view.
+    val end = System.currentTimeMillis() + 10_000
+    var hint = hinted()
+    while (!hint && System.currentTimeMillis() < end) { Thread.sleep(100); hint = hinted() }
+    assertTrue("No hint", hint)
     Thread.sleep(2500)
     assertFalse("The hint stays", hinted())
     tap("Close")

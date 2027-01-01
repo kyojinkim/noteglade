@@ -1,6 +1,6 @@
 // Writes the notices shown in Settings. It reads what the app really contains: the
 // direct dependencies, packages in the release bundle, the linked pods, the C++ libraries inside
-// React Native's prebuilt frameworks, the packages inside Mermaid's file, and the libraries in the Android release app.
+// React Native's prebuilt frameworks, the code of other projects inside Mermaid, and the libraries in the Android release app.
 // Run it after a dependency changes.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -105,22 +105,17 @@ for (const folder of folders) {
   const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   add(info.name, info.version, info.license, noticeIn(folder, info));
 }
-// Mermaid is one file that already contains its packages, and both apps carry it. Its source map names them, with the versions that it was built with.
-// The installed one can be a little newer, but its major version must be the same: another one can have another license.
-const major = version => version.split('.')[0];
-const installed = Object.entries(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
-const inside = new Map();
-for (const source of JSON.parse(readFileSync('node_modules/mermaid/dist/mermaid.min.js.map', 'utf8')).sources) {
-  const [, version, name] = source.match(/\.pnpm\/@?[^@/]+@([^_/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)/) ?? [];
-  if (name) inside.set(name + '@' + version, { name, version });
-}
-if (!inside.size) throw new Error('The source map of Mermaid no longer names its packages.');
-for (const { name, version } of inside.values()) {
-  const folder = installed.find(([path, item]) => path.endsWith('node_modules/' + name) && major(item.version) === major(version))?.[0];
-  if (!folder) throw new Error(`No installed ${name} has the major version of ${version}, which is in Mermaid.`);
+// Both apps carry one file of Mermaid. It is made of its own packages, which share its license. Some of them
+// contain code from other projects, and name it in a file of their own.
+const parts = 'node_modules/@mermaid-js';
+const noticed = readdirSync(parts).map(name => join(parts, name)).filter(folder => existsSync(join(folder, 'THIRD_PARTY_NOTICES')));
+if (!noticed.length) throw new Error('Mermaid no longer names the code of other projects.');
+for (const folder of noticed) {
   const info = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
-  // The package.json of khroma has no license, but its license file is the one of MIT.
-  add(`${name} (in mermaid)`, version, name === 'khroma' ? 'MIT' : info.license, noticeIn(folder, info));
+  const others = readFileSync(join(folder, 'THIRD_PARTY_NOTICES'), 'utf8');
+  const licenses = [info.license, ...(/BSD 3-Clause/.test(others) ? ['BSD-3-Clause'] : []), ...(/ISC License/.test(others) ? ['ISC'] : []),
+    ...(/Apache License/.test(others) ? ['Apache-2.0'] : [])];
+  add(info.name, info.version, licenses.join(' AND '), noticeIn(folder, info) + '\n\n' + others);
 }
 const hermes = readFileSync(native + 'sdks/.hermesv1version', 'utf8').trim();
 const engine = 'facebook/hermes/' + hermes;

@@ -16,8 +16,11 @@ version = '0.0.4'
 
 // The library is not in Git, so its version is always the one in package.json.
 def diagrams = layout.buildDirectory.dir('generated/diagrams')
+def mermaidPlugins = tasks.register('mermaidPlugins', Exec) { commandLine 'node', file('../../../scripts/plugins.mjs') }
 def copyDiagrams = tasks.register('copyDiagrams', Copy) {
   from file('../../../node_modules/mermaid/dist/mermaid.min.js')
+  from file('../build/plugins.js')
+  dependsOn mermaidPlugins
   into diagrams
 }
 

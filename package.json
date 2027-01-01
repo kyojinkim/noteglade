@@ -19,6 +19,9 @@
     "android": "expo run:android"
   },
   "dependencies": {
+    "@mermaid-js/plugin-hand-drawn": "13.0.0",
+    "@mermaid-js/plugin-math": "13.0.0",
+    "esbuild": "0.28.2",
     "expo": "~58.1.5",
     "expo-build-properties": "~58.0.12",
     "expo-crypto": "~58.0.9",
@@ -28,7 +31,7 @@
     "fflate": "0.8.4",
     "highlight.js": "11.13.0",
     "markdown-it": "15.1.0",
-    "mermaid": "11.17.2",
+    "mermaid": "13.0.0",
     "parse5": "8.1.1",
     "react": "19.3.0",
     "react-native": "0.88.2",

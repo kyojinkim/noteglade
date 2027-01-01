@@ -43,7 +43,7 @@ Kotlin and Jetpack Compose render Android screens in `modules/reader/android`. T
 - **Search** covers the whole vault, one folder, or the copies saved on your phone.
 - **Markdown** includes tables, code, images, footnotes, callouts, `==highlights==` and `[[note links]]`. You can also view the source.
 - **Web links** show their address and ask before they open outside the app.
-- **Mermaid diagrams** are drawn on the phone, also without a connection. The enlarged view also shows their code.
+- **Mermaid diagrams** are drawn on the phone, with formulas and the hand-drawn look, also without a connection. The enlarged view also shows their code.
 - **HTML in a note** becomes ordinary text, tables, images and links. Its scripts and styles are left out.
 - **Code** shows its language, colors and a copy button.
 - **Interactive HTML** pages run in an isolated view. A page must ask before it reads other notes.
@@ -115,7 +115,7 @@ TypeScript handles sign-in, sync, storage and access checks. SwiftUI and Jetpack
 | `src/screens`, `src/viewers` | Screens and document viewers |
 | `modules/reader` | Native storage, file transfer, SwiftUI and Compose screens |
 | `modules/dashboard-view` | Swift and Kotlin web views for interactive HTML |
-| `scripts` | The script that collects library licenses |
+| `scripts` | The scripts that collect library licenses and build the plugins of Mermaid |
 | `tests` | Tests with synthetic data |
 
 ## Privacy and security
@@ -156,6 +156,7 @@ The iOS storage, web view and diagram code also has native tests that run on mac
 ```sh
 swiftc modules/reader/ios/Offline*.swift tests/storage-native.swift -o /tmp/storage-tests && /tmp/storage-tests
 swiftc modules/dashboard-view/ios/{DashboardPolicy,DashboardPosition,DashboardChannel,DashboardSchemeHandler}.swift tests/surface-native.swift -o /tmp/surface-tests && /tmp/surface-tests
+node scripts/plugins.mjs
 swiftc modules/reader/ios/DiagramRenderer.swift tests/diagram-native.swift -o /tmp/diagram-tests && /tmp/diagram-tests
 ```
 

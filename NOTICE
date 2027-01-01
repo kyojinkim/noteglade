@@ -51,7 +51,7 @@ integration are independent implementations.
 
 modules/reader/ios/DiagramRenderer.swift and
 modules/reader/android/src/main/java/io/github/noteglade/reader/DiagramRenderer.kt
-use the Mermaid settings of
+started from the Mermaid settings of
 app/apps/desktop/src/lib/editor/mermaid/renderer.ts.
 
 src/viewers/marks.ts uses the kinds of callouts of
