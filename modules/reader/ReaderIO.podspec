@@ -7,7 +7,7 @@ raise 'The plugins of Mermaid were not built.' unless system('node', File.join(_
 
 Pod::Spec.new do |s|
   s.name = 'ReaderIO'
-  s.version = '0.0.4'
+  s.version = '0.0.5'
   s.summary = 'Bounded downloads and verified media for NoteGlade'
   s.author = 'NoteGlade contributors'
   s.homepage = 'https://github.com/kyojinkim/noteglade'

@@ -12,7 +12,7 @@ plugins {
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 group = 'io.github.noteglade.reader'
-version = '0.0.4'
+version = '0.0.5'
 
 // The library is not in Git, so its version is always the one in package.json.
 def diagrams = layout.buildDirectory.dir('generated/diagrams')
