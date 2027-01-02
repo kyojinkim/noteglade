@@ -17,7 +17,7 @@ interface Run {
   link?: number; web?: number; missing?: true; image?: number; comment?: true;
 }
 interface Block {
-  kind: 'text' | 'code' | 'rule' | 'link' | 'image' | 'caption' | 'table' | 'source';
+  kind: 'text' | 'code' | 'html' | 'rule' | 'link' | 'image' | 'caption' | 'table' | 'source';
   runs?: Run[]; text?: string; target?: number; pdf?: boolean;
   // On an image inside a link: a tap opens the link.
   link?: number; web?: number;
@@ -29,6 +29,9 @@ interface Block {
   lang?: string;
   // On code that describes a Mermaid diagram. A view that cannot draw it shows the code.
   diagram?: true;
+  // An `html` block has the code of an HTML box. The blocks drawn from that code follow it, and `box` is the index of the
+  // `html` block on all of them. Their `depth` and `quote` count from the box, which has its own in the `html` block.
+  box?: number;
   // On every block of a callout, which is a quote too. Its first block is the title.
   callout?: Callout; title?: true;
 }
@@ -51,6 +54,8 @@ const LARGEST = 512 * 1024;
 
 // The same limit as in Baalda. A larger diagram stays code.
 const LARGEST_DIAGRAM = 20_000;
+
+const language = (info: string) => /^[^\s{]+/.exec(info.trim())?.[0];
 
 // More can follow the language: ```mermaid title=Plan
 function isDiagram(info: string, text: string) {
@@ -184,10 +189,12 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   let unresolvedImages: string[] | undefined;
   let wiki: Map<string, Target> | undefined;
   const links: Target[] = [], web: string[] = [], images: Target[] = [];
-  const lists: (number | null)[] = [];
+  let lists: (number | null)[] = [];
   const depth = () => Math.min(lists.length, DEEPEST) || undefined;
   // The callout of each open quote. A quote inside a callout is part of it.
-  const quotes: (Callout | undefined)[] = [];
+  let quotes: (Callout | undefined)[] = [];
+  // The open HTML box, and the lists and quotes around it.
+  let box: { index: number; lists: typeof lists; quotes: typeof quotes } | undefined;
   let title: true | undefined;
   let heading: number | undefined, marker: string | undefined, checked: boolean | undefined;
   // True until a list item gets its first content. Only that content can make the item a task.
@@ -224,6 +231,7 @@ export function compile(content: string, path: string, entries: readonly Entry[]
   // Every block inside a quote is drawn as part of it.
   function put(block: Block) {
     locations.lines.push(line);
+    if (box) block = { ...block, box: box.index };
     blocks.push(quotes.length ? { ...block, quote: true, callout: quotes[quotes.length - 1], title } : block);
     title = undefined;
   }
@@ -292,9 +300,26 @@ export function compile(content: string, path: string, entries: readonly Entry[]
       case 'fence': {
         // Code is drawn beside the number of its list item, like text.
         const text = token.content.trimEnd();
-        put({ kind: 'code', text, depth: depth(), marker, lang: /^[^\s{]+/.exec(token.info.trim())?.[0], diagram: isDiagram(token.info, text) || undefined });
+        put({ kind: 'code', text, depth: depth(), marker, lang: language(token.info), diagram: isDiagram(token.info, text) || undefined });
         marker = undefined;
         fresh = false;
+        break;
+      }
+      case 'html_box_open':
+        lead();
+        fresh = false;
+        put({ kind: 'html', text: token.content.trimEnd(), depth: depth(), lang: language(token.info), box: blocks.length });
+        box = { index: blocks.length - 1, lists, quotes };
+        lists = [];
+        quotes = [];
+        break;
+      case 'html_box_close': {
+        const { index } = box!;
+        ({ lists, quotes } = box!);
+        box = undefined;
+        fresh = false;
+        // Nothing was drawn, as from <p>&nbsp;</p>, so only the code is there to show.
+        if (index === blocks.length - 1) blocks[index] = { ...blocks[index]!, kind: 'code', box: undefined };
         break;
       }
       case 'comment_block': {

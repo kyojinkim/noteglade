@@ -47,6 +47,8 @@ class DiagramTest {
   private val context = instrumentation.targetContext
   private fun library() = context.assets.open("mermaid.min.js").use { it.readBytes() }
 
+  private fun plugins() = context.assets.open("plugins.js").use { it.readBytes() }
+
   private suspend fun problem(renderer: DiagramRenderer, source: String) =
     try { renderer.draw(source, false); null } catch (e: DiagramFailure) { e.problem }
 
@@ -77,6 +79,48 @@ class DiagramTest {
     assertNull(problem(renderer, "flowchart LR\n A --> B"))
   }
 
+  @Test fun aLabelIsDrawnWithoutTheMarkupThatMermaidDoesNotDraw() = runBlocking {
+    val renderer = DiagramRenderer(context) { library() }
+    for ((source, clean) in listOf(
+      "flowchart LR\n A[\"Name<br/><small>detail</small>\"] -->|<span class='a'>on</span>| B[fa:fa-car Car]" to "flowchart LR\n A[\"Name<br/>detail\"] -->|on| B[Car]",
+      "flowchart LR\n A[\"<h3>One</h3><div>two</div>\"] --> B[\"<ul><li>a</li><li>b</li></ul>\"]" to "flowchart LR\n A[\"One<br>two\"] --> B[\"a<br>b\"]",
+      "flowchart LR\n A[\"<div><b>One</b></div><div>two</div>\"] --> B[\"fa:fa-user<br/>User\"]" to "flowchart LR\n A[\"<b>One</b><br>two\"] --> B[User]",
+      "flowchart LR\n A[\"<img src='https://example.com/a.png'/>Server<hr/>Main<!-- old -->\"] --> B[\"<table><tr><td>a</td><td>b</td></tr></table>\"]" to "flowchart LR\n A[\"Server<br>Main\"] --> B[\"a b\"]",
+      // Before a label, a slash is a shape.
+      "flowchart LR\n A[<code>/api/</code>] --> B[\"<h3>Steps:</h3><p>one</p>\"]" to "flowchart LR\n A[\"/api/\"] --> B[\"Steps:<br>one\"]",
+      // A tag or an icon that is all a label has stays, and so does one without an end.
+      "flowchart LR\n A[\"<div>\"] --> B[\"code=<code>\"]" to "flowchart LR\n A[\"#lt;div#gt;\"] --> B[\"code=#lt;code#gt;\"]",
+      "flowchart LR\n A[\"One<p>two\"]" to "flowchart LR\n A[\"One<br>two\"]",
+      // A block after bold text has its own line. One inside bold text stays on the line, because bold ends with its line.
+      "flowchart LR\n A[\"2**3<p>two</p>4**5\"] --> B[\"`**One**<p>two</p>`\"] --> C[\"`**<div>a</div>b** c`\"] --> D[\"`2 ** 3<p>**End**</p>`\"]" to "flowchart LR\n A[\"2**3<br>two<br>4**5\"] --> B[\"`**One**<br>two`\"] --> C[\"`**a b** c`\"] --> D[\"`2 ** 3<br>**End**`\"]",
+      // The text of a sequence diagram stays as it is written.
+      "sequenceDiagram\n A->>B: 200 <p>Hello</p>" to "sequenceDiagram\n A->>B: 200 #lt;p#gt;Hello#lt;/p#gt;",
+      "mindmap\n root((<code>Idea</code>))\n  One\n  ::icon(fa fa-book)" to "mindmap\n root((Idea))\n  One")) {
+      val marked = renderer.draw(source, false)
+      val plain = renderer.draw(clean, false)
+      assertArrayEquals(source, plain.png, marked.png)
+    }
+    assertNull(problem(renderer, "flowchart LR\n A[fa:fa-car] -- fa:fa-ban --> B[fa:fa-car fa:fa-bus]"))
+    // A type is no markup.
+    assertTrue(renderer.draw("flowchart LR\n A[\"List<String>\"]", false).width > renderer.draw("flowchart LR\n A[\"List\"]", false).width)
+  }
+
+  @Test fun aFormulaIsDrawnAndAWrongOneShowsAsItIsWritten() = runBlocking {
+    val renderer = DiagramRenderer(context, plugins = { plugins() }) { library() }
+    val (drawn, wrong) = listOf("\\frac{a}{b}", "\\frac{a").map { renderer.draw("flowchart LR\n A[\"$$" + it + "$$\"]", true) }
+    val written = renderer.draw("flowchart LR\n A[\"#36;#36;\\frac{a}{b}#36;#36;\"]", true)
+    assertTrue("${drawn.width} and ${written.width}", drawn.width < written.width / 1.5)
+    assertTrue("${wrong.width}", wrong.width > drawn.width * 1.5)
+    // A formula that goes with its tag leaves the next one in its place.
+    assertArrayEquals(drawn.png, renderer.draw("flowchart LR\n A[\"<!-- $$" + "x$$ -->$$" + "\\frac{a}{b}$$\"]", true).png)
+  }
+
+  @Test fun aHandDrawnDiagramLooksSo() = runBlocking {
+    val renderer = DiagramRenderer(context, plugins = { plugins() }) { library() }
+    val (sketch, sheet) = listOf("handDrawn", "classic").map { renderer.draw("---\nconfig:\n  look: $it\n---\nflowchart LR\n A[Box]", false).png.size }
+    assertTrue("$sketch and $sheet", sketch > sheet * 1.5)
+  }
+
   @Test fun aDiagramThatNeverEndsStopsAndDisturbsNoOtherPage() = runBlocking {
     // Like a dashboard: a web view that does not handle the end of its process.
     lateinit var other: WebView
@@ -85,7 +129,7 @@ class DiagramTest {
     }
     var stuck = true
     val renderer = DiagramRenderer(context, limit = 3000) {
-      if (stuck) "var mermaid={initialize(){},render(){for(;;);}}".toByteArray() else library()
+      if (stuck) "var mermaid={initialize(){},registerPlugins(){},render(){for(;;);}}".toByteArray() else library()
     }
     val start = System.currentTimeMillis()
     assertEquals(DiagramProblem.SLOW, problem(renderer, "a"))
@@ -117,10 +161,12 @@ class DiagramTest {
       for (source in listOf(
         "%%{init: {\"securityLevel\":\"loose\",\"themeCSS\":\"@import url($at/a.css); * { background: url($at/b.png) }\",\"flowchart\":{\"htmlLabels\":true}}}%%\n" +
           "flowchart LR\n A[\"<img src='$at/c.png' onerror='new Image().src=&quot;$at/d.png&quot;'>\"] --> B[\"<iframe src='$at/e'></iframe>\"]\n" +
-          " click A \"$at/f\" _self\n style B fill:url($at/g.png)",
+          " click A \"$at/f\" _self",
         "flowchart LR\n A@{ img: \"$at/h.png\", label: \"x\", w: 60, h: 60 } --> B",
         "sequenceDiagram\n A->>B: </script><script>location='$at/i'</script>",
-      )) problem(renderer, source)
+      )) assertNull(source, problem(renderer, source))
+      // Mermaid does not accept an address in a style.
+      assertEquals(DiagramProblem.INVALID, problem(renderer, "flowchart LR\n A --> B\n style B fill:url($at/g.png)"))
       delay(1500)
       assertNull(problem(renderer, "flowchart LR\n A --> B"))
       assertEquals(0, asked.get())
@@ -193,6 +239,107 @@ class DiagramTest {
     }
   }
 
+  @Test fun anHtmlBoxShowsItsCodeInPlace() {
+    val html = "<h2>Prices</h2>\n<table>\n  <tr><th>Plan</th><th>Price</th></tr>\n  <tr><td>One</td><td>0</td></tr>\n</table>\n<ul><li>First</li></ul>"
+    fun text(text: String) = JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", text))))
+    fun cell(text: String) = JSONArray(listOf(JSONObject().put("text", text)))
+    fun box(at: Int, code: String, change: JSONObject.() -> Unit, vararg drawn: JSONObject) =
+      listOf(JSONObject().put("kind", "html").put("lang", "html").put("text", code).apply(change), *drawn).onEach { it.put("box", at) }
+    val table = JSONObject().put("kind", "table").put("rows", JSONArray(listOf(JSONArray(listOf(cell("Plan"), cell("Price"))), JSONArray(listOf(cell("One"), cell("0"))))))
+    val blocks = JSONArray(listOf(text("Above")) +
+      box(1, html, {}, text("Prices").put("heading", 2), table, text("First").put("marker", "•").put("depth", 1)) + text("Below") +
+      text("A tip").put("quote", true).put("callout", "tip").put("title", true) +
+      box(7, "<p>In a tip</p>", { put("quote", true).put("callout", "tip") }, text("In a tip")) + text("Still the tip").put("quote", true).put("callout", "tip") +
+      box(10, "<p>In a list</p>", { put("depth", 2) }, text("In a list"), text("A quote").put("quote", true)) +
+      box(13, "<p>In a quote</p>", { put("quote", true) }, text("In a quote"), text("More")))
+    val page = JSONObject("""{"kind":"reader","preview":true,"fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T"}""")
+    val folder = context.getExternalFilesDir(null)!!
+    for (mode in listOf("light", "dark")) {
+      shell("cmd uimode night " + if (mode == "dark") "yes" else "no")
+      val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+      instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { _, _, _ -> } } }
+      await("Show code")
+      save(File(folder, "$mode-html.png"))
+      assertNull(find("Copy code"))
+      for (drawn in listOf("Prices", "•  First")) assertNotNull(drawn, find(drawn))
+      tap("Show code")
+      save(File(folder, "$mode-html-code.png"))
+      assertNotNull(find(html))
+      // What was drawn from the code makes room for it, and the rest of the note stays.
+      for (drawn in listOf("Prices", "•  First")) assertNull(drawn, find(drawn))
+      for (rest in listOf("Above", "Below", "In a tip")) assertNotNull(find(rest))
+      tap("Copy code")
+      instrumentation.runOnMainSync {
+        assertEquals(html, context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+      }
+      tap("Show preview")
+      assertNull(find("Copy code"))
+      assertNotNull(find(html.substringAfter("<h2>").substringBefore("<")))
+      instrumentation.runOnMainSync { screen.finish() }
+    }
+  }
+
+  @Test fun aNoteEndsAboveWhatCoversIt() {
+    val blocks = JSONArray((1..30).map { JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", "Line $it")))) })
+    val page = JSONObject("""{"kind":"reader","fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T","full":true,"bottom":100}""")
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { _, _, _ -> } } }
+    await("Line 1")
+    // The lines are short, so this also moves the empty space beside them.
+    // At the end of the note the last line stays where it is.
+    var end: Int? = null
+    for (swipe in 1..8) {
+      val before = end
+      drag()
+      end = find("Line 30")?.let { line -> android.graphics.Rect().also { line.refresh(); line.getBoundsInScreen(it) }.bottom }
+      if (end != null && end == before) break
+    }
+    val space = context.resources.displayMetrics.run { (screen.window.decorView.height - checkNotNull(end)) / density }
+    assertTrue("$space", space >= 115)
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
+  @Test fun theCodeOfAnHtmlBoxStaysOpenWhenTheRestOfTheNoteChanges() {
+    fun text(text: String) = JSONObject().put("kind", "text").put("runs", JSONArray(listOf(JSONObject().put("text", text))))
+    // One line this long also has to open.
+    val long = "<p>Long</p><!-- " + "x".repeat(80_000) + " -->"
+    fun note(first: String, code: String) = JSONArray(listOf(text(first), JSONObject().put("kind", "html").put("lang", "html").put("text", code).put("box", 1),
+      text("Drawn").put("box", 1), text("Drawn too").put("box", 1)) + (1..60).map { text("Line $it") })
+    var blocks by mutableStateOf(note("Above", long))
+    var position = ""
+    val page = JSONObject("""{"kind":"reader","preview":true,"fontSize":17,"info":{"offline":false},"images":[],"links":[],"title":"T"}""")
+    val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+    instrumentation.runOnMainSync { screen.setContent { ReaderScreen(page, blocks) { action, value, _ -> if (action == "position") position = value } } }
+    await("Show code")
+    tap("Show code")
+    await("Show preview")
+    save(File(context.getExternalFilesDir(null)!!, "html-long.png"))
+    instrumentation.runOnMainSync { blocks = note("Changed", long) }
+    await("Changed")
+    assertNotNull(find("Show preview"))
+    assertNull(find("Drawn"))
+    // The place in the note is that of the block at the top of the screen. Only the space below that block can be left there.
+    drag()
+    // On a slow device the lines on the screen are known a little later than the place.
+    val end = System.currentTimeMillis() + 15_000
+    var top: Int
+    var lines: List<Int>
+    do {
+      top = position.substringBefore(":").toInt()
+      // An answer from before the scroll cannot refresh.
+      lines = (1..60).filter { find("Line $it")?.refresh() == true }
+    } while (lines.first() - (top - 3) !in 0..1 && System.currentTimeMillis() < end)
+    assertTrue("$top $lines", top > 3 && lines.first() - (top - 3) in 0..1)
+    // Another box in its place starts with what is drawn from it.
+    repeat(3) { drag(up = true) }
+    await("Show preview")
+    instrumentation.runOnMainSync { blocks = note("Changed again", "<p>Other</p>") }
+    await("Changed again")
+    assertNotNull(find("Show code"))
+    assertNotNull(find("Drawn"))
+    instrumentation.runOnMainSync { screen.finish() }
+  }
+
   @Test fun anEnlargedDiagramStaysOpenInAnotherAppearance() {
     var dark by mutableStateOf(false)
     val screen = instrumentation.startActivitySync(Intent(context, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
@@ -240,8 +387,13 @@ class DiagramTest {
     await("Enlarge diagram")
     fun enlarge() { tap("Enlarge diagram"); Thread.sleep(600) }
     seen.edit().clear().commit()
-    enlarge()
-    assertTrue("No hint", hinted())
+    tap("Enlarge diagram")
+    await("Close")
+    // A phone that has just started can take longer to open the view.
+    val end = System.currentTimeMillis() + 10_000
+    var hint = hinted()
+    while (!hint && System.currentTimeMillis() < end) { Thread.sleep(100); hint = hinted() }
+    assertTrue("No hint", hint)
     Thread.sleep(2500)
     assertFalse("The hint stays", hinted())
     tap("Close")
@@ -265,9 +417,10 @@ class DiagramTest {
     return (screen.height * 80 / 100 until screen.height * 95 / 100).map { screen.getPixel(x, it) }.distinct().size > 1
   }
 
-  private fun drag() {
+  private fun drag(up: Boolean = false) {
     val (width, height) = context.resources.displayMetrics.run { widthPixels to heightPixels }
-    shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 300")
+    val (from, to) = if (up) height * 3 / 10 to height * 9 / 10 else height * 8 / 10 to height / 10
+    shell("input swipe ${width / 2} $from ${width / 2} $to 300")
     Thread.sleep(3500)
   }
   private fun find(label: String): android.view.accessibility.AccessibilityNodeInfo? {

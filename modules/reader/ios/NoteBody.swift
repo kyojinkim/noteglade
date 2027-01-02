@@ -20,15 +20,20 @@ struct NoteBody: SwiftUI.View {
   let send: VaultAction
   let visibility: (Int, Int, Bool) -> Void
   @ScaledMetric private var scale: CGFloat = 1
+  // The HTML boxes that show their code, each with that code. An index can belong to another box after the note changes.
+  @State private var code: [Int: String] = [:]
   var size: CGFloat { page.fontSize * scale }
 
   var body: some SwiftUI.View {
+    let coded = Set(code.filter { blocks.indices.contains($0.key) && blocks[$0.key].text == $0.value }.keys)
     LazyVStack(alignment: .leading, spacing: 0) {
-      ForEach(blocks.indices, id: \.self) { index in
-        block(blocks[index], index: index)
-          // A quote has a bar on its left, whatever it holds.
-          .modifier(QuoteFrame(block: blocks[index], previous: index > 0 ? blocks[index - 1] : nil,
-                               next: index + 1 < blocks.count ? blocks[index + 1] : nil, spacing: spacing(index)))
+      ForEach(blocks.indices.filter { blocks[$0].box == $0 || !coded.contains(blocks[$0].box ?? -1) }, id: \.self) { index in
+        if let box = blocks[index].box { part(index, of: box, coded: coded.contains(box)) }
+        else {
+          block(blocks[index], index: index)
+            // A quote has a bar on its left, whatever it holds.
+            .modifier(quote(around: index, next: index + 1))
+        }
       }
     }
     .scrollTargetLayout()
@@ -37,14 +42,49 @@ struct NoteBody: SwiftUI.View {
     .padding(.top, 10)
   }
 
+  // One block of an HTML box: its header, or its code, or a part of what is drawn from that code.
+  @ViewBuilder private func part(_ index: Int, of box: Int, coded: Bool) -> some SwiftUI.View {
+    let head = blocks[box], text = head.text ?? ""
+    let end = coded ? blocks[index...].firstIndex { $0.box != box } ?? blocks.count : index + 1
+    let last = coded || !blocks.indices.contains(end) || blocks[end].box != box
+    Group {
+      if coded {
+        NoteCode(text: text, lang: head.lang, runs: head.runs, size: size) { code[box] = nil }
+      } else if index == box {
+        CodeHeader(lang: head.lang ?? "", size: size) {
+          CodeSwitch(on: false, size: size) { code[box] = text }
+        }
+        .modifier(BoxFrame(first: true, last: last))
+      } else {
+        block(blocks[index], index: index)
+          .modifier(QuoteFrame(block: blocks[index], previous: nil, next: nil, spacing: last ? 0 : spacing(blocks[index], blocks[end])))
+          .padding(.horizontal, 14).padding(.bottom, last ? 14 : 0)
+          .modifier(BoxFrame(first: false, last: last))
+      }
+    }
+    // In a list, the box starts where the text of the item starts.
+    .padding(.leading, head.depth.map { (CGFloat($0 - 1) * 1.2 + 1.4) * size } ?? 0)
+    .modifier(quote(around: index, next: end, joined: !last))
+  }
+
+  // The block that stands in the note itself: for a part of an HTML box, the box.
+  private func outer(_ index: Int) -> NoteBlock? {
+    guard blocks.indices.contains(index) else { return nil }
+    return blocks[blocks[index].box ?? index]
+  }
+
+  private func quote(around index: Int, next: Int, joined: Bool = false) -> QuoteFrame {
+    let item = outer(index)!
+    return QuoteFrame(block: item, previous: outer(index - 1), next: outer(next), spacing: joined ? 0 : spacing(item, outer(next)))
+  }
+
   // Keep items of one list together.
-  private func spacing(_ index: Int) -> CGFloat {
-    let next = blocks.indices.contains(index + 1) ? blocks[index + 1] : nil
+  private func spacing(_ item: NoteBlock, _ next: NoteBlock?) -> CGFloat {
     // Parts of one source text continue on the next line.
-    if blocks[index].kind == "source" { return size * 0.25 }
-    if blocks[index].heading != nil { return size * 0.5 }
-    if blocks[index].title == true, next?.callout == blocks[index].callout, next?.title != true { return size * 0.5 }
-    if blocks[index].depth != nil, next?.depth != nil { return size * 0.42 }
+    if item.kind == "source" { return size * 0.25 }
+    if item.heading != nil { return size * 0.5 }
+    if item.title == true, next?.callout == item.callout, next?.title != true { return size * 0.5 }
+    if item.depth != nil, next?.depth != nil { return size * 0.42 }
     return next?.heading != nil ? size * 1.5 : size * 0.95
   }
 

@@ -63,7 +63,7 @@ internal object Diagrams {
   suspend fun draw(context: Context, source: String, dark: Boolean): Outcome {
     known(source, dark)?.let { return it }
     val app = context.applicationContext
-    val renderer = renderer ?: DiagramRenderer(app) { app.assets.open("mermaid.min.js").use { it.readBytes() } }.also { renderer = it }
+    val renderer = renderer ?: DiagramRenderer(app, plugins = { app.assets.open("plugins.js").use { it.readBytes() } }) { app.assets.open("mermaid.min.js").use { it.readBytes() } }.also { renderer = it }
     return try { Outcome(renderer.draw(source, dark)).also { cache.put(key(source, dark), it) } }
     catch (e: CancellationException) { throw e }
     catch (e: Exception) {

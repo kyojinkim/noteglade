@@ -32,6 +32,8 @@ interface Access { client: Client; data: Catalog; expired: () => void }
 interface Props extends Access {
   title: string; detail: string; info: DocumentInfo; home: boolean; full: boolean; loading: boolean; fontSize: number;
   path: string; text?: Text; raw: boolean; error?: string; linkError?: string; topInset: number;
+  // On Android, what covers the end of the text. SwiftUI knows its own insets.
+  bottomInset?: number;
   open: (target: Target, file?: File, caption?: string) => void;
   // An image of this note has another file, or none.
   changed?: (target: Target, file?: File) => void;
@@ -137,12 +139,12 @@ export function NativeNote({ client, data, expired, path, text, raw, open, ...pr
     }
   }
 
-  const { title, info, home, full, loading, error, linkError, fontSize, topInset, start } = props;
+  const { title, info, home, full, loading, error, linkError, fontSize, topInset, bottomInset, start } = props;
   // An image from its saved copy can be an older one than the text is. The enlarged image says the same.
   const detail = !offline && note?.images.some(target => files[targetKey(target)]?.kept) ? 'Saved copy' : props.detail;
   const place = note && content && !raw ? resume(note, content, start) : {};
   const page = JSON.stringify({
-    kind: 'reader', title, detail, info, home, full, loading, error, linkError, fontSize, raw, ...place, empty: content === '',
+    kind: 'reader', title, detail, info, home, full, loading, error, linkError, fontSize, raw, bottom: Platform.OS === 'android' ? bottomInset : undefined, ...place, empty: content === '',
     links: states,
     images: note?.images.map(target => ({
       // A new text can show another image in the same place, before either file has loaded.

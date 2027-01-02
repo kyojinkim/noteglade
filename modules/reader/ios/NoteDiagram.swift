@@ -11,9 +11,11 @@ private enum Diagrams {
     cache.countLimit = 60
     return cache
   }()
-  private static let renderer = DiagramRenderer {
+  private static let renderer = DiagramRenderer(plugins: { script("plugins") }, library: { script("mermaid.min") })
+
+  private static func script(_ name: String) -> String? {
     guard let folder = Bundle.main.url(forResource: "ReaderDiagrams", withExtension: "bundle"),
-          let file = Bundle(url: folder)?.url(forResource: "mermaid.min", withExtension: "js") else { return nil }
+          let file = Bundle(url: folder)?.url(forResource: name, withExtension: "js") else { return nil }
     return try? String(contentsOf: file, encoding: .utf8)
   }
 
@@ -37,6 +39,35 @@ private enum Diagrams {
   }
 }
 
+// LazyVStack can recreate a cached diagram above the viewport. Report its final
+// height on the first layout pass so the text below it stays under the finger.
+private struct DiagramLayout: Layout {
+  let drawing: CGSize
+  let size: CGFloat
+
+  func fit(_ width: CGFloat) -> (drawing: CGSize, top: CGFloat) {
+    // The letters of Mermaid have 16 points. They become a little smaller than the text of the note,
+    // and smaller again to fit the width, but a very wide diagram scrolls instead.
+    let natural = size * 0.9 / 16
+    let room = max(0, width - 28)
+    let scale = min(natural, max(natural * 0.65, room / drawing.width))
+    let fitted = CGSize(width: drawing.width * scale, height: drawing.height * scale)
+    // A diagram that reaches the corner starts below the button.
+    let top: CGFloat = width - fitted.width < 104 ? 48 : 14
+    return (fitted, top)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (drawing.width * size * 0.9 / 16 + 28)
+    let (fitted, top) = fit(width)
+    return CGSize(width: width, height: top + fitted.height + 14)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
 // The diagram of a code block. Its code takes its place when Mermaid cannot draw it.
 struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
   let source: String
@@ -44,7 +75,6 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
   @ViewBuilder let code: () -> Code
   @Environment(\.colorScheme) private var scheme
   @State private var place = DiagramPlace<Diagrams.Outcome>()
-  @State private var width: CGFloat = 0
   @State private var enlarged = false
 
   private var wanted: DiagramPlace<Diagrams.Outcome>.Wanted { .init(source: source, dark: scheme == .dark) }
@@ -67,21 +97,23 @@ struct NoteDiagram<Code: SwiftUI.View>: SwiftUI.View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     // The same row can get another text.
     .task(id: wanted) { await place.fill(wanted) { await Diagrams.draw($0.source, dark: $0.dark) } }
   }
 
   private func picture(_ diagram: Diagram) -> some SwiftUI.View {
-    // The letters of Mermaid have 16 points. They become a little smaller than the text of the note,
-    // and smaller again to fit the width, but a very wide diagram scrolls instead.
-    let natural = size * 0.9 / 16
-    let room = max(0, width - 28)
-    let scale = min(natural, max(natural * 0.65, room / diagram.size.width))
-    let fitted = CGSize(width: diagram.size.width * scale, height: diagram.size.height * scale)
+    let layout = DiagramLayout(drawing: diagram.size, size: size)
+    return layout {
+      GeometryReader { geometry in
+        let width = geometry.size.width
+        let (fitted, top) = layout.fit(width)
+        picture(diagram, width: width, fitted: fitted, top: top)
+      }
+    }
+  }
+
+  private func picture(_ diagram: Diagram, width: CGFloat, fitted: CGSize, top: CGFloat) -> some SwiftUI.View {
     let label = ["Diagram", diagram.title].compactMap { $0 }.joined(separator: ", ")
-    // A diagram that reaches the corner starts below the button.
-    let top: CGFloat = width - fitted.width < 104 ? 48 : 14
     return ScrollView(.horizontal, showsIndicators: false) {
       DiagramDrawing(page: diagram.page).frame(width: fitted.width, height: fitted.height)
         .padding([.horizontal, .bottom], 14).padding(.top, top)

@@ -451,8 +451,17 @@ export function htmlRules(md: Parser) {
       try {
         if (token.content.length > LARGEST) throw new Error('This HTML is too large.');
         const drawn = convert(state, token.content, first + Number(fence), last - 1);
+        // The note can show the code of a fence in place of what is drawn from it.
+        if (fence && drawn) {
+          const box = new state.Token('html_box_open', '', 1);
+          box.map = token.map;
+          box.info = token.info;
+          box.content = token.content;
+          tokens.push(box);
+        }
         // One push for each, because a call with very many arguments fails.
         for (const part of drawn ?? (fence ? [token] : [])) tokens.push(part);
+        if (fence && drawn) tokens.push(new state.Token('html_box_close', '', -1));
       } catch {
         if (!fence) { token.type = 'fence'; token.info = 'html'; }
         tokens.push(token);

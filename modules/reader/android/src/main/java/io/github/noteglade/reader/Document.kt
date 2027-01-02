@@ -12,9 +12,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,28 +49,77 @@ internal fun Document(page: JSONObject, blocks: org.json.JSONArray, send: Send) 
       }
     }
   }
-  val state = androidx.compose.foundation.lazy.rememberLazyListState(entries.indexOfFirst {
+  // The HTML boxes that show their code, each with that code. An index can belong to another box after the note changes.
+  val code = remember { mutableStateMapOf<Int, String>() }
+  val coded by remember(blocks) { derivedStateOf { code.filter { (box, text) -> blocks.optJSONObject(box)?.optString("text") == text }.keys } }
+  // What is drawn from that code is hidden then.
+  val shown by remember(entries) { derivedStateOf { entries.filter { (index, _, block) -> boxOf(block) == index || boxOf(block) !in coded } } }
+  val state = androidx.compose.foundation.lazy.rememberLazyListState(shown.indexOfFirst {
     it.first == page.optInt("start") && it.second == page.optInt("startRow")
   }.coerceAtLeast(0))
   LaunchedEffect(state, entries) {
-    snapshotFlow { state.firstVisibleItemIndex }.collect { i ->
-      entries.getOrNull(i)?.let { send("position",it.first.toString() + ":" + it.second,"") }
+    snapshotFlow { shown.getOrNull(state.firstVisibleItemIndex) }.collect { entry ->
+      entry?.let { send("position",it.first.toString() + ":" + it.second,"") }
     }
   }
+  // The block that stands in the note itself: for a part of an HTML box, the box.
+  fun outer(i: Int) = shown.getOrNull(i)?.third?.let { if (it.has("box")) blocks.getJSONObject(it.getInt("box")) else it }
   // Blocks of one callout follow each other, up to the title of the next.
-  fun joined(above: Int) = entries.getOrNull(above)?.third?.optString("callout").let { kind ->
-    val below = entries.getOrNull(above + 1)?.third
+  fun joined(above: Int) = outer(above)?.optString("callout").let { kind ->
+    val below = outer(above + 1)
     !kind.isNullOrEmpty() && kind == below?.optString("callout") && !below.optBoolean("title")
   }
   val offsets = remember(blocks) { mutableMapOf<Int,ScrollState>() }
   SelectionContainer {
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(blockGap), contentPadding = PaddingValues(vertical = 16.dp)) {
-      items(entries.size) { i ->
-        val block = entries[i].third
-        if (block.has("callout")) Callout(block.getString("callout"), joined(i - 1), joined(i)) { Entry(entries[i], page, images, offsets, send) }
-        else Entry(entries[i], page, images, offsets, send)
+    // The whole width scrolls, also beside text of only short lines.
+    LazyColumn(Modifier.fillMaxSize(), state, verticalArrangement = Arrangement.spacedBy(blockGap),
+      // The text goes on below the system buttons, but its end stops above them.
+      contentPadding = PaddingValues(top = 16.dp, bottom = (16 + page.optDouble("bottom", 0.0)).dp)) {
+      // With a key, each block keeps its own state, as how far its code is scrolled, when blocks above it hide.
+      items(shown.size, { shown[it].first.toString() + ":" + shown[it].second }) { i ->
+        val entry = shown[i]
+        val box = boxOf(entry.third)
+        val around = outer(i)!!
+        val content = @Composable {
+          if (box < 0) Entry(entry, page, images, offsets, send)
+          else HtmlBox(around, page.optInt("fontSize", 17), entry.first == box, shown.getOrNull(i + 1)?.let { boxOf(it.third) } != box,
+            box in coded, { if (box in coded) code.remove(box) else code[box] = around.optString("text") }) { Entry(entry, page, images, offsets, send) }
+        }
+        if (around.has("callout")) Callout(around.getString("callout"), joined(i - 1), joined(i)) { content() }
+        else content()
       }
     }
+  }
+}
+
+// The index of the HTML box that a block is drawn from, or -1. The box has its own index.
+private fun boxOf(block: JSONObject) = block.optInt("box", -1)
+
+// One block of an HTML box: its header, or its code, or a part of what is drawn from that code.
+@Composable
+private fun HtmlBox(head: JSONObject, size: Int, first: Boolean, last: Boolean, coded: Boolean, swap: () -> Unit, content: @Composable () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val bar = colors.onSurfaceVariant
+  val line = colors.outlineVariant
+  val quoted = head.optBoolean("quote") && !head.has("callout")
+  // A bar and a border also fill the space before the next block of the box.
+  fun DrawScope.full() = this.size.height + if (last) 0 else blockGap.roundToPx()
+  Box(Modifier.fillMaxWidth()
+    .then(if (quoted) Modifier.drawBehind { drawRect(bar, size = Size(1.dp.toPx(), full())) }.padding(start = 14.dp) else Modifier)
+    .padding(start = (head.optInt("depth", 1) - 1).coerceAtLeast(0).times(12).dp)) {
+    if (coded) { CodeBox(head, head.optString("text"), size, swap); return@Box }
+    val border = Modifier.fillMaxWidth().drawBehind {
+      val radius = 12.dp.toPx()
+      val edge = 1.dp.toPx()
+      // The round corners of the blocks above and below are cut off.
+      clipRect(bottom = full()) {
+        drawRoundRect(line, Offset(edge / 2, if (first) edge / 2 else -radius * 2),
+          Size(this.size.width - edge, full() - edge + (if (first) 0f else radius * 2 + edge / 2) + if (last) 0f else radius * 2),
+          CornerRadius(radius), Stroke(edge))
+      }
+    }
+    if (first) Box(border) { CodeHeader(head.optString("lang"), size) { CodeSwitch(false, swap) } }
+    else Column(border.padding(start = 14.dp, end = 14.dp, bottom = if (last) 14.dp else 0.dp)) { content() }
   }
 }
 

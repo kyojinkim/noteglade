@@ -38,6 +38,8 @@ struct NoteBlock: Decodable {
   // The language of code, as the note has it.
   let text, marker, lang: String?
   let target, heading, depth, link, web: Int?
+  // The index of the `html` block that this block is drawn from. That block has its own index.
+  let box: Int?
   let quote, pdf, checked, diagram, title: Bool?
   let callout: Callout?
   let rows: Table?

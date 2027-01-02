@@ -26,7 +26,7 @@ internal class DiagramFailure(val problem: DiagramProblem) : Exception(problem.n
 // Mermaid needs a browser to measure text. One hidden web view draws every diagram,
 // and the note shows the result as a picture, so no web content is on the screen.
 internal class DiagramRenderer(context: Context, private val limit: Long = 10_000, private val rest: Long = 20_000,
-    private val library: () -> ByteArray) {
+    private val plugins: () -> ByteArray = { byteArrayOf() }, private val library: () -> ByteArray) {
   private val context = context.applicationContext
   private val turn = Mutex()
   private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -54,7 +54,7 @@ internal class DiagramRenderer(context: Context, private val limit: Long = 10_00
 
   private suspend fun attempt(source: String, dark: Boolean): Diagram {
     val current = browser ?: try {
-      Browser(context, withContext(Dispatchers.IO) { library() }) { if (browser === it) close() }.also { browser = it }
+      Browser(context, withContext(Dispatchers.IO) { library() }, plugins) { if (browser === it) close() }.also { browser = it }
     } catch (e: CancellationException) { throw e } catch (_: Exception) {
       // Android System WebView can be missing or turned off.
       throw DiagramFailure(DiagramProblem.UNAVAILABLE)
@@ -76,7 +76,7 @@ internal class DiagramRenderer(context: Context, private val limit: Long = 10_00
 
 private const val PNG = "data:image/png;base64,"
 
-private class Browser(context: Context, private val library: ByteArray, private val gone: (Browser) -> Unit) {
+private class Browser(context: Context, private val library: ByteArray, private val plugins: () -> ByteArray, private val gone: (Browser) -> Unit) {
   private val origin = "https://" + UUID.randomUUID() + ".invalid"
   private val view = WebView(context)
   // Web views of one profile share a process, and a script that never ends blocks all of them.
@@ -115,6 +115,7 @@ private class Browser(context: Context, private val library: ByteArray, private 
         return when {
           r.method == "GET" && r.isForMainFrame && url == "$origin/" -> serve("text/html", page.toByteArray())
           r.method == "GET" && url == "$origin/mermaid.js" -> serve("text/javascript", library)
+          r.method == "GET" && url == "$origin/plugins.js" -> serve("text/javascript", plugins())
           r.method == "GET" && url == "$origin/draw.js" -> serve("text/javascript", script.toByteArray())
           else -> WebResourceResponse("text/plain", "utf-8", 403, "Denied", emptyMap(), byteArrayOf().inputStream())
         }
@@ -140,8 +141,8 @@ private class Browser(context: Context, private val library: ByteArray, private 
 
   private fun serve(type: String, bytes: ByteArray) = WebResourceResponse(type, "utf-8", 200, "OK", mapOf(
     "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff",
-    // The styles of a diagram are inline. No script but these two files runs, and nothing else can be loaded.
-    "Content-Security-Policy" to "default-src 'none'; script-src $origin/mermaid.js $origin/draw.js; style-src 'unsafe-inline'; " +
+    // The styles of a diagram are inline. No script but these three files runs, and nothing else can be loaded.
+    "Content-Security-Policy" to "default-src 'none'; script-src $origin/mermaid.js $origin/draw.js $origin/plugins.js; style-src 'unsafe-inline'; " +
       "img-src data:; font-src data:; base-uri 'none'; form-action 'none'"), bytes.inputStream())
 
   private fun receive(data: String?) {
@@ -177,20 +178,75 @@ private class Browser(context: Context, private val library: ByteArray, private 
     const val page = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <style>html,body{margin:0;background:transparent;font-family:sans-serif}</style></head>
       <body><script src="/mermaid.js"></script><script src="/draw.js"></script></body></html>"""
-    // The settings of Baalda. A diagram cannot change those that are listed as secure.
+    // These started from the settings of Baalda. A diagram cannot change those that are listed as secure.
     const val script = """
       const draw = async ({ source, dark }) => {
         mermaid.initialize({
-          startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
-          flowchart: { htmlLabels: false }, theme: dark ? 'dark' : 'default',
-          // In Mermaid the line shows through its label, so the text looks struck out. The light color is see-through too.
-          themeVariables: { fontFamily: 'sans-serif', ...(dark ? {} : { edgeLabelBackground: '#e8e8e8' }) },
-          themeCSS: '.edgeLabel rect { opacity: 1 !important; }',
-          secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering',
-            'themeCSS', 'themeVariables', 'theme', 'htmlLabels', 'fontFamily'],
+          startOnLoad: false, securityLevel: 'strict', fontFamily: 'sans-serif',
+          // The colors and curved lines that Mermaid had before version 13. Only the lines of an ER diagram are always straight.
+          theme: dark ? 'classic-dark' : 'classic', curve: 'basis',
+          // A plan in the colors of the theme hides a milestone in the light, and its days off shine in the dark.
+          themeVariables: dark
+            ? { taskBkgColor: '#595c5c', taskBorderColor: '#ffffff', activeTaskBkgColor: '#3b6a94', activeTaskBorderColor: '#ffffff',
+                excludeBkgColor: '#48484a' }
+            : { taskBkgColor: '#656bc9', taskBorderColor: '#534fbc', taskTextColor: 'white', activeTaskBkgColor: '#bfc7ff',
+                activeTaskBorderColor: '#534fbc' },
+          // Boxes as wide as their text, and a plan as wide as the page. Wider ones would be small on a phone.
+          flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
+          state: { minNodeWidth: 0, wrappingWidth: 200 }, gantt: { useWidth: 640 },
+          // Plain colors, because an older web view does not know the newest CSS.
+          output: { cssVariables: false },
+          // Mermaid itself protects the other settings that matter.
+          secure: ['theme', 'themeVariables', 'fontFamily'],
         });
+        // Formulas and the hand-drawn look have a file of their own, because few diagrams need it.
+        if (/\$\$|handDrawn/.test(source)) await import('/plugins.js');
+        // Mermaid shows the tags that it does not draw, and the names of icons, as they are written. Tags around text leave
+        // the text, and a block has its own line. A tag or an icon that is all a label has stays, because it is the label.
+        const says = text => /[\u0003\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text.replace(/\u0002\d+\u0002|<[^<>]*>/g, ''));
+        const words = (label, markdown) => {
+          // What is in a link is an address, and what is in a formula is no markup.
+          const held = [];
+          let text = label.replace(/[\u0001-\u0003]/g, '').replace(/\$\$[^]*?\$\$|<a\s(?:"[^"]*"|'[^']*'|[^'"<>])*>/gi, part => {
+            const mark = part[0] === '$' ? '\u0003' : '\u0002';
+            return mark + (held.push(part) - 1) + mark;
+          }), before;
+          for (let depth = 0; depth < 9 && before !== text; depth++) {
+            before = text;
+            text = text.replace(
+              /<(span|small|big|font|code|mark|kbd|tt|var|samp|label|td|th|div|p|center|section|h[1-6]|ul|ol|li|pre|blockquote|table|thead|tbody|tr)(?:\s[^<>]*)?>((?:(?!<\1[\s>])[^])*?)<\/\1>/gi,
+              (all, tag, inner) => !/[^\s\u0001]/.test(inner.replace(/<[^<>]*>/g, '')) ? all :
+                /^t[dh]$/i.test(tag) ? inner + ' ' : /^(?:span|small|big|font|code|mark|kbd|tt|var|samp|label)$/i.test(tag) ? inner : '\u0001' + inner.trim() + '\u0001');
+          }
+          // A paragraph or an item of a list needs no end. After a slash or an equals sign it is a name, as in "/users/<p>".
+          text = text.replace(/(?<=^|[^\s/=:<>]\s{0,3})<(?:p|li)>(?=[\p{L}\p{N}])/gu, '\u0001');
+          const bare = text.replace(/<!--[^<>]*-->|<img(?:[\s/][^<>]*)?>/gi, '').replace(/<hr(?:[\s/][^<>]*)?>/gi, '\u0001');
+          text = (says(bare) ? bare : text).replace(/\u0001[\u0001\s]*/g, (run, at, all) => {
+            const before = all.slice(0, at), after = all.slice(at + run.length);
+            if (!before || !after || /<br\s*\/?>\s*$/i.test(before.slice(-9)) || /^<br[\s/>]/i.test(after)) return '';
+            // Bold text ends with its line, so a block inside it stays on the line.
+            const line = [before.split(/<br\s*\/?>|\n/i).pop(), after.split(/<br\s*\/?>|\n/i)[0]];
+            const bold = markdown && line.every(part => part.split('**').length % 2 === 0);
+            return !bold ? '<br>' : before.endsWith('**') || after.startsWith('**') ? '' : ' ';
+          });
+          const named = text.replace(/(?<![a-z\d_])(\*{0,2})fa[a-z]?:fa-[\w-]+(?![\w-]|\]\()\1(?:[ \t]|<br\s*\/?>)?/gi, '');
+          return (says(named) ? named : text).replace(/[\u0002\u0003](\d+)[\u0002\u0003]/g, (mark, at) => held[at]);
+        };
+        // The labels are cleaned when the diagram is read, because in its source the same text can mean a shape or an arrow.
+        // A sequence diagram often names tags, so its text stays as it is written.
+        await mermaid.registerPlugins([...(globalThis.plugins ?? []), { kind: 'extension', id: 'labels', label: { box(label, request, { inline, diagram }) {
+          // Mermaid asks this for each label right before it reads the label.
+          inline.markdown = request.markup === 'markdown';
+          if (inline.cleans || diagram === 'sequence') return;
+          const { extract } = inline;
+          inline.cleans = true;
+          inline.extract = (raw, ...rest) => {
+            const source = words(raw, inline.markdown);
+            return extract(source, ...rest) ?? (source === raw ? undefined : { source, boxes: [] });
+          };
+        } } }]);
         document.body.replaceChildren();
-        const { svg } = await mermaid.render('diagram', source);
+        const { svg } = await mermaid.render('diagram', source.replace(/^[ \t]*::icon\([^()\n]*\)[ \t]*$/gm, ''));
         document.body.innerHTML = svg;
         const drawing = document.body.querySelector('svg');
         const box = drawing.viewBox.baseVal;

@@ -49,7 +49,7 @@
    "src/reader/codec.ts adapts the BLDB decoder in app/apps/desktop/src/lib/sync/bootstrapCodec.ts. Changes include validation against selected IDs, record counts, byte limits, gzip integrity checks and error handling for mobile.",
    "tests/reader.test.ts uses the two fixed hexadecimal samples from app/apps/desktop/src/lib/sync/__tests__/bootstrapCodec.test.ts to check a valid record and reject unexpected additional records.",
    "modules/dashboard-view/resources/sdk.js adapts app/apps/desktop/src/lib/dashboard/sdk.js. NoteGlade extends the reply timeout for calls that can display the note consent sheet. The iOS and Android wrappers, permission prompts and storage integration are independent implementations.",
-   "modules/reader/ios/DiagramRenderer.swift and\nmodules/reader/android/src/main/java/io/github/noteglade/reader/DiagramRenderer.kt use the Mermaid settings of\napp/apps/desktop/src/lib/editor/mermaid/renderer.ts.",
+   "modules/reader/ios/DiagramRenderer.swift and\nmodules/reader/android/src/main/java/io/github/noteglade/reader/DiagramRenderer.kt started from the Mermaid settings of\napp/apps/desktop/src/lib/editor/mermaid/renderer.ts.",
    "src/viewers/marks.ts uses the kinds of callouts of app/apps/desktop/src/lib/editor/ofm/callout.ts, and src/reader/external.ts follows the link rules of app/apps/desktop/src/lib/editor/linkTarget.ts.",
    "src/viewers/html.ts leaves out the elements listed in app/apps/desktop/src/lib/editor/sanitizeHtml.ts, and src/viewers/code.ts uses the language names of app/apps/desktop/src/lib/editor/codeLanguages.ts.",
    "The license texts of the npm packages and native libraries in the app are in modules/reader/resources/licenses.json. The app shows them in Settings > Open-source licenses."
@@ -60,728 +60,728 @@
    "name": "androidx.activity:activity",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.activity:activity-compose",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.activity:activity-ktx",
    "version": "1.8.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation",
    "version": "1.9.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation-experimental",
    "version": "1.4.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.annotation:annotation-jvm",
    "version": "1.9.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.appcompat:appcompat",
    "version": "1.7.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.appcompat:appcompat-resources",
    "version": "1.7.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.arch.core:core-common",
    "version": "2.2.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.arch.core:core-runtime",
    "version": "2.2.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.autofill:autofill",
    "version": "1.3.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.biometric:biometric",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection-jvm",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.collection:collection-ktx",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-core",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.animation:animation-core-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-layout",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.foundation:foundation-layout-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material:material-ripple",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material:material-ripple-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-android",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-ripple",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.material3:material3-ripple-android",
    "version": "1.5.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-annotation",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-annotation-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-retain",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-retain-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-saveable",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.runtime:runtime-saveable-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-geometry",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-geometry-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-graphics",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-graphics-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-text",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-text-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-unit",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-unit-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-util",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.compose.ui:ui-util-android",
    "version": "1.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.concurrent:concurrent-futures",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.core:core",
    "version": "1.17.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-ktx",
    "version": "1.17.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-splashscreen",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.core:core-viewtree",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.cursoradapter:cursoradapter",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.customview:customview",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.customview:customview-poolingcontainer",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.documentfile:documentfile",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.drawerlayout:drawerlayout",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.emoji2:emoji2",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.emoji2:emoji2-views-helper",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.fragment:fragment",
    "version": "1.5.4",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-path",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-shapes",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.graphics:graphics-shapes-android",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.interpolator:interpolator",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common-java8",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-common-jvm",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata-core",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-process",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-compose",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
    "version": "2.10.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.loader:loader",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.profileinstaller:profileinstaller",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.resourceinspection:resourceinspection-annotation",
    "version": "1.0.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-android",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-compose",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-compose-android",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.savedstate:savedstate-ktx",
    "version": "1.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.startup:startup-runtime",
    "version": "1.1.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.swiperefreshlayout:swiperefreshlayout",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.tracing:tracing",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.tracing:tracing-ktx",
    "version": "1.2.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.vectordrawable:vectordrawable",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.vectordrawable:vectordrawable-animated",
    "version": "1.1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.versionedparcelable:versionedparcelable",
    "version": "1.1.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.viewpager:viewpager",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.webkit:webkit",
    "version": "1.14.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.window:window",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.window:window-core",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "androidx.window:window-core-android",
    "version": "1.5.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
@@ -794,27 +794,21 @@
    "name": "boost",
    "version": "1.83.0",
    "license": "BSL-1.0",
-   "text": 63,
+   "text": 35,
    "platform": "android"
   },
   {
    "name": "boost",
    "version": "1.84.0",
    "license": "BSL-1.0",
-   "text": 63,
+   "text": 35,
    "platform": "ios"
-  },
-  {
-   "name": "@braintree/sanitize-url (in mermaid)",
-   "version": "7.1.2",
-   "license": "MIT",
-   "text": 32
   },
   {
    "name": "com.facebook.fbjni:fbjni",
    "version": "0.7.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
@@ -1045,21 +1039,21 @@
    "name": "com.facebook.soloader:annotation",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.facebook.soloader:nativeloader",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.facebook.soloader:soloader",
    "version": "0.12.1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
@@ -1073,375 +1067,117 @@
    "name": "com.google.code.findbugs:jsr305",
    "version": "3.0.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.google.code.gson:gson",
    "version": "2.8.6",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.google.guava:listenablefuture",
    "version": "1.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.parse.bolts:bolts-tasks",
    "version": "1.4.0",
    "license": "BSD-3-Clause",
-   "text": 72,
+   "text": 44,
    "platform": "android"
   },
   {
    "name": "com.squareup.okhttp3:okhttp",
    "version": "4.12.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.okhttp3:okhttp-urlconnection",
    "version": "4.9.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.okio:okio",
    "version": "3.16.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.okio:okio-jvm",
    "version": "3.16.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-android",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-okio",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "com.squareup.zstd:zstd-kmp-okio-android",
    "version": "0.4.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "commons-codec:commons-codec",
    "version": "1.10",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "commons-io:commons-io",
    "version": "1.4",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
-  },
-  {
-   "name": "cose-base (in mermaid)",
-   "version": "1.0.3",
-   "license": "MIT",
-   "text": 52
-  },
-  {
-   "name": "cose-base (in mermaid)",
-   "version": "2.2.0",
-   "license": "MIT",
-   "text": 52
-  },
-  {
-   "name": "cytoscape (in mermaid)",
-   "version": "3.34.0",
-   "license": "MIT",
-   "text": 50
-  },
-  {
-   "name": "cytoscape-cose-bilkent (in mermaid)",
-   "version": "4.1.0",
-   "license": "MIT",
-   "text": 53
-  },
-  {
-   "name": "cytoscape-fcose (in mermaid)",
-   "version": "2.2.0",
-   "license": "MIT",
-   "text": 59
-  },
-  {
-   "name": "d3 (in mermaid)",
-   "version": "7.9.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-array (in mermaid)",
-   "version": "2.12.1",
-   "license": "BSD-3-Clause",
-   "text": 55
-  },
-  {
-   "name": "d3-array (in mermaid)",
-   "version": "3.2.4",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-axis (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-brush (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-chord (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-color (in mermaid)",
-   "version": "3.1.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-contour (in mermaid)",
-   "version": "4.0.2",
-   "license": "ISC",
-   "text": 37
-  },
-  {
-   "name": "d3-delaunay (in mermaid)",
-   "version": "6.0.4",
-   "license": "ISC",
-   "text": 38
-  },
-  {
-   "name": "d3-dispatch (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-drag (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-dsv (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 39
-  },
-  {
-   "name": "d3-ease (in mermaid)",
-   "version": "3.0.1",
-   "license": "BSD-3-Clause",
-   "text": 35
-  },
-  {
-   "name": "d3-fetch (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 40
-  },
-  {
-   "name": "d3-force (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-format (in mermaid)",
-   "version": "3.1.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-geo (in mermaid)",
-   "version": "3.1.1",
-   "license": "ISC",
-   "text": 41
-  },
-  {
-   "name": "d3-hierarchy (in mermaid)",
-   "version": "3.1.2",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-interpolate (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-path (in mermaid)",
-   "version": "1.0.9",
-   "license": "BSD-3-Clause",
-   "text": 57
-  },
-  {
-   "name": "d3-path (in mermaid)",
-   "version": "3.1.0",
-   "license": "ISC",
-   "text": 36
-  },
-  {
-   "name": "d3-polygon (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-quadtree (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-random (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-sankey (in mermaid)",
-   "version": "0.12.3",
-   "license": "BSD-3-Clause",
-   "text": 56
-  },
-  {
-   "name": "d3-scale (in mermaid)",
-   "version": "4.0.2",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-scale-chromatic (in mermaid)",
-   "version": "3.1.0",
-   "license": "ISC",
-   "text": 42
-  },
-  {
-   "name": "d3-selection (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-shape (in mermaid)",
-   "version": "1.3.7",
-   "license": "BSD-3-Clause",
-   "text": 58
-  },
-  {
-   "name": "d3-shape (in mermaid)",
-   "version": "3.2.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-time (in mermaid)",
-   "version": "3.1.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-time-format (in mermaid)",
-   "version": "4.1.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-timer (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-transition (in mermaid)",
-   "version": "3.0.1",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "d3-zoom (in mermaid)",
-   "version": "3.0.0",
-   "license": "ISC",
-   "text": 33
-  },
-  {
-   "name": "dagre-d3-es (in mermaid)",
-   "version": "7.0.14",
-   "license": "MIT",
-   "text": 49
-  },
-  {
-   "name": "dayjs (in mermaid)",
-   "version": "1.11.21",
-   "license": "MIT",
-   "text": 27
-  },
-  {
-   "name": "dompurify (in mermaid)",
-   "version": "3.4.12",
-   "license": "(MPL-2.0 OR Apache-2.0)",
-   "text": 29
   },
   {
    "name": "double-conversion",
    "version": "1.1.6",
    "license": "BSD-3-Clause",
-   "text": 65
+   "text": 37
   },
   {
    "name": "dragonbox (in hermes)",
    "version": "260318099.0.5",
    "license": "BSL-1.0",
-   "text": 63
+   "text": 35
   },
   {
    "name": "dtoa (in hermes)",
    "version": "260318099.0.5",
    "license": "dtoa",
-   "text": 64
+   "text": 36
   },
   {
    "name": "entities",
@@ -1456,14 +1192,14 @@
    "text": 15
   },
   {
-   "name": "es-toolkit (in mermaid)",
-   "version": "1.45.1",
+   "name": "esbuild",
+   "version": "0.28.2",
    "license": "MIT",
-   "text": 43
+   "text": 26
   },
   {
    "name": "expo",
-   "version": "58.1.3",
+   "version": "58.1.5",
    "license": "MIT",
    "text": 0
   },
@@ -1511,7 +1247,7 @@
   },
   {
    "name": "expo-modules-core",
-   "version": "58.2.2",
+   "version": "58.2.4",
    "license": "MIT",
    "text": 0
   },
@@ -1535,13 +1271,13 @@
   },
   {
    "name": "expo-splash-screen",
-   "version": "58.0.15",
+   "version": "58.0.16",
    "license": "MIT",
    "text": 0
   },
   {
    "name": "@expo/cli",
-   "version": "58.1.25",
+   "version": "58.1.27",
    "license": "MIT",
    "text": 0
   },
@@ -1561,13 +1297,7 @@
    "name": "fast_float",
    "version": "8.0.0",
    "license": "MIT",
-   "text": 66
-  },
-  {
-   "name": "fastdom (in mermaid)",
-   "version": "1.0.12",
-   "license": "MIT",
-   "text": 45
+   "text": 38
   },
   {
    "name": "fflate",
@@ -1585,26 +1315,26 @@
    "name": "fmt",
    "version": "12.1.0",
    "license": "MIT",
-   "text": 67
+   "text": 39
   },
   {
    "name": "folly",
    "version": "2024.11.18.00",
    "license": "Apache-2.0",
-   "text": 68
+   "text": 40
   },
   {
    "name": "giflib (in fresco)",
    "version": "5.2.1",
    "license": "MIT",
-   "text": 77,
+   "text": 49,
    "platform": "android"
   },
   {
    "name": "glog",
    "version": "0.3.5",
    "license": "BSD-3-Clause",
-   "text": 69
+   "text": 41
   },
   {
    "name": "hermes",
@@ -1619,18 +1349,6 @@
    "text": 24
   },
   {
-   "name": "@iconify/utils (in mermaid)",
-   "version": "3.0.2",
-   "license": "MIT",
-   "text": 26
-  },
-  {
-   "name": "internmap (in mermaid)",
-   "version": "2.0.3",
-   "license": "ISC",
-   "text": 34
-  },
-  {
    "name": "invariant",
    "version": "2.2.4",
    "license": "MIT",
@@ -1640,7 +1358,7 @@
    "name": "io.github.expo:expo-modules-v2-react",
    "version": "0.3.0",
    "license": "MIT",
-   "text": 74,
+   "text": 46,
    "platform": "android"
   },
   {
@@ -1661,45 +1379,15 @@
    "name": "io.github.expo.pika:pika-api",
    "version": "1.1.0",
    "license": "MIT",
-   "text": 73,
+   "text": 45,
    "platform": "android"
   },
   {
    "name": "javax.inject:javax.inject",
    "version": "1",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
-  },
-  {
-   "name": "js-yaml (in mermaid)",
-   "version": "4.3.0",
-   "license": "MIT",
-   "text": 47
-  },
-  {
-   "name": "katex (in mermaid)",
-   "version": "0.16.47",
-   "license": "MIT",
-   "text": 30
-  },
-  {
-   "name": "khroma (in mermaid)",
-   "version": "2.1.0",
-   "license": "MIT",
-   "text": 28
-  },
-  {
-   "name": "layout-base (in mermaid)",
-   "version": "1.0.2",
-   "license": "MIT",
-   "text": 51
-  },
-  {
-   "name": "layout-base (in mermaid)",
-   "version": "2.0.1",
-   "license": "MIT",
-   "text": 51
   },
   {
    "name": "lib0",
@@ -1711,28 +1399,28 @@
    "name": "libc++ (in Android NDK)",
    "version": "27.1.12297006",
    "license": "Apache-2.0 WITH LLVM-exception",
-   "text": 76,
+   "text": 48,
    "platform": "android"
   },
   {
    "name": "libjpeg-turbo (in fresco)",
    "version": "2.1.5.1",
    "license": "IJG AND BSD-3-Clause AND Zlib",
-   "text": 78,
+   "text": 50,
    "platform": "android"
   },
   {
    "name": "libpng (in fresco)",
    "version": "1.6.37",
    "license": "libpng-2.0",
-   "text": 79,
+   "text": 51,
    "platform": "android"
   },
   {
    "name": "libwebp (in fresco)",
    "version": "1.3.2",
    "license": "BSD-3-Clause",
-   "text": 80,
+   "text": 52,
    "platform": "android"
   },
   {
@@ -1745,25 +1433,13 @@
    "name": "LLVM (in hermes)",
    "version": "260318099.0.5",
    "license": "Apache-2.0 WITH LLVM-exception",
-   "text": 62
-  },
-  {
-   "name": "lodash-es (in mermaid)",
-   "version": "4.18.1",
-   "license": "MIT",
-   "text": 48
+   "text": 34
   },
   {
    "name": "markdown-it",
    "version": "15.1.0",
    "license": "MIT",
    "text": 16
-  },
-  {
-   "name": "marked (in mermaid)",
-   "version": "16.3.0",
-   "license": "MIT",
-   "text": 44
   },
   {
    "name": "mdurl",
@@ -1779,9 +1455,51 @@
   },
   {
    "name": "mermaid",
-   "version": "11.17.2",
+   "version": "13.0.0",
    "license": "MIT",
    "text": 25
+  },
+  {
+   "name": "@mermaid-js/core",
+   "version": "13.0.0",
+   "license": "MIT",
+   "text": 27
+  },
+  {
+   "name": "@mermaid-js/diagram-sankey",
+   "version": "13.0.0",
+   "license": "MIT AND BSD-3-Clause",
+   "text": 28
+  },
+  {
+   "name": "@mermaid-js/diagram-treemap",
+   "version": "13.0.0",
+   "license": "MIT AND ISC",
+   "text": 29
+  },
+  {
+   "name": "@mermaid-js/diagram-venn",
+   "version": "13.0.0",
+   "license": "MIT AND BSD-3-Clause",
+   "text": 30
+  },
+  {
+   "name": "@mermaid-js/diagram-zenuml",
+   "version": "13.0.0",
+   "license": "MIT",
+   "text": 31
+  },
+  {
+   "name": "@mermaid-js/plugin-hand-drawn",
+   "version": "13.0.0",
+   "license": "MIT",
+   "text": 32
+  },
+  {
+   "name": "@mermaid-js/plugin-math",
+   "version": "13.0.0",
+   "license": "MIT AND Apache-2.0",
+   "text": 33
   },
   {
    "name": "nullthrows",
@@ -1793,77 +1511,77 @@
    "name": "org.brotli:dec",
    "version": "0.1.2",
    "license": "MIT",
-   "text": 75,
+   "text": 47,
    "platform": "android"
   },
   {
    "name": "org.jetbrains:annotations",
    "version": "23.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-annotations-jvm",
    "version": "1.3.72",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-reflect",
    "version": "2.2.10",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib",
    "version": "2.2.20",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
    "version": "2.2.10",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
    "version": "1.8.21",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
    "version": "1.10.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
    "version": "1.10.2",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
    "version": "1.7.3",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
    "name": "org.jspecify:jspecify",
    "version": "1.0.0",
    "license": "Apache-2.0",
-   "text": 71,
+   "text": 43,
    "platform": "android"
   },
   {
@@ -1933,12 +1651,6 @@
    "text": 7
   },
   {
-   "name": "roughjs (in mermaid)",
-   "version": "4.6.6",
-   "license": "MIT",
-   "text": 46
-  },
-  {
    "name": "scheduler",
    "version": "0.28.0",
    "license": "MIT",
@@ -1948,7 +1660,7 @@
    "name": "SocketRocket",
    "version": "0.7.1",
    "license": "BSD-3-Clause",
-   "text": 70,
+   "text": 42,
    "platform": "ios"
   },
   {
@@ -1956,18 +1668,6 @@
    "version": "0.1.11",
    "license": "MIT",
    "text": 4
-  },
-  {
-   "name": "stylis (in mermaid)",
-   "version": "4.3.6",
-   "license": "MIT",
-   "text": 61
-  },
-  {
-   "name": "ts-dedent (in mermaid)",
-   "version": "2.2.0",
-   "license": "MIT",
-   "text": 31
   },
   {
    "name": "uc.micro",
@@ -1980,18 +1680,6 @@
    "version": "1.4.0",
    "license": "ISC",
    "text": 11
-  },
-  {
-   "name": "@upsetjs/venn.js (in mermaid)",
-   "version": "2.0.0",
-   "license": "MIT",
-   "text": 60
-  },
-  {
-   "name": "uuid (in mermaid)",
-   "version": "14.0.0",
-   "license": "MIT",
-   "text": 54
   },
   {
    "name": "whatwg-fetch",
@@ -2021,7 +1709,7 @@
    "name": "zstd (in zstd-kmp)",
    "version": "1dbc2e0",
    "license": "BSD-3-Clause",
-   "text": 81,
+   "text": 53,
    "platform": "android"
   }
  ],
@@ -2198,33 +1886,171 @@
   ],
   [
    "The MIT License (MIT)",
-   "Copyright (c) 2014 - 2022 Knut Sveidqvist",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
    "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
   ],
   [
    "MIT License",
-   "Copyright (c) 2021-PRESENT Vjacheslav Trushkin",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2018-present, iamkun",
+   "Copyright (c) 2020 Evan Wallace",
    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
    "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
   ],
   [
    "The MIT License (MIT)",
-   "Copyright (c) 2019-present Fabio Spampinato, Andrew Maney",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/core",
+   "@braintree/sanitize-url",
+   "The control-character, entity and escape stripping in the file below is a port of @braintree/sanitize-url (https://github.com/braintree/sanitize-url). @braintree/sanitize-url is used under the MIT License:",
+   "src/svg/url.ts",
+   "MIT License",
+   "Copyright (c) 2017 Braintree",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "mermaid-ascii",
+   "The text-grid kit below is ported from mermaid-ascii (https://github.com/AlexanderGrooff/mermaid-ascii) at commit 5a9df15: its canvas, glyph tables, junction merging and cell-text drawing (pkg/graph/draw.go, pkg/graph/arrow.go). Its placement, router and parser are not ported. Each file's header says what it took and what changed. mermaid-ascii is used under the MIT License:",
+   "src/ascii/canvas.ts\nsrc/ascii/draw.ts\nsrc/ascii/glyphs.ts\nsrc/ascii/measurer.ts",
+   "MIT License",
+   "Copyright (c) 2023 Alexander Grooff",
    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
    "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
   ],
   [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/diagram-sankey",
+   "d3-sankey",
+   "The file below re-implements, step for step, d3-sankey's `sankey` layout and its four node aligns, `sankeyLeft`, `sankeyRight`, `sankeyCenter` and `sankeyJustify` (https://github.com/d3/d3-sankey, release 0.12.3, as mermaid@12.2.0 resolves it). Its header says what changed. d3-sankey is used under the BSD 3-Clause License:",
+   "src/layout/d3-sankey.ts",
+   "Copyright 2015, Mike Bostock\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+   "d3-array",
+   "The same file copies d3-array's `sum`, `min` and `max` with their semantics (https://github.com/d3/d3-array, release 2.12.1, as d3-sankey 0.12.3 resolves it). d3-array is used under the BSD 3-Clause License:",
+   "src/layout/d3-sankey.ts",
+   "Copyright 2010-2020 Mike Bostock\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+   "d3-shape",
+   "The file below re-implements d3-sankey's `sankeyLinkHorizontal`, which is d3-shape's `linkHorizontal` (its `curveHorizontal` cubic) from the source's right edge to the target's left edge (https://github.com/d3/d3-shape, release 1.3.7, as d3-sankey 0.12.3 resolves it). d3-shape is used under the BSD 3-Clause License:",
+   "src/layout/layout.ts",
+   "Copyright 2010-2015 Mike Bostock\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/diagram-treemap",
+   "d3-hierarchy",
+   "The files below re-implement, step for step, d3-hierarchy's `hierarchy`, `sum`, `sort` and `treemap` with `treemapSquarify`, `treemapDice`, `treemapSlice` and `treemapRound` (https://github.com/d3/d3-hierarchy, release 3.1.2, as mermaid@12.2.0 resolves it); `sum.ts` holds the step of `sum` at one node, which hover shares. Their headers say what changed. d3-hierarchy is used under the ISC License:",
+   "src/layout/tiles.ts\nsrc/sum.ts",
+   "ISC License",
+   "Copyright 2010-2021 Mike Bostock",
+   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
+   "d3-format",
+   "The file below re-implements d3-format's `format` in its default locale (https://github.com/d3/d3-format, release 3.1.2, as mermaid@12.2.0 resolves it). d3-format is used under the ISC License:",
+   "src/format/d3-format.ts",
+   "ISC License",
+   "Copyright 2010-2026 Mike Bostock",
+   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/diagram-venn",
+   "This package's own code is MIT-licensed (see LICENSE). The files below are ported from the packages that follow, whose licenses are reproduced here.",
+   "venn.js",
+   "venn.js 2.0.0 (https://github.com/upsetjs/venn.js): the area-proportional circle layout (`venn`, the greedy and constrained MDS starts, `addMissingAreas`, `lossFunction`), the circle intersection areas, `normalizeSolution`, `scaleSolution`, `computeTextCentres` and `intersectionAreaPath`, and the optimisers it bundles from fmin (below).",
+   "src/solver/circles.ts\nsrc/solver/fmin.ts\nsrc/solver/index.ts\nsrc/solver/normalize.ts\nsrc/solver/regions.ts\nsrc/solver/solve.ts",
+   "MIT License",
+   "Copyright (c) 2013 Ben Frederickson\nCopyright (c) 2021 Samuel Gratzl",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "fmin\n----",
+   "fmin 0.0.4 (https://github.com/benfred/fmin), as venn.js 2.0.0 bundles it: `bisect`, `nelderMead`, `conjugateGradient` with its Wolfe line search, and the vector helpers.",
+   "src/solver/fmin.ts",
+   "BSD 3-Clause License",
+   "Copyright 2016, Ben Frederickson\nAll rights reserved.",
+   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
+   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
+   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/diagram-zenuml",
+   "ZenUML Core",
+   "Adapted from https://github.com/mermaid-js/zenuml-core for Mermaid’s native renderer.",
+   "src/layout/core-comment.ts\nsrc/layout/core-compatibility.ts\nsrc/layout/core-frame.ts\nsrc/layout/core-group.ts\nsrc/layout/core-participant.ts\nsrc/layout/core-return-debt.ts\nsrc/layout/core-return.ts\nsrc/layout/core-right-edge.ts\nsrc/layout/core-vertical.ts\nsrc/layout/frame-tab.ts\nsrc/layout/measure.ts\nsrc/layout/span-positions.ts\nsrc/render/core-divider.ts\nsrc/render/core-group.ts\nsrc/render/core-msg.ts\nsrc/render/core-return.ts\nsrc/render/fragment-header.ts\nsrc/render/frame-tab.ts\nsrc/render/group-ink.ts\nsrc/render/icons/fragment.ts\nsrc/render/icons/participants.ts\nsrc/render/icons/reserved.ts\nsrc/render/icons/return.ts\nsrc/render/icons/robustness.ts",
+   "MIT License",
+   "Copyright (c) 2022 Peng Xiao",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/plugin-hand-drawn",
+   "roughjs",
+   "This package depends on roughjs 4.6.6 (https://github.com/rough-stuff/rough), installed from npm as a runtime dependency. No roughjs code is copied into this package; `src/sketch.ts` calls the DOM-free `RoughGenerator` and writes its drawing ops through @mermaid-js/core's `PathBuilder`. roughjs in turn depends on hachure-fill, path-data-parser, points-on-curve and points-on-path, by the same author and under the same license.",
+   "roughjs is made available under the terms of the MIT License:",
+   "SPDX-License-Identifier: MIT",
+   "roughjs: Copyright (c) 2019 Preet Shihn\nhachure-fill: Copyright (c) 2023 Preet Shihn\npath-data-parser, points-on-curve: Copyright (c) 2020 Preet Shihn points-on-path: Copyright (c) 2020 Preet",
+   "The full license text ships with each package, in node_modules/<package>/LICENSE."
+  ],
+  [
+   "The MIT License (MIT)",
+   "Copyright (c) 2014 - 2026 Knut Sveidqvist",
+   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+   "Third-party notices for @mermaid-js/plugin-math",
+   "This package's own code is MIT-licensed (see LICENSE). Its engine, `dist/engine.js`, is built by bundling the two packages below into it, so that code ships in this package. `src/` imports them; no file of theirs is copied into `src/`.",
+   "@mathjax/src",
+   "MathJax 4.1.3 (https://github.com/mathjax/MathJax-src), its TeX input, SVG output and lite DOM adaptor.",
+   "@mathjax/mathjax-tex-font",
+   "The MathJax TeX font 4.1.3 (https://github.com/mathjax/MathJax-fonts), its SVG glyph data.",
+   "Both are Copyright (c) 2017-2026 The MathJax Consortium, and are licensed under the Apache License, Version 2.0:",
+   "SPDX-License-Identifier: Apache-2.0",
+   "The license text follows.",
    "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/",
    "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
    "1. Definitions.",
@@ -2258,240 +2084,6 @@
    "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
    "http://www.apache.org/licenses/LICENSE-2.0",
    "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License."
-  ],
-  [
-   "The MIT License (MIT)",
-   "Copyright (c) 2013-2020 Khan Academy and other contributors",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2018 Tamino Martinius",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2017 Braintree",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright 2010-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2021 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2010-2026 Mike Bostock\nCopyright 2001 Robert Penner\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
-   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
-   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-  ],
-  [
-   "Copyright 2015-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2012-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2018-2026 Observable, Inc.\nCopyright 2021 Mapbox",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2013-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2016-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."
-  ],
-  [
-   "Copyright 2010-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
-   "This license applies to GeographicLib, versions 1.12 and later.",
-   "Copyright 2008-2012 Charles Karney",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright 2010-2026 Mike Bostock",
-   "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
-   "Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes",
-   "Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University",
-   "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at",
-   "http://www.apache.org/licenses/LICENSE-2.0",
-   "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2024 Viva Republica, Inc.",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "# License information",
-   "## Contribution License Agreement",
-   "If you contribute code to this project, you are implicitly allowing your code to be distributed under the MIT license. You are also implicitly verifying that all code is your original work. `</legalese>`",
-   "## Marked",
-   "Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-   "## Markdown",
-   "Copyright © 2004, John Gruber\nhttp://daringfireball.net/\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n* Neither the name “Markdown” nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage."
-  ],
-  [
-   "(The MIT License)",
-   "Copyright (c) 2016 Wilson Page <wilsonpage@me.com>",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2019 Preet Shihn",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "(The MIT License)",
-   "Copyright (C) 2011-2015 by Vitaly Puzrin",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright OpenJS Foundation and other contributors <https://openjsf.org/>",
-   "Based on Underscore.js, copyright Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors <http://underscorejs.org/>",
-   "This software consists of voluntary contributions made by many individuals. For exact contribution history, see the revision history available at https://github.com/lodash/lodash",
-   "The following license applies to all parts of this software except as documented below:",
-   "====",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-   "====",
-   "Copyright and related rights for sample code are waived via CC0. Sample code is defined as all source code displayed within the prose of the documentation.",
-   "CC0: http://creativecommons.org/publicdomain/zero/1.0/",
-   "====",
-   "Files located in the node_modules and vendor directories are externally maintained libraries used by this software which have their own licenses; we recommend you read them, as their terms may differ from the terms above."
-  ],
-  [
-   "Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt",
-   "Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright (c) 2016-2026, The Cytoscape Consortium.",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2019 iVis@Bilkent",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2019 - present, iVis@Bilkent.",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright (c) 2016-2018, The Cytoscape Consortium.",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "The MIT License (MIT)",
-   "Copyright (c) 2010-2020 Robert Kieffer and other contributors",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "Copyright 2010-2020 Mike Bostock\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
-   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
-   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-  ],
-  [
-   "Copyright 2015, Mike Bostock\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
-   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
-   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-  ],
-  [
-   "Copyright 2015-2016 Mike Bostock\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
-   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
-   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-  ],
-  [
-   "Copyright 2010-2015 Mike Bostock\nAll rights reserved.",
-   "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
-   "* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.",
-   "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
-   "* Neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
-   "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-  ],
-  [
-   "Copyright (c) 2018 - present, iVis-at-Bilkent.",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2013 Ben Frederickson\nCopyright (c) 2021 Samuel Gratzl",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-  ],
-  [
-   "MIT License",
-   "Copyright (c) 2016-present Sultan Tarimo",
-   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
-   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
   ],
   [
    "The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:",

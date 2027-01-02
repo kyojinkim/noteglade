@@ -336,7 +336,9 @@ function Document({ client, data, initial, expired, close, home, onRead, onThumb
       {!html ? <AttachmentOwner.Provider value={current}>
         <NativeNote key={current.id} client={client} data={data} expired={expired} path={note?.path ?? current.path}
           title={title} detail={heading} info={info} home={!!atHome} full={full} loading={loading} fontSize={size}
-          text={note} raw={raw} error={error} linkError={linkError} topInset={insets.statusInset} open={open} retry={again} reloads={reloads}
+          text={note} raw={raw} error={error} linkError={linkError} topInset={insets.statusInset} open={open}
+          // In full screen the page ends above the system buttons, but the exit button covers it. Home stands above them too.
+          bottomInset={full ? 50 : home ? 0 : insets.edge} retry={again} reloads={reloads}
           unsaved={() => setLinkError('This item isn’t saved offline. Reconnect to try again.')}
           // An enlarged image borrows the file of its note, and closes when the note has none for it.
           changed={(target, file) => setMedia(item => !item?.handle || targetKey(item.target) !== targetKey(target) ? item :
